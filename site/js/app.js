@@ -131,14 +131,22 @@ function drawAirports() {
   // Labels keep their size on the world view and grow as you zoom in (up to 1.8x at about 10x zoom)
   const ls = Math.min(1.8, 1 + 0.24 * Math.log2(Math.max(1, zl)));
   const out = [];
+  /* Level of detail: airports with flights always show; other airports appear as you zoom in,
+     biggest first, so the world view is not a solid mass of dots. Rank: 3 = large with scheduled
+     flights, 2 = large or medium with scheduled flights, 1 = medium or small with scheduled
+     flights, 0 = small. */
+  const minRank = zl < 2 ? 9 : zl < 4 ? 3 : zl < 8 ? 2 : zl < 16 ? 1 : 0;
   for (const a of AIRPORT_LIST) {
+    if (!traffic.has(a.iata) && a.rank < minRank) continue;
     const ll = [a.lon, a.lat];
     if (!visible(ll)) continue;
     const p = projection(ll); if (!p) continue;
     const [sx, sy] = t.apply(p);                       // where it is on screen (viewBox units)
     if (sx < -50 || sx > W + 50 || sy < -30 || sy > H + 30) continue;
     const short = `${a.flag} ${a.iata}`;
-    out.push({ a, p, sx, sy, texts: full ? [`${a.flag} ${a.label}`, short] : [short] });
+    // Full names: airports with flights from 5x zoom, larger airports from 8x, small ones from 30x
+    const busy = traffic.has(a.iata), named = full && (busy || (a.rank >= 2 && zl >= 8) || zl >= 30);
+    out.push({ a, p, sx, sy, busy, texts: named ? [`${a.flag} ${a.label}`, short] : [short] });
   }
   // Obstacles: placed labels, plus the dots of airports already handled
   const taken = [];
@@ -169,9 +177,10 @@ function drawAirports() {
     if (got) { d.spot = got.L; d.text = got.text; taken[d.slot] = got.b; } else taken[d.slot] = old;
   }
   const at = d => `translate(${d.p[0]},${d.p[1]}) scale(${1 / k})`;
-  gAirportDots.selectAll('circle.apdot').data(out, d => d.a.iata).join('circle').attr('class', 'apdot')
-    .attr('transform', at).attr('r', d => (traffic.get(d.a.iata) || 0) > 15 ? 2.6 : 2);
-  gAirports.selectAll('text.aplabel:not([visibility])').data(out.filter(d => d.spot), d => d.a.iata).join('text').attr('class', 'aplabel')
+  gAirportDots.selectAll('circle.apdot').data(out, d => d.a.iata).join('circle')
+    .attr('class', d => d.busy ? 'apdot' : 'apdot quiet')
+    .attr('transform', at).attr('r', d => (traffic.get(d.a.iata) || 0) > 15 ? 2.6 : d.busy ? 2 : 1.6);
+  gAirports.selectAll('text.aplabel:not([visibility])').data(out.filter(d => d.spot), d => d.a.iata).join('text').attr('class', d => d.busy ? 'aplabel' : 'aplabel quiet')
     .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${ls / k})`)
     .attr('x', d => d.spot.x).attr('y', d => d.spot.y).text(d => d.text);
 }
@@ -216,13 +225,15 @@ function drawRoute() {
   gRoute.selectAll('*').remove();
   if (!selected || !shown[selected.cat]) return;
   const f = selected;
-  gRoute.append('path').attr('class', 'route').attr('stroke-width', 1.5 / k)
+  // Sizes are set as styles, not attributes: the stylesheet would override attributes, and these
+  // must shrink as you zoom in so they stay the same size on screen
+  gRoute.append('path').attr('class', 'route').style('stroke-width', 0.8 / k).style('stroke-dasharray', `${3 / k} ${2.5 / k}`)
     .attr('d', path({ type: 'LineString', coordinates: d3.range(0, 1.0001, 0.02).map(f.interp) }));
   [f.a, f.b].forEach(ap => {
     const p = projection([ap.lon, ap.lat]); if (!p || !visible([ap.lon, ap.lat])) return;
     gRoute.append('circle').attr('class', 'end').attr('cx', p[0]).attr('cy', p[1]).attr('r', 3 / k);
     gRoute.append('text').attr('class', 'endlabel').attr('x', p[0] + 6 / k).attr('y', p[1] - 6 / k)
-      .attr('font-size', 11 / k).style('stroke-width', 3 / k).text(ap.iata);
+      .style('font-size', `${11 / k}px`).style('stroke-width', 3 / k).text(ap.iata);
   });
 }
 
@@ -312,7 +323,7 @@ function drawHoverLabel() {
   const f = hovered;
   if (!f || !f._p) { hoverLabel.attr('display', 'none'); return; }
   hoverLabel.attr('display', null).attr('x', f._p.x + 12 / k).attr('y', f._p.y - 10 / k)
-    .attr('font-size', 12 / k).style('stroke-width', 3 / k)
+    .style('font-size', `${12 / k}px`).style('stroke-width', 3 / k)
     .text(`${f.a.city} → ${f.b.city}`);
 }
 svg.on('pointermove', e => { if (!e.buttons) setHover(pick(e, e.pointerType)); })
@@ -424,7 +435,10 @@ Promise.all([worldP, fetch('data/flights.json').then(r => r.json())])
         interp: d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]) };
     });
     flights.forEach(f => { traffic.set(f.from, (traffic.get(f.from) || 0) + 1); traffic.set(f.to, (traffic.get(f.to) || 0) + 1); });
-    AIRPORT_LIST = M.AIRPORTS.filter(a => traffic.has(a.iata)).sort((x, y) => traffic.get(y.iata) - traffic.get(x.iata));
+    // Airports with flights on the map first (busiest first), then every other airport by size
+    const busy = M.AIRPORTS.filter(a => traffic.has(a.iata)).sort((x, y) => traffic.get(y.iata) - traffic.get(x.iata));
+    const rest = M.AIRPORTS.filter(a => !traffic.has(a.iata)).sort((x, y) => y.rank - x.rank);
+    AIRPORT_LIST = busy.concat(rest);
     setProjection(store.get('overhead-proj', 'ee'));
     renderSummary(); renderPanel();
     requestAnimationFrame(tick);
@@ -527,11 +541,73 @@ function judge(destCode, sizeId) {
 const destSolved = () => game.guesses.some(([d]) => d === game.p.to);
 const sizeSolved = () => game.guesses.some(([, z]) => z === answerSize().id);
 
+/* Reveal animation for a new guess: each tile jumps, flips over to show its colour, and gives off
+   a burst of particles in that colour. The second tile follows the first. Skipped for people who
+   ask their system for reduced motion. */
+const FLIP_MS = 700, FLIP_STAGGER = 280;
+const reduceMotionGame = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const burstCanvas = document.createElement('canvas');
+burstCanvas.className = 'burst'; burstCanvas.setAttribute('aria-hidden', 'true');
+document.body.appendChild(burstCanvas);
+let particles = [], burstRunning = false;
+// The colour a tile ends up (green, yellow or coral), read from a hidden sample tile, because
+// mid-flip the tile itself is still transparent
+const tileColour = (() => {
+  const cache = {};
+  return cls => {
+    if (!cache[cls]) {
+      const probe = document.createElement('div'); probe.className = 'cell ' + cls; probe.hidden = true;
+      document.body.appendChild(probe); cache[cls] = getComputedStyle(probe).backgroundColor; probe.remove();
+    }
+    return cache[cls];
+  };
+})();
+// box: the tile's resting position on the page (measured before it starts moving), so the
+// particles come from the whole tile even though it is edge-on at the moment they fire
+function burst(el, box) {
+  const cls = ['ok', 'mid', 'bad'].find(c => el.classList.contains(c));
+  const colour = tileColour(cls);
+  const r = { left: box.left - scrollX, top: box.top - scrollY, width: box.width, height: box.height };
+  r.right = r.left + r.width; r.bottom = r.top + r.height;
+  const n = 26 + Math.round(r.width / 12);
+  for (let i = 0; i < n; i++) {
+    // start along the tile's edge, fly outwards with a little upward kick, fall with gravity
+    const edge = Math.random() * 2 * (r.width + r.height);
+    let x, y;
+    if (edge < r.width) { x = r.left + edge; y = r.top; }
+    else if (edge < r.width + r.height) { x = r.right; y = r.top + edge - r.width; }
+    else if (edge < 2 * r.width + r.height) { x = r.right - (edge - r.width - r.height); y = r.bottom; }
+    else { x = r.left; y = r.bottom - (edge - 2 * r.width - r.height); }
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const ang = Math.atan2(y - cy, x - cx) + (Math.random() - 0.5) * 0.6, sp = 1.5 + Math.random() * 3.5;
+    particles.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 1.5, life: 1, decay: 0.012 + Math.random() * 0.018,
+      size: 2 + Math.random() * 3.5, colour });
+  }
+  if (!burstRunning) { burstRunning = true; requestAnimationFrame(stepBurst); }
+}
+function stepBurst() {
+  const dpr = devicePixelRatio || 1, W2 = innerWidth, H2 = innerHeight;
+  if (burstCanvas.width !== W2 * dpr || burstCanvas.height !== H2 * dpr) { burstCanvas.width = W2 * dpr; burstCanvas.height = H2 * dpr; }
+  const ctx = burstCanvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W2, H2);
+  particles = particles.filter(p => p.life > 0);
+  for (const p of particles) {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.vx *= 0.985; p.life -= p.decay;
+    ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.colour;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.5 + p.life / 2), 0, Math.PI * 2); ctx.fill();
+  }
+  if (particles.length) requestAnimationFrame(stepBurst);
+  else { ctx.clearRect(0, 0, W2, H2); burstRunning = false; }
+}
+
 function renderGuesses() {
-  const rows = game.guesses.map(([d, ty]) => {
-    const j = judge(d, ty);
-    return `<div class="row"><div class="cell dest ${j.destCls}"><div>${esc(label(j.g))}<span>${j.destNote}</span></div></div>
-      <div class="cell ${j.typeCls}">${esc(j.z.name)}<span>${j.size}</span></div></div>`;
+  const anim = game.animate != null && !reduceMotionGame ? game.animate : -1;
+  game.animate = null;
+  const rows = game.guesses.map(([d, ty], i) => {
+    const j = judge(d, ty), f = i === anim;
+    const fx = n => f ? ` flip" style="animation-delay:${n * FLIP_STAGGER}ms` : '';
+    return `<div class="row"><div class="cell dest ${j.destCls}${fx(0)}"><div>${esc(label(j.g))}<span>${j.destNote}</span></div></div>
+      <div class="cell ${j.typeCls}${fx(1)}"><div>${esc(j.z.name)}<span>${j.size}</span></div></div></div>`;
   });
   for (let i = game.guesses.length; i < MAX_GUESSES; i++) rows.push('<div class="row"><div class="cell empty"></div><div class="cell empty"></div></div>');
   $('#guesses').innerHTML = rows.join('');
@@ -545,8 +621,17 @@ function renderGuesses() {
   $('#g-type').disabled = over || sLock; $('#g-type').classList.toggle('locked', sizeSolved());
   if (sizeSolved()) $('#g-type').value = answerSize().id;
   $('#lock-dest').hidden = !destSolved(); $('#lock-size').hidden = !sizeSolved();
-  if (over) renderReveal(won);
-  worldP.then(land => drawGameMap(land, over));
+  if (anim >= 0) {
+    // Particles burst as each tile turns face up (halfway through its flip)
+    $('#guesses').querySelectorAll('.cell.flip').forEach((el, n) => {
+      const b = el.getBoundingClientRect();
+      const box = { left: b.left + scrollX, top: b.top + scrollY, width: b.width, height: b.height };
+      setTimeout(() => burst(el, box), n * FLIP_STAGGER + FLIP_MS / 2);
+    });
+  }
+  const settle = anim >= 0 ? FLIP_STAGGER + FLIP_MS : 0;   // let the tiles land before the result shows
+  if (over) setTimeout(() => renderReveal(won), settle);
+  setTimeout(() => worldP.then(land => drawGameMap(land, over)), settle);
 }
 
 // Game map: the origin, each guess, and an arrow from each wrong guess heading along
@@ -636,6 +721,7 @@ $('#guess-form').addEventListener('submit', e => {
   if (!type) { $('#g-msg').textContent = 'Pick an aircraft size.'; return; }
   $('#g-msg').textContent = '';
   game.guesses.push([dest.iata, type]);
+  game.animate = game.guesses.length - 1;
   if (game.key) store.set(game.key, game.guesses);
   $('#g-dest').value = ''; destChosen = null;
   renderGuesses();
