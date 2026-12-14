@@ -31,6 +31,7 @@ const gSphere = root.append('path').attr('class', 'sphere');
 const gGrat = root.append('path').attr('class', 'grat');
 const gLand = root.append('path').attr('class', 'land');
 const gBorders = root.append('path').attr('class', 'borders');
+const gAllDots = root.append('path').attr('class', 'alldots').attr('aria-hidden', 'true');
 const gAirportDots = root.append('g');
 const gRoute = root.append('g');
 const gPlanes = root.append('g');
@@ -124,8 +125,26 @@ function spotLayout(spot, m) {
    airport. First every airport gets a short flag-and-code label where there is room; then, zoomed
    in, labels are upgraded to the full name where it fits. A label is only left out when there is
    no room anywhere around its dot. */
+/* A faint dot for every one of the 9,663 airports, at every zoom, so places with airports never
+   look empty. Drawn as one path of zero-length strokes with round ends and a stroke width that
+   does not scale with zoom, so on the flat maps it is built once per projection and zooming
+   costs nothing. On the globe it is rebuilt as the globe turns, to hide the far side. */
+let allDotsFor = null;
+function drawAllDots() {
+  if (mode !== 'globe' && allDotsFor === projection) return;
+  allDotsFor = projection;
+  let d = '';
+  for (const a of M.AIRPORTS) {
+    const ll = [a.lon, a.lat];
+    if (!visible(ll)) continue;
+    const p = projection(ll); if (!p) continue;
+    d += `M${p[0].toFixed(1)},${p[1].toFixed(1)}h0`;
+  }
+  gAllDots.attr('d', d);
+}
 function drawAirports() {
   if (!flights.length) return;
+  drawAllDots();
   const zl = zoomLevel();
   const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
   const full = zl >= 5;
