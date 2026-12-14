@@ -6,12 +6,33 @@
 <title>Overhead prototype</title>
 <meta name="claude:search" content="A prototype climate outreach website with a live-style world map of flights and their estimated CO2, switchable between Equal Earth and Mercator projections. It also has a daily Wordle-style guessing game about flight emissions and a builder for a personalised letter to an MP. Mint and forest-green flight-tracker look with coral highlights for private jets.">
 <link rel="stylesheet" href="css/flags.css">
+<script>
+// ?embed=cruise shows just the live map with cruise ships only, for the frame on the Start page
+if (/[?&]embed=cruise\b/.test(location.search)) document.documentElement.classList.add('embed');
+</script>
 <style>
-:root{color-scheme:dark;--mono:"Twemoji Country Flags",Consolas,"Cascadia Mono",Menlo,Monaco,"DejaVu Sans Mono","Liberation Mono",monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
+.embed body{background:var(--g)}
+.embed header,.embed footer,.embed #splash,.embed [data-view]:not(#view-map),.embed #finding,.embed #figs,.embed .chip[data-cat]{display:none!important}
+.embed #view-map{padding:10px 0 4px}.embed #view-map .wrap{padding:0 10px;max-width:none}
+.embed .mapgrid{display:block;position:relative}.embed .mapgrid>div>p{display:none}
+.embed #panel{position:absolute;right:8px;bottom:8px;width:min(330px,calc(100% - 16px));max-height:72%;overflow:auto;z-index:2;box-shadow:0 8px 24px #0006;font-size:14px}
+</style>
+<style>
+:root{color-scheme:dark;--mono:"Twemoji Country Flags","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
 
+/* Fonts: SquareFont (Bou Fonts) for the logo, titles and the daily game; JetBrains Mono (SIL Open
+   Font Licence, see fonts/) for reading text. Characters SquareFont lacks (→, ₂) come from JetBrains Mono. */
+@font-face{font-family:"SquareFont";src:url(fonts/squarefont.woff) format("woff");font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-regular.woff) format("woff");font-weight:400;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-bold.woff) format("woff");font-weight:600 800;font-display:swap}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--mono);overflow-x:clip}
-h1,h2,h3{font-family:var(--mono);font-weight:600;line-height:1.08;margin:0 0 .4em}
+h1,h2,h3{font-family:var(--display);font-weight:400;font-synthesis:none;line-height:1.1;margin:0 0 .4em;letter-spacing:.01em}
+.brand,nav a,#splash p,.kicker,.stat,.guessrow b,.bigline b{font-family:var(--display);font-weight:400;font-synthesis:none}
+/* The daily game is all SquareFont, apart from its longer explanations */
+#view-play{font-family:var(--display);font-synthesis:none}
+#view-play :is(b,strong,.cell){font-weight:400}
+#view-play :is(p,.small,.reveal,.lesson,input,select,option,.opts){font-family:var(--mono)}
 h1{font-size:clamp(28px,4.2vw,46px)}h2{font-size:clamp(24px,3vw,34px)}h3{font-size:19px}
 a{color:inherit}button,input,select,textarea,option{font:inherit;font-size:16px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
@@ -28,7 +49,7 @@ button.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
 <style>
 header{background:var(--g);color:var(--lime)}
 header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding-block:14px}
-.brand{font:600 22px var(--mono);text-decoration:none;display:flex;align-items:center;gap:10px}
+.brand{font:400 24px var(--display);font-synthesis:none;text-decoration:none;display:flex;align-items:center;gap:10px}
 .brand svg{width:26px;height:26px}
 nav{display:flex;flex-wrap:wrap;gap:4px;margin-inline-start:auto}
 nav a{padding:10px 14px;border-radius:999px;text-decoration:none;font-weight:600}
@@ -44,7 +65,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 <style>
 #splash{position:fixed;inset:0;z-index:100;background:var(--g);color:var(--lime);display:flex;flex-direction:column;justify-content:center;
   padding:0 clamp(20px,7vw,120px);cursor:pointer;transition:opacity .7s ease,visibility .7s}
-#splash p{margin:0;font-weight:700;line-height:1.05;letter-spacing:-.01em}
+#splash p{margin:0;font-weight:400;line-height:1.08;letter-spacing:.01em}
 #splash .s1{font-size:clamp(34px,7.5vw,104px);animation:splashIn .6s ease both}
 #splash .s2{font-size:clamp(34px,7.5vw,104px);color:var(--coral);margin-top:.25em;animation:splashIn .6s ease 1.1s both}
 #splash.out{opacity:0;visibility:hidden}
@@ -55,7 +76,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   // Inline so it covers the page before anything else draws
   var el = document.getElementById('splash'), seen = false;
   try { seen = sessionStorage.getItem('overhead-splash') === '1'; sessionStorage.setItem('overhead-splash', '1'); } catch (e) {}
-  if (seen) return;
+  if (seen || document.documentElement.classList.contains('embed')) return;
   el.hidden = false;
   var done = function () {
     if (el.classList.contains('out')) return;
@@ -71,9 +92,9 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 </script>
 <header>
   <div class="wrap">
-    <a class="brand" href="#map"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0,-10L6,7L0,3.5L-6,7Z" fill="#ff5c72"/></svg>Overhead</a>
+    <a class="brand" href="#start"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0,-10L6,7L0,3.5L-6,7Z" fill="#ff5c72"/></svg>Overhead</a>
     <nav aria-label="Sections">
-      <a href="#map">Live map</a><a href="#play">Daily game</a><a href="#act">Write to your MP</a><a href="#why">Why this exists</a>
+      <a href="#start">Start here</a><a href="#map">Live map</a><a href="#play">Daily game</a><a href="#act">Write to your MP</a><a href="#why">Why this exists</a>
     </nav>
   </div>
   <div class="proto"><div class="wrap">Prototype: all flights shown are made-up sample data. Emission figures use UK government factors where they exist.</div></div>
@@ -119,6 +140,187 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .figs .hot b{color:var(--coral)}
 </style>
 <main>
+<section id="view-start" data-view="start" hidden>
+  <div class="hero"><div class="wrap">
+    <p class="kicker">Overhead</p>
+    <h1>“There’s nothing anyone can do, but someone should do something.”</h1>
+    <p class="lede">That sentence is climate apathy. Most of us care, and most of us have quietly decided it is out of our hands. This page is about why that feeling makes sense, why it is wrong, and what one person can actually do: in how you travel and shop, and above all in getting the people with power to act.</p>
+  </div></div>
+
+  <div class="wrap story">
+    <article class="sec">
+      <div class="txt">
+        <h2>Why it feels pointless</h2>
+        <p>You were taught to think about your own “carbon footprint”. The phrase was <a href="https://www.sciencenorway.no/have-you-heard-the-term-carbon-footprint-the-oil-company-wanted-to-deceive-us-says-researcher/2441915" target="_blank" rel="noopener">popularised by the oil company BP</a>, whose 2004 advertising campaign put a carbon footprint calculator in front of the public. Meanwhile, <a href="https://www.cdp.net/en/articles/media/new-report-shows-just-100-companies-are-source-of-over-70-of-emissions" target="_blank" rel="noopener">100 fossil fuel producers are linked to 71% of industrial greenhouse gas emissions since 1988</a>.</p>
+        <p>Put those together and giving up seems reasonable: if the problem is that big and that concentrated, what is one person’s recycling worth? Young people feel it most. In a survey of 10,000 16 to 25-year-olds in ten countries, including the UK, <a href="https://doi.org/10.1016/S2542-5196(21)00278-3" target="_blank" rel="noopener">59% were very or extremely worried, and 45% said it affected their daily lives</a>.</p>
+        <p>But apathy rests on a mistake about other people. Try the question on the right.</p>
+      </div>
+      <div class="tool" id="gap-tool">
+        <h3>How many people would give up 1% of their income to fight climate change?</h3>
+        <p class="small">A survey of nearly 130,000 people in 125 countries asked exactly this. Guess what share said yes.</p>
+        <label for="gap-guess" class="vh">Your guess, in per cent</label>
+        <input type="range" id="gap-guess" min="0" max="100" value="40">
+        <div class="guessrow"><b id="gap-val">40%</b><button class="primary" id="gap-go">Reveal</button></div>
+        <div id="gap-out" hidden>
+          <div class="bars">
+            <div><span>You guessed</span><i id="gap-b-you"></i><b id="gap-n-you"></b></div>
+            <div><span>People guessed, on average</span><i style="--w:43%"></i><b>43%</b></div>
+            <div class="hi"><span>Actually said yes</span><i style="--w:69%"></i><b>69%</b></div>
+          </div>
+          <p>Across the world, <a href="https://www.nature.com/articles/s41558-024-01925-3" target="_blank" rel="noopener">69% said they would give 1% of their income, 86% back pro-climate social norms and 89% want more political action</a>. Yet people guessed that <a href="https://ourworldindata.org/climate-change-support" target="_blank" rel="noopener">only around 43%</a> of others would say yes. The researchers call this <i>pluralistic ignorance</i>: most people think they are in the minority, and people who underestimate others are less willing to act themselves. You are not alone, and that is the first thing apathy gets wrong.</p>
+        </div>
+      </div>
+    </article>
+
+    <p class="bridge">So what can one person do? Your choices count twice: once for the emissions themselves, and again because other people see them. <a href="https://www.nature.com/articles/s41558-024-01925-3" target="_blank" rel="noopener">People are more willing to act when they think others will too</a>. Here are four places where everyday choices make a real difference.</p>
+
+    <article class="sec">
+      <div class="txt">
+        <h2>1. Get around: walk, cycle, train, bus, car, plane</h2>
+        <p class="thought">“One car journey won’t make a difference.”</p>
+        <p>Transport is where an individual’s choices add up fastest, and the gaps between ways of travelling are huge. Using the <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026" target="_blank" rel="noopener">UK government’s 2026 figures</a>, a train emits about a seventh as much per passenger as a domestic flight over the same distance.</p>
+        <p>The rule of thumb, best first: walk or cycle, then train or coach, then bus, then car, then plane. It is a rule of thumb, not a law: the tool shows that a car with two or more people in it can beat a fairly empty local bus, and a coach is about as good as a train.</p>
+      </div>
+      <div class="tool" id="trip-tool">
+        <h3>Same trip, different ways</h3>
+        <div class="seg small-seg" role="group" aria-label="Trip">
+          <button data-km="75" aria-pressed="false">Edinburgh → Glasgow</button><button data-km="350" aria-pressed="false">Edinburgh → Manchester</button><button data-km="650" aria-pressed="true">Edinburgh → London</button>
+        </div>
+        <label for="trip-km" class="small">Or set a distance: <b id="trip-kmv">650 km</b></label>
+        <input type="range" id="trip-km" min="5" max="1000" step="5" value="650">
+        <label for="trip-pp" class="small">People in the car: <b id="trip-ppv">1</b></label>
+        <input type="range" id="trip-pp" min="1" max="4" step="1" value="1">
+        <div class="tripbars" id="trip-bars"></div>
+        <p class="small">kg of CO₂ (and other greenhouse gases, as CO₂ equivalent) per person. Per passenger-km, from the UK government’s 2026 conversion factors: national rail 0.031, coach 0.039, average local bus 0.102, average car 0.166 shared between the people in it, domestic flight 0.229 (including the extra warming from contrails). Walking and cycling burn no fuel. Same distance for every way of travelling; real roads and railways are a little longer than flight paths.</p>
+      </div>
+    </article>
+
+    <article class="sec">
+      <div class="txt">
+        <h2>2. Don’t pay for speed: skip next-day delivery</h2>
+        <p class="thought">“It’s one parcel.”</p>
+        <p>Fast delivery is cheap to choose and expensive to run. To hit tight delivery windows, vans leave half full and loop the same streets, and retailers lean on <a href="https://www.pbs.org/newshour/nation/fast-shipping-has-environmental-impact-as-delivery-becomes-more-polluting" target="_blank" rel="noopener">air freight, the most carbon-intensive option</a>. Moving a tonne of goods one kilometre by air emits <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026" target="_blank" rel="noopener">0.9 to 1.3 kg of CO₂ equivalent</a> by the UK government’s figures, dozens of times more than by sea.</p>
+        <p>The fix costs you nothing but patience: choose standard delivery, bundle orders into one, and pick one delivery day a week if the shop offers it.</p>
+      </div>
+      <div class="tool" id="ship-tool">
+        <h3>How long can you wait?</h3>
+        <div class="seg small-seg" role="group" aria-label="Delivery speed">
+          <button data-i="0" aria-pressed="true">Next day</button><button data-i="1" aria-pressed="false">1 to 2 days later</button><button data-i="2" aria-pressed="false">3 to 4 days later</button>
+        </div>
+        <div class="vans" id="ship-vans" aria-hidden="true"></div>
+        <p class="bigline"><b id="ship-pct">100</b> <span>emissions for the same deliveries, next day = 100</span></p>
+        <p class="small">Research at the <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">MIT Center for Transportation and Logistics</a> found that delaying a delivery by one to two days can cut its CO₂ by 36%, and by three to four days by 56%. Each van is a share of the emissions.</p>
+      </div>
+    </article>
+
+    <article class="sec">
+      <div class="txt">
+        <h2>3. Refuse single-use plastic</h2>
+        <p class="thought">“I recycle, so it’s fine.”</p>
+        <p>Plastic is made from oil and gas, and making it is where most of its climate damage happens. <a href="https://www.oecd.org/en/publications/global-plastics-outlook_de747aef-en/full-report/component-5.html" target="_blank" rel="noopener">Plastics produced 3.4% of global greenhouse gas emissions in 2019, 90% of it from production and conversion from fossil fuels</a>, and world production doubled between 2000 and 2019 to <a href="https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html" target="_blank" rel="noopener">460 million tonnes</a>.</p>
+        <p>Recycling helps, but far less than most people think. Guess, then see. The plastic you never buy is the only kind that is never made: carry a bottle and a cup, say no to bags and plastic-wrapped fruit, and buy refills.</p>
+      </div>
+      <div class="tool" id="plastic-tool">
+        <h3>Of every 100 pieces of plastic thrown away, how many are recycled?</h3>
+        <label for="pl-guess" class="vh">Your guess</label>
+        <input type="range" id="pl-guess" min="0" max="100" value="50">
+        <div class="guessrow"><b id="pl-val">50</b><button class="primary" id="pl-go">Sort them</button></div>
+        <div class="dots" id="pl-dots" aria-hidden="true"></div>
+        <ul class="legend" id="pl-legend" hidden>
+          <li><i style="background:var(--ok)"></i><b>9</b> recycled</li>
+          <li><i style="background:var(--coral)"></i><b>19</b> burned</li>
+          <li><i style="background:#8a9a8e"></i><b>50</b> landfill</li>
+          <li><i style="background:var(--gold)"></i><b>22</b> dumped, burned in the open or leaked into nature</li>
+        </ul>
+        <p class="small" id="pl-note" hidden>Worldwide in 2019, by the <a href="https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html" target="_blank" rel="noopener">OECD Global Plastics Outlook</a>. 15 in 100 are collected for recycling, but 40% of that is thrown out again as residue.</p>
+      </div>
+    </article>
+
+    <article class="sec">
+      <div class="txt">
+        <h2>4. Think twice about cruises</h2>
+        <p class="thought">“It’s a holiday, not a flight.”</p>
+        <p>A cruise feels slow and gentle, but per passenger it is one of the most polluting ways to travel. Even an efficient, gas-powered ship with every cabin full emits <a href="https://theicct.org/cruise-the-seas-or-cruise-down-the-road-a-fresh-look-at-vacation-emissions-jun25" target="_blank" rel="noopener">about 317 g of CO₂ per passenger for every nautical mile</a>, more than flying the same trip.</p>
+        <p>They foul the air too. <a href="https://transportenvironment.org/uploads/files/2023-Cruise-ship-study.pdf" target="_blank" rel="noopener">Europe’s 218 cruise ships emitted more sulphur oxides in 2022 than a billion cars</a>, 4.4 times as much as every car in Europe. Gas-powered ships leak methane, a far stronger warming gas: <a href="https://www.which.co.uk/news/article/europes-most-polluting-cruise-lines-revealed-aErcC4S3Z1W0" target="_blank" rel="noopener">Europe’s LNG cruise ships emitted as much methane as 62,000 cows</a> in 2022.</p>
+        <p>The map shows example ships on real cruise routes. Tap one to see its emissions, and how they compare with flying.</p>
+      </div>
+      <div class="tool tool-map">
+        <iframe src="./?embed=cruise" title="Live map of cruise ships and their emissions" loading="lazy"></iframe>
+        <p class="small">Example ships on real cruise routes, not live positions. <a href="#map">Open the full live map</a>.</p>
+      </div>
+    </article>
+
+    <article class="sec last">
+      <div class="txt">
+        <h2>Then make it political</h2>
+        <p class="thought">“Someone should do something.”</p>
+        <p>Your own choices matter, but the biggest sources of emissions only change when the rules change. Remember: <a href="https://www.nature.com/articles/s41558-024-01925-3" target="_blank" rel="noopener">89% of people around the world want more political action</a> on climate. Politicians hear about it far less often than that.</p>
+        <p>The single most useful thing on this site takes five minutes: a letter to your MP, in your own words, asking them to act on the flights that do the most damage for the fewest people.</p>
+        <div class="ctas"><a class="btnlink primary" href="#act">Write to your MP</a><a class="btnlink" href="#map">See the live map</a><a class="btnlink" href="#play">Play today’s game</a></div>
+      </div>
+    </article>
+
+    <section class="srcs" aria-labelledby="start-src">
+      <h3 id="start-src">Sources</h3>
+      <ol>
+        <li>Science Norway. <a href="https://www.sciencenorway.no/have-you-heard-the-term-carbon-footprint-the-oil-company-wanted-to-deceive-us-says-researcher/2441915" target="_blank" rel="noopener">Have you heard the term ‘carbon footprint’? The oil company wanted to deceive us, says researcher</a>. On BP’s 2004 carbon footprint calculator.</li>
+        <li>CDP and Climate Accountability Institute (2017) <a href="https://www.cdp.net/en/articles/media/new-report-shows-just-100-companies-are-source-of-over-70-of-emissions" target="_blank" rel="noopener">The Carbon Majors Report</a>.</li>
+        <li>Hickman, C. et al. (2021) <a href="https://doi.org/10.1016/S2542-5196(21)00278-3" target="_blank" rel="noopener">Climate anxiety in children and young people and their beliefs about government responses to climate change: a global survey</a>. The Lancet Planetary Health 5(12).</li>
+        <li>Andre, P., Boneva, T., Chopra, F. and Falk, A. (2024) <a href="https://www.nature.com/articles/s41558-024-01925-3" target="_blank" rel="noopener">Globally representative evidence on the actual and perceived support for climate action</a>. Nature Climate Change 14.</li>
+        <li>Our World in Data (2024) <a href="https://ourworldindata.org/climate-change-support" target="_blank" rel="noopener">More people care about climate change than you think</a>. Average guess of 43%.</li>
+        <li>Department for Energy Security and Net Zero (2026) <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026" target="_blank" rel="noopener">Greenhouse gas reporting: conversion factors 2026</a>. Passenger travel and air freight factors.</li>
+        <li>Associated Press (2025) <a href="https://www.pbs.org/newshour/nation/fast-shipping-has-environmental-impact-as-delivery-becomes-more-polluting" target="_blank" rel="noopener">Fast shipping has environmental impact as delivery becomes more polluting</a>. PBS NewsHour.</li>
+        <li>MIT Center for Transportation and Logistics (2025) <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">Fast shipping is increasing emissions</a>.</li>
+        <li>OECD (2022) <a href="https://www.oecd.org/en/publications/global-plastics-outlook_de747aef-en/full-report/component-5.html" target="_blank" rel="noopener">Global Plastics Outlook: executive summary</a>, and <a href="https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html" target="_blank" rel="noopener">press release</a>.</li>
+        <li>ICCT (2025) <a href="https://theicct.org/cruise-the-seas-or-cruise-down-the-road-a-fresh-look-at-vacation-emissions-jun25" target="_blank" rel="noopener">Cruise the seas or cruise down the road? A fresh look at vacation emissions</a>.</li>
+        <li>Transport &amp; Environment (2023) <a href="https://transportenvironment.org/uploads/files/2023-Cruise-ship-study.pdf" target="_blank" rel="noopener">The return of the cruise</a>.</li>
+        <li>Which? (2024) <a href="https://www.which.co.uk/news/article/europes-most-polluting-cruise-lines-revealed-aErcC4S3Z1W0" target="_blank" rel="noopener">Europe’s most polluting cruise lines revealed</a>.</li>
+      </ol>
+    </section>
+  </div>
+</section>
+
+<style>
+#view-start .hero{background:var(--g);color:var(--lime);padding:clamp(28px,6vw,72px) 0 clamp(24px,4vw,48px)}
+#view-start .kicker{color:var(--coral);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:0 0 10px;font-size:14px}
+#view-start .hero h1{font-size:clamp(30px,5vw,60px);max-width:20ch;color:#fff}
+#view-start .lede{max-width:62ch;font-size:clamp(16px,1.6vw,19px);margin:14px 0 0}
+.story{padding-block:clamp(24px,4vw,48px)}
+.sec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start;padding:clamp(22px,4vw,44px) 0;border-bottom:1px solid var(--line)}
+.sec.last{grid-template-columns:minmax(0,1fr);max-width:72ch;border:0}
+@media(max-width:860px){.sec{grid-template-columns:minmax(0,1fr)}}
+.sec .txt p{max-width:62ch}
+.sec a,.bridge a,.srcs a{color:var(--lime);text-decoration-color:var(--coral);text-underline-offset:3px}
+.thought{font-style:italic;color:var(--mute);font-size:18px;margin:-4px 0 12px}
+.bridge{font-size:clamp(17px,1.8vw,21px);max-width:60ch;margin:clamp(20px,4vw,40px) 0 0}
+.tool{background:var(--card);border-radius:14px;padding:clamp(16px,2.4vw,24px);position:sticky;top:12px}
+@media(max-width:860px){.tool{position:static}}
+.tool h3{margin-bottom:8px}
+.tool input[type=range]{padding:0;min-height:32px;accent-color:var(--coral);border:0;background:transparent}
+.guessrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 12px}.guessrow b{font-size:34px}
+.bars{display:grid;gap:8px;margin:6px 0 14px}
+.bars>div{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px}
+.bars i{display:block;height:16px;border-radius:4px;background:#7d9a86;width:var(--w,0%);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.bars .hi i{background:var(--coral)}.bars .hi{font-weight:700}
+.small-seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.small-seg button{min-height:38px;font-size:14px;padding:0 12px}
+.small-seg button[aria-pressed=true]{background:var(--lime);color:#10201b;border-color:var(--lime)}
+.tripbars{display:grid;gap:7px;margin:12px 0}
+.tripbars>div{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:14px}
+.tripbars i{display:block;height:18px;border-radius:4px;background:var(--lime);transition:width .5s ease;min-width:2px}
+.tripbars .worst i{background:var(--coral)}.tripbars .best b{color:var(--ok)}
+.tripbars b{text-align:right;font-variant-numeric:tabular-nums}
+.vans{display:flex;flex-wrap:wrap;gap:6px;min-height:76px;margin:14px 0 4px;align-content:flex-start}
+.vans svg{width:44px;height:30px;transition:opacity .4s,transform .4s}.vans svg.gone{opacity:.12;transform:translateY(4px)}
+.bigline{display:flex;align-items:baseline;gap:10px;margin:6px 0}.bigline b{font-size:40px;color:var(--coral)}.bigline span{font-size:14px;color:var(--mute)}
+.dots{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:14px 0;max-width:340px}
+.dots i{aspect-ratio:1;border-radius:50%;background:#55705d;transition:background .5s,transform .5s}
+.legend{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:4px;font-size:14px}.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.tool-map{padding:10px}.tool-map iframe{width:100%;height:clamp(420px,62vh,640px);border:0;border-radius:10px;display:block;background:var(--g)}
+.tool-map .small{margin:8px 4px 2px}
+.ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.btnlink.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
+.srcs{margin-top:28px;font-size:14px;color:var(--mute)}.srcs ol{padding-left:22px}.srcs li{margin:5px 0}
+</style>
+
 <section id="view-map" data-view="map">
   <div class="wrap">
     <h1 id="finding">Loading flights…</h1>

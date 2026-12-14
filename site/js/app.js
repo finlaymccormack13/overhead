@@ -12,11 +12,15 @@ const store = {
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Routing ---------- */
-const VIEWS = ['map', 'play', 'act', 'why'];
+const VIEWS = ['start', 'map', 'play', 'act', 'why'];
+// ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
+const EMBED = new URLSearchParams(location.search).get('embed');
+let onShowMap = null;   // set once the map exists; redraws labels that could not be measured while hidden
 function route() {
-  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'map';
+  const v = EMBED ? 'map' : VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'start';
   document.querySelectorAll('[data-view]').forEach(s => { s.hidden = s.dataset.view !== v; });
   document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + v ? 'page' : 'false'));
+  if (v === 'map' && onShowMap) onShowMap();
 }
 window.addEventListener('hashchange', route);
 route();
@@ -43,7 +47,7 @@ const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true')
 const gPlanes = root.append('g');
 const gAirports = root.append('g').attr('class', 'airports');   // labels sit above planes so they stay readable
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
-const shown = { airline: true, cargo: true, private: true, cruise: true };
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true } : { airline: true, cargo: true, private: true, cruise: true };
 
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
@@ -134,7 +138,8 @@ const labelBox = (() => {
     if (!el) el = gAirports.append('text').attr('class', 'aplabel').attr('visibility', 'hidden');
     const bb = el.text(text).node().getBBox();
     const m = { w: bb.width, top: bb.y, h: bb.height };
-    cache.set(text, m); return m;
+    // A hidden map measures every label as zero wide; don't keep that, measure again once shown
+    if (bb.width > 0) cache.set(text, m); return m;
   };
 })();
 // Places to try for a label around its dot, in standard cartographic order: right, upper right,
@@ -1062,6 +1067,75 @@ $('#guess-form').addEventListener('submit', e => {
   // Ready for the next guess on a computer; on a phone this would pop the keyboard over the tiles
   if (!destIn.disabled && matchMedia('(pointer: fine)').matches) destIn.focus();
 });
+
+onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); });
+
+/* ---------- Start page tools ---------- */
+// 1. Perception gap: guess how many people would give 1% of their income
+{
+  const r = $('#gap-guess'), val = $('#gap-val');
+  r.oninput = () => { val.textContent = r.value + '%'; };
+  $('#gap-go').onclick = () => {
+    const out = $('#gap-out'); out.hidden = false;
+    $('#gap-n-you').textContent = r.value + '%';
+    const bars = out.querySelectorAll('.bars i');
+    bars.forEach(b => { b.dataset.w = b.style.getPropertyValue('--w') || ''; b.style.setProperty('--w', '0%'); });
+    $('#gap-b-you').dataset.w = r.value + '%';
+    requestAnimationFrame(() => requestAnimationFrame(() => bars.forEach(b => b.style.setProperty('--w', b.dataset.w))));
+    $('#gap-go').textContent = 'Try again';
+  };
+}
+// 2. Same trip, different ways (UK government 2026 factors, kg CO2e per passenger-km)
+{
+  const MODES = [
+    ['Walk or cycle', () => 0, km => km <= 30],
+    ['Train', () => 0.03092], ['Coach', () => 0.03948], ['Local bus', () => 0.10151, km => km <= 120],
+    ['Car', pp => 0.16591 / pp], ['Plane', () => 0.22928, km => km >= 150]
+  ];
+  const km = $('#trip-km'), pp = $('#trip-pp'), out = $('#trip-bars');
+  const draw = () => {
+    const d = +km.value, n = +pp.value;
+    $('#trip-kmv').textContent = d + ' km'; $('#trip-ppv').textContent = n;
+    const rows = MODES.filter(([, , ok]) => !ok || ok(d)).map(([name, f]) => [name + (name === 'Car' ? ` (${n})` : ''), f(n) * d]);
+    const max = Math.max(...rows.map(r => r[1])), min = Math.min(...rows.map(r => r[1]));
+    out.innerHTML = rows.map(([name, v]) => `<div class="${v === max ? 'worst' : v === min ? 'best' : ''}"><span>${name}</span><i style="width:${max ? Math.max(0.4, 100 * v / max) : 0}%"></i><b>${v === 0 ? '0' : v < 10 ? v.toFixed(1) : Math.round(v)} kg</b></div>`).join('')
+      + (d > 30 ? '<p class="small" style="margin:4px 0 0">Walking and cycling hidden beyond 30 km; local buses beyond 120 km; flights under 150 km.</p>' : '');
+    $('#trip-tool').querySelectorAll('[data-km]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.km === d)));
+  };
+  km.oninput = draw; pp.oninput = draw;
+  $('#trip-tool').querySelectorAll('[data-km]').forEach(b => b.onclick = () => { km.value = b.dataset.km; draw(); });
+  draw();
+}
+// 3. Delivery speed: relative emissions for the same deliveries (MIT CTL: -36% for 1-2 days, -56% for 3-4 days)
+{
+  const LEVEL = [100, 64, 44], N = 25;
+  const van = '<svg viewBox="0 0 44 30"><path d="M2 8h24v14H2z M26 12h9l6 6v4H26z" fill="#dcfce4"/><circle cx="10" cy="24" r="3.5" fill="#1f3a27" stroke="#dcfce4" stroke-width="1.5"/><circle cx="34" cy="24" r="3.5" fill="#1f3a27" stroke="#dcfce4" stroke-width="1.5"/></svg>';
+  $('#ship-vans').innerHTML = van.repeat(N);
+  const vans = [...$('#ship-vans').children];
+  const set = i => {
+    const keep = Math.round(N * LEVEL[i] / 100);
+    vans.forEach((v, j) => v.classList.toggle('gone', j >= keep));
+    $('#ship-pct').textContent = LEVEL[i];
+    $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
+  };
+  $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.onclick = () => set(+b.dataset.i));
+  set(0);
+}
+// 4. Where plastic goes (OECD 2019): guess, then the 100 dots sort themselves
+{
+  const r = $('#pl-guess'), dots = $('#pl-dots');
+  dots.innerHTML = '<i></i>'.repeat(100);
+  const ds = [...dots.children];
+  const showGuess = () => { $('#pl-val').textContent = r.value; ds.forEach((d, i) => { d.style.background = i < +r.value ? 'var(--ok)' : ''; }); };
+  r.oninput = () => { $('#pl-legend').hidden = true; $('#pl-note').hidden = true; showGuess(); };
+  $('#pl-go').onclick = () => {
+    const COLS = [[9, 'var(--ok)'], [19, 'var(--coral)'], [50, '#8a9a8e'], [22, 'var(--gold)']];
+    let i = 0;
+    COLS.forEach(([n, c]) => { for (let k = 0; k < n; k++, i++) { const d = ds[i]; setTimeout(() => { d.style.background = c; }, i * 12); } });
+    $('#pl-legend').hidden = false; $('#pl-note').hidden = false;
+  };
+  showGuess();
+}
 
 /* ---------- MP letter ---------- */
 const LF = ['l-name', 'l-place', 'l-mp', 'l-con', 'l-why', 'a-ffl', 'a-pj', 'a-cargo'];
