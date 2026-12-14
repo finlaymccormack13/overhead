@@ -1019,11 +1019,26 @@ function drawGameMap(land, over) {
       <path class="ghead" d="M2,0L-9,-6L-9,6Z" transform="translate(${ex},${ey}) rotate(${ang * 180 / Math.PI})"/>
       <text class="gdir" x="${lx}" y="${ly}">${COMPASS_ABBR[j.dir]}</text>`);
   });
-  const dot = (a, cls, text) => { const [x, y] = P(a);
-    return `<circle class="${cls}" cx="${x}" cy="${y}" r="5"/><text class="glabel" x="${x + 8}" y="${y - 7}">${esc(text)}</text>`; };
-  parts.push(dot(game.a, 'gorigin', game.a.iata + ' start'));
-  game.guesses.forEach(([d, ty], i) => { const j = judge(d, ty); parts.push(dot(j.g, 'g' + j.destCls, String(i + 1))); });
-  if (over) parts.push(dot(game.b, 'ganswer', game.b.iata + ' answer'));
+  /* Each label tries a few spots around its dot (upper right, lower right, upper left, lower
+     left, above, below) and takes the first one clear of the labels already placed. Widths are
+     estimated from the character count (12px monospace, flags a little wider). */
+  const placed = [];
+  const dot = (a, cls, text) => {
+    const [x, y] = P(a), w = text.length * 7.3 + 8, h = 14;
+    const spots = [[x + 8, y - 7, 'start'], [x + 8, y + 16, 'start'], [x - 8, y - 7, 'end'], [x - 8, y + 16, 'end'], [x, y - 12, 'middle'], [x, y + 22, 'middle']];
+    const boxOf = ([tx, ty, anc]) => { const x0 = anc === 'start' ? tx : anc === 'end' ? tx - w : tx - w / 2; return [x0 - 2, ty - h + 2, x0 + w + 2, ty + 4]; };
+    const hit = b => placed.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+    const spot = spots.find(sp => !hit(boxOf(sp))) || spots[0];
+    placed.push(boxOf(spot));
+    return `<circle class="${cls}" cx="${x}" cy="${y}" r="5"/><text class="glabel" x="${spot[0]}" y="${spot[1]}" text-anchor="${spot[2]}">${esc(text)}</text>`;
+  };
+  // Each point is labelled with its number (for guesses), flag, place and code
+  const name = a => `${a.flag} ${a.city}${a.port ? '' : ` (${a.iata})`}`;
+  // Every dot is an obstacle for every label, so no label covers another guess
+  [game.a, ...game.guesses.map(([d]) => place(d)), ...(over ? [game.b] : [])].forEach(a => { const [x, y] = P(a); placed.push([x - 6, y - 6, x + 6, y + 6]); });
+  parts.push(dot(game.a, 'gorigin', `Start: ${name(game.a)}`));
+  game.guesses.forEach(([d, ty], i) => { const j = judge(d, ty); parts.push(dot(j.g, 'g' + j.destCls, `${i + 1}. ${name(j.g)}`)); });
+  if (over) parts.push(dot(game.b, 'ganswer', `Answer: ${name(game.b)}`));
   svgG.html(parts.join(''));
 }
 
