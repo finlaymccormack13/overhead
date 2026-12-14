@@ -259,12 +259,12 @@ function renderPanel() {
   el.innerHTML = `
     <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
     <h3>${esc(f.a.city)} → ${esc(f.b.city)}</h3>
-    <div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total)} t</div><div>CO₂e for this journey</div>
+    <div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂e for this journey</div>
     <dl class="kv">
       <dt>Aircraft</dt><dd>${esc(t.name)}</dd>
       <dt>Distance</dt><dd>${fmt(f.km, 0)} km</dd>
       <dt>Fuel burn</dt><dd>${fmt(M.litresPerKm(f.type), 1)} L/km</dd>
-      <dt>Per ${esc(c.unit)}</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} t</dd>
+      <dt>Per ${esc(c.unit)}</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} tonnes</dd>
       <dt>Like driving a car for</dt><dd>${carTime(c.shareCarYears)}</dd>
       <dt>Journey done</dt><dd>${fmt(f.progress * 100, 0)}%</dd>
     </dl>${compare}
@@ -283,7 +283,7 @@ function renderSummary() {
   const figs = [
     ['Flights on the map', vis.length.toLocaleString('en-GB')],
     ['of flights are private jets', `${fmt(priv.length / vis.length * 100, 0)}%`, true],
-    ['CO₂e from these journeys', `${fmt(total / 1000, 1)} kt`],
+    ['CO₂e from these journeys', `${fmt(total, 0)} tonnes`],
     ['Cargo flights', vis.filter(f => f.cat === 'cargo').length]
   ];
   $('#figs').innerHTML = figs.map(([l, v, hot]) => `<div class="${hot ? 'hot' : ''}"><b>${esc(v)}</b>${esc(l)}</div>`).join('');
@@ -698,7 +698,7 @@ function renderReveal(won) {
   el.innerHTML = `<h3>${won ? 'Got it.' : 'Not this time.'} ${esc(a.city)} → ${esc(b.city)}</h3>
     <div class="plane-reveal"><div><span class="small">The aircraft</span><b>${esc(t.name)}</b><span class="small">${esc(z.name)} · ${esc(CAT_NAME[t.cat].toLowerCase())}</span></div>
       <div><span class="small">Fuel burned</span><b>${fmt(M.LITRES_PER_MILE(t.code), 1)} litres per mile</b><span class="small">${fmt(M.litresPerKm(t.code), 1)} L/km of kerosene</span></div></div>
-    <p>${fmt(km, 0)} km. ${co2.atLeast ? 'At least ' : ''}${fmt(co2.total, 1)} t of CO₂e in total, ${co2.atLeast ? 'at least' : 'about'} ${fmt(co2.share, 2)} t per ${esc(co2.unit)}.</p>
+    <p>${fmt(km, 0)} km. ${co2.atLeast ? 'At least ' : ''}${fmt(co2.total, 1)} tonnes of CO₂e in total, ${co2.atLeast ? 'at least' : 'about'} ${fmt(co2.share, 2)} tonnes per ${esc(co2.unit)}.</p>
     <p class="small">${esc(co2.basis)}.</p>
     <p><b>${esc(lessonText())}</b></p>${p.train ? `<p class="small">UK government figures, per passenger: flight ${fmt(km, 0)} km × ${M.GOV.pax.domestic} kg = ${fmt(co2.share * 1000, 0)} kg CO₂e; train (${esc(p.train.route)}) ${fmt(p.train.km, 0)} km × ${M.GOV.rail} kg = ${fmt(trainKg(), 0)} kg CO₂e.</p>` : ''}
     <p class="small">Played ${stats.played} · won ${stats.won} · streak ${stats.streak}</p>
