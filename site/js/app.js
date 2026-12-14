@@ -927,6 +927,110 @@ function stepBurst() {
   else { ctx.clearRect(0, 0, W2, H2); burstRunning = false; }
 }
 
+/* ---------- Approach animation ----------
+   After each guess a plane flies in and circles the destination. The circle's radius stands for
+   how far the guess was from the answer (on a log scale, from a few km to 20,000 km). If the
+   destination is right, the plane spirals in, the view tilts into perspective and it lands on a
+   runway (a cruise ship docks instead). Then the tiles are revealed. Tap or any key skips it; people
+   who ask their system for reduced motion don't see it. */
+function playApproach(km, hit, ship) {
+  if (reduceMotionGame) return Promise.resolve();
+  const box = $('#approach'), stage = box.querySelector('.ap-stage'), cv = stage.querySelector('canvas'), cap = box.querySelector('.ap-cap');
+  const css = getComputedStyle(document.documentElement);
+  const C = { lime: '#dcfce4', coral: css.getPropertyValue('--coral').trim() || '#ff5c72', gold: '#ffd166', land: '#3d6b48', sea: '#1f3a27', ok: '#2fb36d' };
+  box.hidden = false; box.classList.remove('fade'); stage.classList.remove('tilt'); cap.textContent = '';
+  const dpr = Math.min(2, devicePixelRatio || 1), S = 400;
+  cv.width = S * dpr; cv.height = S * dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const r = hit ? 26 : 26 + 150 * Math.min(1, Math.log(1 + km / 40) / Math.log(1 + 20000 / 40));
+  const T_IN = 650, T_ORBIT = 1300, T_SPIRAL = 1300, T_FINAL = 900, T_ROLL = 1300;
+  const total = hit ? T_IN + T_ORBIT + T_SPIRAL + T_FINAL + T_ROLL + 500 : T_IN + T_ORBIT + 250;
+  const th0 = Math.PI * 1.15, w = 2 * Math.PI / 1700;   // starting angle, and one lap every 1.7 s
+  const cx = S / 2, cy = S / 2;
+  let last = null, done = false, resolveFn;
+  const promise = new Promise(res => { resolveFn = res; });
+  const finish = () => {
+    if (done) return; done = true;
+    box.classList.add('fade');
+    setTimeout(() => { box.hidden = true; stage.classList.remove('tilt'); resolveFn(); }, 350);
+    removeEventListener('keydown', finish); box.removeEventListener('click', finish);
+  };
+  box.addEventListener('click', finish); addEventListener('keydown', finish);
+  const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+  // Where the craft is at time t (ms), and how high (1 = cruising, 0 = on the ground)
+  const where = t => {
+    const th = th0 + w * t;
+    if (t < T_IN) { const rr = r + (240 - r) * (1 - ease(t / T_IN)); return [cx + rr * Math.cos(th), cy + rr * Math.sin(th), 1]; }
+    if (!hit || t < T_IN + T_ORBIT) return [cx + r * Math.cos(th), cy + r * Math.sin(th), 1];
+    let u = t - T_IN - T_ORBIT;
+    if (u < T_SPIRAL) { const rr = r * (1 - 0.15 * ease(u / T_SPIRAL)) + 30 * ease(u / T_SPIRAL); return [cx + rr * Math.cos(th), cy + rr * Math.sin(th), 1 - 0.3 * ease(u / T_SPIRAL)]; }
+    // Final approach: from the end of the spiral round onto the runway centreline, heading east
+    const thE = th0 + w * (T_IN + T_ORBIT + T_SPIRAL), rE = r * 0.85 + 30;
+    const P0 = [cx + rE * Math.cos(thE), cy + rE * Math.sin(thE)], P2 = [cx - 115, cy], P1 = [cx - 190, cy + (P0[1] > cy ? 40 : -40)];
+    u -= T_SPIRAL;
+    if (u < T_FINAL) { const q = ease(u / T_FINAL), a = 1 - q;
+      return [a * a * P0[0] + 2 * a * q * P1[0] + q * q * P2[0], a * a * P0[1] + 2 * a * q * P1[1] + q * q * P2[1], 0.7 - 0.45 * q]; }
+    u -= T_FINAL;
+    // Touchdown and roll: decelerating along the runway
+    const q = Math.min(1, u / T_ROLL), s = 1 - (1 - q) * (1 - q);
+    return [cx - 115 + 190 * s, cy, Math.max(0, 0.25 * (1 - q / 0.35))];
+  };
+  const plane = (x, y, ang, alt, col) => {
+    // Shadow on the ground first, offset by height
+    ctx.save(); ctx.translate(x + 10 * alt, y + 14 * alt); ctx.rotate(ang); ctx.globalAlpha = 0.25 + 0.25 * (1 - alt);
+    ctx.fillStyle = '#081a0f'; craft(1); ctx.restore();
+    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); const sc = 1 + 0.35 * alt; ctx.scale(sc, sc);
+    ctx.fillStyle = col; ctx.strokeStyle = C.sea; ctx.lineWidth = 1.2; craft(1, true); ctx.restore();
+  };
+  const craft = (k, stroke) => {
+    ctx.beginPath();
+    if (ship) { ctx.moveTo(14, 0); ctx.lineTo(4, -7); ctx.lineTo(-12, -7); ctx.lineTo(-12, 7); ctx.lineTo(4, 7); ctx.closePath(); }
+    else { // a small airliner seen from above, nose pointing along +x
+      ctx.moveTo(16, 0); ctx.lineTo(10, -2); ctx.lineTo(2, -2.5); ctx.lineTo(-4, -14); ctx.lineTo(-8, -14); ctx.lineTo(-5, -2.5); ctx.lineTo(-12, -2.5);
+      ctx.lineTo(-16, -7); ctx.lineTo(-18, -7); ctx.lineTo(-16, 0); ctx.lineTo(-18, 7); ctx.lineTo(-16, 7); ctx.lineTo(-12, 2.5); ctx.lineTo(-5, 2.5);
+      ctx.lineTo(-8, 14); ctx.lineTo(-4, 14); ctx.lineTo(2, 2.5); ctx.lineTo(10, 2); ctx.closePath(); }
+    ctx.fill(); if (stroke) ctx.stroke();
+  };
+  const runway = a => {
+    if (a <= 0) return;
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy);
+    ctx.fillStyle = '#2b302d'; ctx.fillRect(-140, -15, 280, 30);
+    ctx.fillStyle = '#e8efe9';
+    for (let i = 0; i < 6; i++) { ctx.fillRect(-134, -12 + i * 4.4, 12, 2.4); ctx.fillRect(122, -12 + i * 4.4, 12, 2.4); }   // threshold stripes
+    for (let x = -110; x < 110; x += 22) ctx.fillRect(x, -1, 12, 2);                                                         // centreline
+    ctx.restore();
+  };
+  const frame = now => {
+    if (done) return;
+    if (last === null) last = now;
+    const t = now - last;
+    ctx.clearRect(0, 0, S, S);
+    // Ground: a soft disc of land around the destination
+    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 200); g.addColorStop(0, C.land); g.addColorStop(1, 'rgba(61,107,72,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+    const onApproach = hit && t > T_IN + T_ORBIT + T_SPIRAL * 0.6;
+    if (hit && !ship) runway(Math.min(1, Math.max(0, (t - T_IN - T_ORBIT - T_SPIRAL * 0.5) / 600)));
+    // The orbit ring, and the destination
+    ctx.strokeStyle = 'rgba(220,252,228,.35)'; ctx.setLineDash([4, 6]); ctx.lineWidth = 1.2;
+    if (!onApproach) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke(); }
+    ctx.setLineDash([]);
+    const pulse = 6 + 3 * Math.sin(t / 180);
+    ctx.fillStyle = hit ? C.ok : C.lime; ctx.beginPath(); ctx.arc(cx, cy, onApproach && !ship ? 0 : 5, 0, 2 * Math.PI); ctx.fill();
+    if (!onApproach) { ctx.strokeStyle = hit ? C.ok : C.lime; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, pulse, 0, 2 * Math.PI); ctx.stroke(); }
+    // The craft, pointing the way it is moving
+    const [x, y, alt] = where(t), [x2, y2] = where(t + 16);
+    plane(x, y, Math.atan2(y2 - y, x2 - x), alt, ship ? C.gold : C.lime);
+    // Words, and the tilt into the landing view
+    if (t > T_IN * 0.6 && !cap.textContent) cap.textContent = hit ? 'Right destination' : `${fmt(km, 0)} km away`;
+    if (hit && t > T_IN + T_ORBIT + T_SPIRAL * 0.55 && !stage.classList.contains('tilt') && !ship) stage.classList.add('tilt');
+    if (hit && t > T_IN + T_ORBIT + T_SPIRAL + T_FINAL * 0.8) cap.textContent = ship ? 'Docked' : 'Landed';
+    if (t >= total) return finish();
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  return promise;
+}
+
 function renderGuesses() {
   const anim = game.animate != null && !reduceMotionGame ? game.animate : -1;
   game.animate = null;
@@ -1099,11 +1203,18 @@ $('#guess-form').addEventListener('submit', e => {
   if (!dest) { $('#g-msg').textContent = 'Pick a destination from the suggestions.'; return; }
   if (!type) { $('#g-msg').textContent = isCruise() ? 'Pick a ship size.' : 'Pick an aircraft size.'; return; }
   $('#g-msg').textContent = '';
+  const destWasSolved = destSolved();   // once the destination is locked in, later guesses skip the approach
   game.guesses.push([dest.iata, type]);
   game.animate = game.guesses.length - 1;
   if (game.key) store.set(game.key, game.guesses);
   $('#g-dest').value = ''; destChosen = null;
-  renderGuesses();
+  // The plane (or ship) approaches first; the tiles flip once it has finished
+  const j = judge(dest.iata, type);
+  $('#guess-form button[type=submit]').disabled = true;
+  (destWasSolved ? Promise.resolve() : playApproach(j.dist, dest.iata === game.p.to, isCruise())).then(() => {
+    $('#guess-form button[type=submit]').disabled = false;
+    renderGuesses();
+  });
   // Ready for the next guess on a computer; on a phone this would pop the keyboard over the tiles
   if (!destIn.disabled && matchMedia('(pointer: fine)').matches) destIn.focus();
 });
