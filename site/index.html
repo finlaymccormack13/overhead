@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overhead prototype</title>
+<meta name="claude:search" content="A prototype climate outreach website with a live-style world map of flights and their estimated CO2, switchable between Equal Earth and Mercator projections. It also has a daily Wordle-style guessing game about flight emissions and a builder for a personalised letter to an MP. Mint and forest-green flight-tracker look with coral highlights for private jets.">
+<link rel="stylesheet" href="css/flags.css">
+<style>
+:root{color-scheme:light dark;--mono:"Twemoji Country Flags",Consolas,"Cascadia Mono",Menlo,Monaco,"DejaVu Sans Mono","Liberation Mono",monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff6f59;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--mono);overflow-x:clip}
+h1,h2,h3{font-family:var(--mono);font-weight:600;line-height:1.08;margin:0 0 .4em}
+h1{font-size:clamp(28px,4.2vw,46px)}h2{font-size:clamp(24px,3vw,34px)}h3{font-size:19px}
+a{color:inherit}button,input,select,textarea,option{font:inherit;font-size:16px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+.small{font-size:13px;color:var(--mute)}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:600}
+button.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--g);color:var(--lime)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding-block:14px}
+.brand{font:600 22px var(--mono);text-decoration:none;display:flex;align-items:center;gap:10px}
+.brand svg{width:26px;height:26px}
+nav{display:flex;flex-wrap:wrap;gap:4px;margin-inline-start:auto}
+nav a{padding:10px 14px;border-radius:999px;text-decoration:none;font-weight:600}
+nav a[aria-current=page]{background:var(--lime);color:var(--g)}
+.proto{background:var(--g2);color:var(--lime);font-size:13px;padding:6px 0}
+</style>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#map"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0,-10L6,7L0,3.5L-6,7Z" fill="#ff6f59"/></svg>Overhead</a>
+    <nav aria-label="Sections">
+      <a href="#map">Live map</a><a href="#play">Daily game</a><a href="#act">Write to your MP</a><a href="#why">Why this exists</a>
+    </nav>
+  </div>
+  <div class="proto"><div class="wrap">Prototype: all flights shown are made-up sample data. Emission figures use UK government factors where they exist.</div></div>
+</header>
+
+<style>
+#view-map{background:var(--g);color:var(--lime);padding-block:24px 28px}
+#finding{max-width:900px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.seg{display:inline-flex;border:1px solid #4a7a57;border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;color:var(--lime)}
+.seg button[aria-pressed=true]{background:var(--lime);color:var(--g)}
+.chip{background:transparent;color:var(--lime);border:1px solid #4a7a57;display:inline-flex;gap:8px;align-items:center}
+.chip[aria-pressed=false]{opacity:.65}
+.box{width:18px;height:18px;border:2px solid currentColor;border-radius:4px;display:inline-grid;place-items:center;font-size:13px;line-height:1}
+.chip[aria-pressed=true] .box{background:var(--lime);border-color:var(--lime);color:var(--g)}
+.chip[aria-pressed=true] .box::after{content:"✓";font-weight:700}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+@media(max-width:900px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
+#map{width:100%;height:auto;display:block;background:#24422d;border-radius:12px;touch-action:none;cursor:grab}
+#map .land{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5;vector-effect:non-scaling-stroke}
+#map .borders{fill:none;stroke:#5f8f6b;stroke-width:.6;stroke-dasharray:2 2;vector-effect:non-scaling-stroke;pointer-events:none}
+#map .apdot{fill:#1f3a27;stroke:var(--lime);stroke-width:1.2;pointer-events:none}
+#map .aplabel{pointer-events:none;fill:var(--lime);font:600 10.5px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px;stroke-linejoin:round}
+#map .sphere{fill:#1f3a27}#map .grat{fill:none;stroke:#dcfce4;stroke-opacity:.12;stroke-width:.5}
+#map .plane{transition:filter .15s;outline:none}#map .plane.hover{filter:url(#glow);stroke:#fff;stroke-width:1}#map .plane.sel{filter:url(#glow-sel);stroke:#4ade80;stroke-width:1.2}
+#map .hoverlabel{fill:#fff;font-family:var(--mono);font-weight:600;paint-order:stroke;stroke:#1f3a27;pointer-events:none}
+#map .route{fill:none;stroke:var(--lime);stroke-width:1.5;stroke-dasharray:4 3}
+#map .end{fill:var(--lime)}
+#map .endlabel{fill:var(--lime);font:600 11px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px}
+.panel{background:var(--g2);border-radius:12px;padding:18px}
+.panel h3{color:#fff}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0;font-size:15px}
+.kv dt{color:#b7d3be}.kv dd{margin:0;text-align:end;font-weight:600}
+.big{font:600 40px/1 var(--mono);color:#fff}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:#4a7a57;border-block:1px solid #4a7a57;margin-top:22px}
+.figs div{background:var(--g);padding:14px 4px}
+.figs b{display:block;font:600 30px/1.1 var(--mono);color:#fff}
+.figs .hot b{color:var(--coral)}
+</style>
+<main>
+<section id="view-map" data-view="map">
+  <div class="wrap">
+    <h1 id="finding">Loading flights…</h1>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Map projection">
+        <button id="p-ee" aria-pressed="true">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="false">3D globe</button>
+      </div>
+      <button class="chip" data-cat="airline" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Airliners</button>
+      <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
+      <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private jets</button>
+      <button class="chip" id="reset" aria-pressed="true">Reset view</button>
+    </div>
+    <div class="mapgrid">
+      <div>
+        <svg id="map" viewBox="0 0 960 500" role="img" aria-label="World map of sample flights"></svg>
+        <p class="small" style="color:#b7d3be;margin:8px 0 0">Sample flights move at 20 times real speed. Drag to pan (or turn the globe), scroll or pinch to zoom, tap a plane for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
+      </div>
+      <aside class="panel" id="panel" aria-live="polite"></aside>
+    </div>
+    <div class="figs" id="figs"></div>
+  </div>
+</section>
+
+<style>
+#view-play{padding-block:28px;background:var(--g);color:var(--lime)}
+#view-play h2{color:#fff}#view-play :focus-visible{outline-color:var(--plum)}#view-play .ghost{background:transparent;color:var(--lime);border-color:#6f9a7b}#view-play .small{color:#b7d3be}
+#view-play button.primary{background:var(--plum);border-color:var(--plum);color:#fff}
+.game{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media(max-width:820px){.game{grid-template-columns:minmax(0,1fr)}}
+.clue,.reveal{background:var(--card);color:var(--ink);border-radius:12px;padding:22px}
+#view-play .reveal .small{color:var(--mute)}
+.clue .big{font-size:56px;color:light-dark(#2f5439,#dcfce4)}
+.form{display:grid;gap:10px;margin-top:16px}
+label{font-weight:600;font-size:15px}
+input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.clue input,.clue select{border-color:var(--line)}
+.guesses{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.cell{border-radius:8px;padding:10px 12px;font-weight:600;color:#10201b;line-height:1.3}
+.cell span{display:block;font-weight:500;font-size:14px}
+.lock{font-size:12px;font-weight:700;color:var(--ok);margin-left:6px}
+.clue input.locked,.clue select.locked{background:color-mix(in srgb,var(--ok) 22%,transparent);border-color:var(--ok);opacity:1;font-weight:600}
+.plane-reveal{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.plane-reveal>div{background:color-mix(in srgb,var(--ok) 16%,transparent);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.plane-reveal b{display:block;font-size:20px;margin:2px 0}
+.ok{background:var(--ok)}.mid{background:var(--mid)}.bad{background:var(--bad)}
+.empty{border:1px dashed #6f9a7b;min-height:62px}
+#game-map{width:100%;height:auto;display:block;margin-top:12px;border-radius:12px;background:#24422d}
+#game-map .sea{fill:#1f3a27}#game-map .gland{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5}
+#game-map .garrow{fill:none;stroke:#e8a3c9;stroke-width:2.5;stroke-linecap:round}#game-map .ghead{fill:#e8a3c9}
+#game-map .groute{fill:none;stroke:#dcfce4;stroke-width:1.5;stroke-dasharray:5 4}
+#game-map circle{stroke:#1f3a27;stroke-width:2}.gorigin{fill:#dcfce4}.gdir{fill:#e8a3c9;font:700 11px var(--mono);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#1f3a27;stroke-width:3px;stroke-linejoin:round}.gbad{fill:var(--coral)}.gmid{fill:var(--mid)}.gok,.ganswer{fill:var(--ok)}
+#game-map .glabel{fill:#fff;font:600 12px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px}
+.cell.dest{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.combo{position:relative}
+.opts{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;max-height:280px;overflow-y:auto;box-shadow:0 8px 24px #0004}
+.opts li{min-height:44px;padding:8px 10px;border-radius:6px;cursor:pointer;display:flex;flex-direction:column;justify-content:center}
+.opts li span{font-size:13px;color:var(--mute)}
+.opts li[aria-selected=true]{background:var(--plum);color:#fff}.opts li[aria-selected=true] span{color:#f3dbe8}
+.opts mark{background:none;color:inherit;font-weight:700;text-decoration:underline}
+.reveal{margin-top:12px}
+</style>
+<section id="view-play" data-view="play" hidden>
+  <div class="wrap">
+    <h2>Where did this flight go, and what flew it?</h2>
+    <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="daily-puzzle" class="ghost">Today's puzzle</button><button id="new-puzzle" class="ghost">New practice puzzle</button></span></div>
+    <div class="game">
+      <div class="clue">
+        <div>Took off from</div>
+        <h3 id="clue-from" style="font-size:26px"></h3>
+        <div style="margin-top:10px">and released</div>
+        <div class="big" id="clue-co2"></div>
+        <div>tonnes of CO₂e on the journey</div>
+        <form class="form" id="guess-form">
+          <label for="g-dest">Destination airport <span class="lock" id="lock-dest" hidden>✓ locked in</span></label>
+          <div class="combo">
+            <input id="g-dest" role="combobox" aria-expanded="false" aria-controls="dest-opts" aria-autocomplete="list" autocomplete="off" placeholder="City, airport, country or code">
+            <ul id="dest-opts" class="opts" role="listbox" hidden></ul>
+          </div>
+          <label for="g-type">Aircraft size <span class="lock" id="lock-size" hidden>✓ locked in</span></label>
+          <select id="g-type"></select>
+          <button class="primary" type="submit">Guess</button>
+          <p id="g-msg" style="font-size:14px;color:light-dark(#9a3f72,#e8a3c9);font-weight:600;margin:0" role="status"></p>
+        </form>
+      </div>
+      <div>
+        <div class="row small" style="font-weight:600"><div>Destination</div><div>Aircraft</div></div>
+        <div class="guesses" id="guesses"></div>
+        <div class="reveal" id="reveal" hidden></div>
+        <svg id="game-map" viewBox="0 0 600 340" role="img" aria-label="Map of your guesses"></svg>
+        <p class="small">Green is right, and stays locked in. Yellow means within 1,000 km, or one size away. The arrows on the map point from each guess towards the answer, and a longer arrow means further away. Six guesses.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+#view-act{padding-block:28px}
+.act{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px}
+@media(max-width:820px){.act{grid-template-columns:minmax(0,1fr)}}
+.letter{background:var(--card);border-radius:12px;padding:22px;white-space:pre-wrap;font-size:15px;border-top:6px solid var(--g)}
+.checks label{display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:6px 0}
+.checks input{width:22px;min-height:22px;margin-top:2px;flex:none}
+</style>
+<section id="view-act" data-view="act" hidden>
+  <div class="wrap">
+    <h2>Turn worry into one letter your MP has to answer</h2>
+    <p style="max-width:70ch">MPs respond to constituents, and a letter in your own words counts for more than a copied template. Fill in the boxes and the letter updates as you type. Nothing you write leaves this page.</p>
+    <div class="act">
+      <form class="form" id="letter-form">
+        <label for="l-name">Your name</label><input id="l-name" autocomplete="name">
+        <label for="l-place">Your postcode or town</label><input id="l-place" autocomplete="postal-code">
+        <label for="l-mp">Your MP's name</label><input id="l-mp" placeholder="Find it with the link below">
+        <label for="l-con">Your constituency</label><input id="l-con">
+        <label for="l-why">Why this matters to you, in a sentence or two</label>
+        <textarea id="l-why" rows="4" placeholder="For example: what you have noticed where you live, or what you worry about for the future"></textarea>
+        <fieldset class="checks" style="border:0;padding:0;margin:6px 0">
+          <legend style="font-weight:600">What you are asking for</legend>
+          <label><input type="checkbox" id="a-ffl" checked>A frequent flyer levy, so people who fly most pay more</label>
+          <label><input type="checkbox" id="a-pj" checked>Higher taxes on private jet flights</label>
+          <label><input type="checkbox" id="a-cargo">Pricing in the carbon cost of express air freight</label>
+        </fieldset>
+        <p class="small">Find your MP at members.parliament.uk/FindYourMP: <a href="https://members.parliament.uk/FindYourMP">open</a>. Send your letter for free at writetothem.com: <a href="https://www.writetothem.com/">open</a>.</p>
+      </form>
+      <div>
+        <div class="letter" id="letter"></div>
+        <div class="bar"><button class="primary" id="copy-letter">Copy letter</button><span class="small" id="copy-msg" role="status"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+#view-why{padding-block:28px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;margin:20px 0}
+.stat{font:600 48px/1 var(--mono);color:var(--coral)}
+.method{background:var(--card);border-radius:12px;padding:20px;margin:20px 0}
+.nuance{margin:28px 0}.nuance h4{margin:0 0 6px;font-size:17px}.nuance ul{margin:0;padding-left:20px}.nuance li{margin:4px 0}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:12px}
+.cols2>div{background:var(--card);border-radius:12px;padding:18px}
+code{background:var(--card);padding:2px 6px;border-radius:4px}
+ol li{margin-bottom:6px}
+</style>
+<section id="view-why" data-view="why" hidden>
+  <div class="wrap">
+    <h2>People care about climate change. Many feel nothing they do makes a difference.</h2>
+    <p style="max-width:70ch">This site is about the gap between concern and action. It shows where some of the largest emissions come from, and gives you one political action that targets them.</p>
+    <div class="cols">
+      <div><div class="stat">59%</div><p>of 16 to 25-year-olds surveyed in ten countries, including the UK, were very or extremely worried about climate change (Hickman et al., 2021).</p></div>
+      <div><div class="stat">71%</div><p>of global industrial greenhouse gas emissions since 1988 are linked to 100 fossil fuel producers, including state-owned ones (CDP, 2017).</p></div>
+      <div><div class="stat">15%</div><p>of people in the UK take 70% of flights, according to analysis for the charity Possible (Hopkinson and Cairns, 2021).</p></div>
+    </div>
+    <div class="nuance">
+      <h3>Not all flying is equal</h3>
+      <p style="max-width:70ch">This site is not against flying or against a connected world. Most of the emissions come from a small group: in the UK, about 15% of people take 70% of flights, while around half of people do not fly at all in a typical year (Hopkinson and Cairns, 2021). Asking everyone to feel guilty about one holiday misses where the emissions actually are.</p>
+      <div class="cols2">
+        <div>
+          <h4>What travel and a connected world give us</h4>
+          <ul>
+            <li>Scientists working together across borders, including on the technology that will cut emissions.</li>
+            <li>Families and friends who live in different countries staying close.</li>
+            <li>Jobs and income in places that depend on visitors.</li>
+            <li>Trade that lets countries specialise and share what they make.</li>
+            <li>Fast delivery of things that cannot wait, such as vaccines, medicines and disaster relief.</li>
+            <li>Meeting people from other cultures, which shapes how we see the world.</li>
+          </ul>
+        </div>
+        <div>
+          <h4>Where the problem is</h4>
+          <ul>
+            <li><b>Private jets.</b> A private jet carries 4.7 people on average when it carries anyone, and 41% of private flights fly empty (Transport &amp; Environment, 2021). Each passenger is responsible for several times the emissions of an airline passenger on the same route.</li>
+            <li><b>Ultra-fast air freight.</b> Moving goods by air emits dozens of times more per tonne-km than by container ship: around 30 times on fuel alone, and more once contrail warming is counted (UK government 2026 factors). Much of it is next-day delivery of things that did not need to arrive tomorrow.</li>
+            <li><b>Very frequent flying</b> by a small number of people, which is why the letter asks for a frequent flyer levy rather than a tax on everyone.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="method">
+      <h3>How the emissions are worked out</h3>
+      <p><b>Airliners and cargo planes</b> use the UK government's official 2026 conversion factors (Department for Energy Security and Net Zero). Each flight is classed as UK domestic, short-haul or long-haul to or from the UK (split at 3,700 km), or international, and the matching factor is multiplied by the great-circle distance between the airports. Per passenger: 0.229 kg CO₂e per km for UK domestic flights, 0.128 short-haul, 0.153 long-haul and 0.143 international. Per tonne of cargo: 1.278 kg per km short-haul and 0.899 long-haul or international. These include the extra warming from contrails and other non-CO₂ effects, which roughly doubles aviation's impact compared with CO₂ alone. The total for a whole flight multiplies the per-passenger figure by the passengers on board (82% of seats) or the cargo carried (70% of maximum payload).</p>
+      <p><b>Private jets</b> have no official factor, so the site uses a deliberately low estimate and says "at least": CO₂ from fuel only (no non-CO₂ warming), using published average fuel burn (Conklin &amp; de Decker) at the aircraft's fastest cruise speed, shared between 4.7 passengers, the average on private flights that carry anyone (Transport &amp; Environment, 2021). The 41% of private flights that fly empty are left out, so the true figure per passenger is higher.</p>
+      <p class="small">Prototype limits: the 82% and 70% load factors, the airliner fuel-burn figures shown in litres per km, and the car comparison are still placeholders. Live data will come from the OpenSky Network.</p>
+    </div>
+    <h3>Sources</h3>
+    <ol class="small">
+      <li>Hickman, C. et al. (2021) Climate anxiety in children and young people and their beliefs about government responses to climate change: a global survey. <a href="https://doi.org/10.1016/S2542-5196(21)00278-3">The Lancet Planetary Health</a>.</li>
+      <li>CDP (2017) <a href="https://cdp.net/en/articles/media/new-report-shows-just-100-companies-are-source-of-over-70-of-emissions">The Carbon Majors Report</a>.</li>
+      <li>Hopkinson, L. and Cairns, S. (2021) Elite Status: Global Inequalities in Flying. Report for Possible.</li>
+      <li>Department for Energy Security and Net Zero (2026) <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026">Greenhouse gas reporting: conversion factors 2026</a>. Business travel (air) and freighting goods factors, average passenger, with radiative forcing; national rail 0.03092 kg CO₂e per passenger-km.</li>
+      <li>Conklin &amp; de Decker average fuel burn per hour, as published by <a href="https://privatejetcardcomparisons.com/private-jet-fuel-cost-per-hour-in-gallons">Private Jet Card Comparisons</a> and <a href="https://flycraft.com/articles/private-jet-fuel-burn-per-hour">Flycraft</a>. Used for the private jet estimates.</li>
+      <li>Transport &amp; Environment (2021) <a href="https://www.transportenvironment.org/uploads/files/202209_private_jets_FINAL_with_addendum_2024-05-07-140647_xczq.pdf">Private jets: can the super rich supercharge zero-emission aviation?</a> Average occupancy of 4.7 passengers; 41% of private flights are empty legs.</li>
+      <li>Lamb, W.F. et al. (2020) <a href="https://doi.org/10.1017/sus.2020.13">Discourses of climate delay</a>. Global Sustainability.</li>
+    </ol>
+  </div>
+</section>
+</main>
+
+<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be">Overhead is a working title. A student project; not representative of the University of Edinburgh. Flag images: Twemoji, CC-BY 4.0.</div></footer>
+
+<script src="vendor/d3.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script src="js/model.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

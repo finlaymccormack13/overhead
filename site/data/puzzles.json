@@ -1,0 +1,85 @@
+{
+ "start": "2026-12-14",
+ "puzzles": [
+  {
+   "from": "LTN",
+   "to": "NCE",
+   "type": "GLF6",
+   "lesson": "A private jet to the Riviera: each passenger is responsible for at least {jetTimes} times the emissions of an airline seat on the same route."
+  },
+  {
+   "from": "EDI",
+   "to": "LHR",
+   "type": "A20N",
+   "lesson": "A short domestic hop, but a train could have made the same trip for {trainTimes} times less carbon emitted, by the UK government's own figures.",
+   "train": {
+    "km": 632,
+    "route": "Edinburgh Waverley to London King's Cross"
+   }
+  },
+  {
+   "from": "LHR",
+   "to": "JFK",
+   "type": "B77W",
+   "lesson": "One transatlantic return is a big share of a typical person's yearly footprint."
+  },
+  {
+   "from": "FAB",
+   "to": "GVA",
+   "type": "C56X",
+   "lesson": "Small jet, few passengers: even on the lowest estimate, each person on board emits {jetTimes} times as much as an airline passenger flying the same route."
+  },
+  {
+   "from": "LEJ",
+   "to": "JFK",
+   "type": "B77L",
+   "lesson": "Express air freight: next-day delivery has a large carbon cost per tonne."
+  },
+  {
+   "from": "MAN",
+   "to": "DXB",
+   "type": "A388",
+   "lesson": "The biggest airliner burns the most fuel, but full seats spread it thinly."
+  },
+  {
+   "from": "LBG",
+   "to": "OLB",
+   "type": "GLF6",
+   "lesson": "Summer weekend jets to Sardinia: at least {jetTimes} times the emissions per passenger of flying there on an airliner."
+  },
+  {
+   "from": "GLA",
+   "to": "LGW",
+   "type": "B738",
+   "lesson": "Glasgow to London by air, but a train could have made the same trip for {trainTimes} times less carbon emitted, by the UK government's own figures.",
+   "train": {
+    "km": 646,
+    "route": "Glasgow Central to London Euston"
+   }
+  },
+  {
+   "from": "TEB",
+   "to": "ASE",
+   "type": "GL7T",
+   "lesson": "A ski-trip private jet: thousands of km for a handful of people, and at least {jetTimes} times the emissions per passenger of an airline seat."
+  },
+  {
+   "from": "AMS",
+   "to": "BCN",
+   "type": "A21N",
+   "lesson": "A full, modern narrow-body is one of the least carbon-intensive ways to fly."
+  },
+  {
+   "from": "HKG",
+   "to": "ANC",
+   "type": "B744F",
+   "lesson": "Old four-engine freighters still carry much of the world's air cargo."
+  },
+  {
+   "from": "DUB",
+   "to": "LHR",
+   "type": "AT76",
+   "lesson": "Turboprops burn far less fuel than jets on short routes."
+  }
+ ]
+}

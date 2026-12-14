@@ -1,0 +1,630 @@
+{
+const M = window.MODEL;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
+const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff6f59' };
+const CAT_NAME = { airline: 'Airliner', cargo: 'Cargo', private: 'Private jet' };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+/* ---------- Routing ---------- */
+const VIEWS = ['map', 'play', 'act', 'why'];
+function route() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'map';
+  document.querySelectorAll('[data-view]').forEach(s => { s.hidden = s.dataset.view !== v; });
+  document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + v ? 'page' : 'false'));
+}
+window.addEventListener('hashchange', route);
+route();
+
+/* ---------- Map ---------- */
+const W = 960, H = 500;
+const svg = d3.select('#map');
+const root = svg.append('g');
+const defs = svg.append('defs');
+defs.html(`<filter id="glow-sel" x="-1" y="-1" width="3" height="3"><feMorphology in="SourceAlpha" operator="dilate" radius="0.4" result="d"/><feGaussianBlur in="d" stdDeviation="1.1" result="b"/><feFlood flood-color="#4ade80"/><feComposite in2="b" operator="in" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="globe-shade" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#2c5a3a"/><stop offset="1" stop-color="#132a1b"/></radialGradient>`);
+const gSphere = root.append('path').attr('class', 'sphere');
+const gGrat = root.append('path').attr('class', 'grat');
+const gLand = root.append('path').attr('class', 'land');
+const gBorders = root.append('path').attr('class', 'borders');
+const gAirportDots = root.append('g');
+const gRoute = root.append('g');
+const gPlanes = root.append('g');
+const gAirports = root.append('g').attr('class', 'airports');   // labels sit above planes so they stay readable
+let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
+const shown = { airline: true, cargo: true, private: true };
+
+let mode = 'ee', globeBase = 240, spinning = false;
+const GLOBE_START = [10, -35];  // rotation that centres the globe on Europe and the Atlantic
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setProjection(name) {
+  mode = name;
+  if (name === 'globe') {
+    projection = d3.geoOrthographic().fitExtent([[10, 10], [W - 10, H - 10]], { type: 'Sphere' }).rotate(GLOBE_START);
+    globeBase = projection.scale();
+  } else if (name === 'merc') {
+    projection = d3.geoMercator().scale(W / (2 * Math.PI)).translate([W / 2, H * 0.6]).clipExtent([[0, 0], [W, H]]);
+  } else {
+    projection = d3.geoEqualEarth().fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' });
+  }
+  path = d3.geoPath(projection);
+  [['#p-ee', 'ee'], ['#p-merc', 'merc'], ['#p-globe', 'globe']].forEach(([id, n]) => $(id).setAttribute('aria-pressed', name === n));
+  gSphere.attr('fill', name === 'globe' ? 'url(#globe-shade)' : null);
+  // Globe: dragging rotates and scrolling zooms the globe itself; flat maps pan and zoom the picture
+  zoom.translateExtent(name === 'globe' ? [[-Infinity, -Infinity], [Infinity, Infinity]] : [[0, 0], [W, H]]);
+  prevT = d3.zoomIdentity; k = 1; root.attr('transform', null); svg.call(zoom.transform, d3.zoomIdentity);
+  spinning = name === 'globe' && !reduceMotion; if (spinning) requestAnimationFrame(spin);
+  $('#mercnote').hidden = name !== 'merc';
+  store.set('overhead-proj', name);
+  drawBase(); drawPlanes(); drawRoute();
+}
+
+const graticule = d3.geoGraticule10();
+/* Coastlines: the 1:110m outline is small and fine for the whole world. Zoomed in past 3x
+   it looks blocky, so the 1:50m outline (and country borders) is fetched the first time
+   that happens and used from then on. */
+let detail = null, detailLoading = false, drawnDetail = false;
+function zoomLevel() { return mode === 'globe' ? projection.scale() / globeBase : k; }
+function drawBase() {
+  gSphere.attr('d', path({ type: 'Sphere' }));
+  gGrat.attr('d', mode === 'globe' ? path(graticule) : null);
+  const zl = zoomLevel();
+  if (zl > 3 && !detail && !detailLoading) {
+    detailLoading = true;
+    fetch('vendor/countries-50m.json').then(r => r.json()).then(topo => {
+      detail = { land: topojson.feature(topo, topo.objects.land), borders: topojson.mesh(topo, topo.objects.countries, (a, b) => a !== b) };
+      drawBase();
+    });
+  }
+  const useDetail = !!(detail && zl > 3);
+  if (world) gLand.attr('d', path(useDetail ? detail.land : world));
+  gBorders.attr('d', useDetail ? path(detail.borders) : null);
+  drawnDetail = useDetail;
+  drawAirports();
+}
+
+/* Airport labels. Busier airports get priority; a label is only drawn if it does not
+   overlap one already placed, so more appear as you zoom in. Zoomed out they show the
+   flag and code; zoomed in they show the full name. */
+const traffic = new Map();
+let AIRPORT_LIST = [];
+function drawAirports() {
+  if (!flights.length) return;
+  const zl = zoomLevel();
+  const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
+  const full = zl >= 5;
+  // Labels keep their size on the world view and grow as you zoom in (up to 1.8x at about 10x zoom)
+  const ls = Math.min(1.8, 1 + 0.24 * Math.log2(Math.max(1, zl)));
+  const placed = [], out = [];
+  for (const a of AIRPORT_LIST) {
+    const ll = [a.lon, a.lat];
+    if (!visible(ll)) continue;
+    const p = projection(ll); if (!p) continue;
+    const [sx, sy] = t.apply(p);                       // where it is on screen (viewBox units)
+    if (sx < -50 || sx > W + 50 || sy < -20 || sy > H + 20) continue;
+    const text = full ? `${a.flag} ${a.label}` : `${a.flag} ${a.iata}`;
+    const w = (7 + text.length * 6) * ls, h = 12 * ls;
+    const box = [sx + 5 * ls, sy - h, sx + 5 * ls + w, sy + 2 * ls];
+    const fits = !placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
+    if (fits) placed.push(box);
+    out.push({ a, p, text, label: fits });
+  }
+  const at = d => `translate(${d.p[0]},${d.p[1]}) scale(${1 / k})`;
+  gAirportDots.selectAll('circle.apdot').data(out, d => d.a.iata).join('circle').attr('class', 'apdot')
+    .attr('transform', at).attr('r', d => (traffic.get(d.a.iata) || 0) > 15 ? 2.6 : 2);
+  gAirports.selectAll('text.aplabel').data(out.filter(d => d.label), d => d.a.iata).join('text').attr('class', 'aplabel')
+    .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${ls / k})`).attr('x', 5).attr('y', -3).text(d => d.text);
+}
+
+// On the globe, a point is hidden when it is on the far side
+function visible(ll) {
+  if (mode !== 'globe') return true;
+  const r = projection.rotate();
+  return d3.geoDistance(ll, [-r[0], -r[1]]) < Math.PI / 2 - 0.01;
+}
+function position(f) {
+  const p = Math.min(f.progress, 0.999);
+  const ll = f.interp(p), ahead = f.interp(Math.min(p + 0.01, 1));
+  if (!visible(ll)) return null;
+  const a = projection(ll), b = projection(ahead);
+  if (!a || !b) return null;
+  return { x: a[0], y: a[1], deg: Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + 90 };
+}
+
+function drawPlanes() {
+  const vis = flights.filter(f => shown[f.cat]);
+  const sel = gPlanes.selectAll('path.plane').data(vis, f => f.id);
+  sel.exit().remove();
+  sel.enter().append('path').attr('class', 'plane')
+    .attr('d', 'M0,-5L3.5,4L0,2L-3.5,4Z')
+    .attr('fill', f => CAT_COLOUR[f.cat])
+    .attr('stroke', '#1f3a27').attr('stroke-width', 0.6)
+    .attr('tabindex', 0).attr('role', 'button')
+    .attr('aria-label', f => `${CAT_NAME[f.cat]} ${f.callsign}, ${f.from} to ${f.to}`)
+    .on('keydown', (e, f) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(f); } })
+    .on('focus', (e, f) => setHover(f)).on('blur', () => setHover(null));
+  gPlanes.selectAll('path.plane').each(function (f) {
+    const p = position(f);
+    f._p = p;  // remembered for picking with the cursor
+    const s = (f === selected ? 2.8 : 2) * (f === hovered && f !== selected ? 1.35 : 1) / k;  // every type drawn the same size
+    d3.select(this).attr('display', p ? null : 'none').classed('hover', f === hovered && f !== selected).classed('sel', f === selected)
+      .attr('transform', p ? `translate(${p.x},${p.y}) rotate(${p.deg}) scale(${s})` : null);
+  });
+}
+
+function drawRoute() {
+  gRoute.selectAll('*').remove();
+  if (!selected || !shown[selected.cat]) return;
+  const f = selected;
+  gRoute.append('path').attr('class', 'route').attr('stroke-width', 1.5 / k)
+    .attr('d', path({ type: 'LineString', coordinates: d3.range(0, 1.0001, 0.02).map(f.interp) }));
+  [f.a, f.b].forEach(ap => {
+    const p = projection([ap.lon, ap.lat]); if (!p || !visible([ap.lon, ap.lat])) return;
+    gRoute.append('circle').attr('class', 'end').attr('cx', p[0]).attr('cy', p[1]).attr('r', 3 / k);
+    gRoute.append('text').attr('class', 'endlabel').attr('x', p[0] + 6 / k).attr('y', p[1] - 6 / k)
+      .attr('font-size', 11 / k).style('stroke-width', 3 / k).text(ap.iata);
+  });
+}
+
+function select(f) {
+  selected = f; drawRoute(); drawPlanes(); renderPanel();
+  gPlanes.selectAll('path.plane').filter(d => d === f).raise();
+}
+
+const carTime = y => y >= 1 ? `${fmt(y, 1)} years` : y * 12 >= 2 ? `${fmt(y * 12, 0)} months` : (y * 365 < 1.5 ? "about 1 day" : `${fmt(y * 365, 0)} days`);
+function renderPanel() {
+  const el = $('#panel');
+  if (!selected) {
+    el.innerHTML = `<h3>Tap a plane</h3><p>See where it is going, what it is, and an estimate of the CO₂ its journey releases, in total and per person on board.</p>
+      <p class="small" style="color:#a9cbbf">Coral planes are private jets. They are a small share of flights but carry very few people each.</p>`;
+    return;
+  }
+  const f = selected, t = M.typeByCode[f.type], c = f.co2;
+  const airline = M.journeyCO2('A20N', f.km, f.a, f.b);
+  let compare = '';
+  if (f.cat === 'private') {
+    compare = `<p>Per passenger, that is at least <b style="color:var(--coral)">${fmt(c.share / airline.share, 0)}×</b> the emissions of an airline seat on the same route.</p>`;
+  }
+  el.innerHTML = `
+    <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
+    <h3>${esc(f.a.city)} → ${esc(f.b.city)}</h3>
+    <div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total)} t</div><div>CO₂e for this journey</div>
+    <dl class="kv">
+      <dt>Aircraft</dt><dd>${esc(t.name)}</dd>
+      <dt>Distance</dt><dd>${fmt(f.km, 0)} km</dd>
+      <dt>Fuel burn</dt><dd>${fmt(M.litresPerKm(f.type), 1)} L/km</dd>
+      <dt>Per ${esc(c.unit)}</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} t</dd>
+      <dt>Like driving a car for</dt><dd>${carTime(c.shareCarYears)}</dd>
+      <dt>Journey done</dt><dd>${fmt(f.progress * 100, 0)}%</dd>
+    </dl>${compare}
+    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Car comparison is per ${esc(c.unit)} and still a placeholder.</p>
+    <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
+  $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
+}
+
+function renderSummary() {
+  const vis = flights;
+  const priv = vis.filter(f => f.cat === 'private'), air = vis.filter(f => f.cat === 'airline');
+  const perPkm = arr => d3.sum(arr, f => f.co2.share) / d3.sum(arr, f => f.km);
+  const ratio = perPkm(priv) / perPkm(air);
+  const total = d3.sum(vis, f => f.co2.total);
+  $('#finding').textContent = `Private-jet passengers on this map emit at least ${fmt(ratio, 0)} times more per km than airline passengers.`;
+  const figs = [
+    ['Flights on the map', vis.length.toLocaleString('en-GB')],
+    ['of flights are private jets', `${fmt(priv.length / vis.length * 100, 0)}%`, true],
+    ['CO₂e from these journeys', `${fmt(total / 1000, 1)} kt`],
+    ['Cargo flights', vis.filter(f => f.cat === 'cargo').length]
+  ];
+  $('#figs').innerHTML = figs.map(([l, v, hot]) => `<div class="${hot ? 'hot' : ''}"><b>${esc(v)}</b>${esc(l)}</div>`).join('');
+}
+
+/* Picking, as in strategy games: the plane nearest the cursor within a generous radius is
+   highlighted, and a click selects whatever is highlighted. The current highlight is "sticky":
+   another plane only takes over when it is clearly closer, so the glow does not flicker
+   between neighbours. Touch gets a larger radius than a mouse. */
+const PICK_PX = { mouse: 22, pen: 22, touch: 34 };
+const STICKY = 1.3;
+const hoverLabel = root.append('text').attr('class', 'hoverlabel');
+function pick(event, pointerType) {
+  const [mx, my] = d3.pointer(event, svg.node());                 // pointer in map units (viewBox)
+  const unitsPerPx = W / svg.node().getBoundingClientRect().width;
+  const radius = (PICK_PX[pointerType] || 22) * unitsPerPx;
+  const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
+  let best = null, bestD = Infinity, curD = Infinity;
+  for (const f of flights) {
+    if (!shown[f.cat] || !f._p) continue;
+    const [x, y] = t.apply([f._p.x, f._p.y]);
+    const d = Math.hypot(x - mx, y - my);
+    if (f === hovered) curD = d;
+    if (d < bestD) { bestD = d; best = f; }
+  }
+  if (hovered && curD <= radius && curD <= bestD * STICKY) return hovered;
+  return bestD <= radius ? best : null;
+}
+function setHover(f) {
+  if (f === hovered) return;
+  hovered = f;
+  svg.style('cursor', f ? 'pointer' : null);
+  if (f) gPlanes.selectAll('path.plane').filter(d => d === f).raise();
+  drawPlanes(); drawHoverLabel();
+}
+function drawHoverLabel() {
+  const f = hovered;
+  if (!f || !f._p) { hoverLabel.attr('display', 'none'); return; }
+  hoverLabel.attr('display', null).attr('x', f._p.x + 12 / k).attr('y', f._p.y - 10 / k)
+    .attr('font-size', 12 / k).style('stroke-width', 3 / k)
+    .text(`${f.a.city} → ${f.b.city}`);
+}
+svg.on('pointermove', e => { if (!e.buttons) setHover(pick(e, e.pointerType)); })
+  .on('pointerleave', () => setHover(null))
+  .on('click', e => { const f = pick(e, e.pointerType || 'mouse'); if (f) select(f); else if (selected) { selected = null; drawRoute(); drawPlanes(); renderPanel(); } });
+
+let prevT = d3.zoomIdentity, zoomAnchor = null;
+// Remember where the pointer is, so zooming (wheel, pinch, double-click) can centre on it
+svg.on('dblclick.anchor', e => { zoomAnchor = d3.pointer(e, svg.node()); }, true)
+  .on('touchmove.anchor', e => { if (e.touches.length === 2) { const p = d3.pointers(e, svg.node()); zoomAnchor = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2]; } }, { passive: true, capture: true });
+const zoom = d3.zoom().scaleExtent([1, 80]).translateExtent([[0, 0], [W, H]])
+  .on('start', e => { if (e.sourceEvent) spinning = false; })
+  .on('zoom', e => {
+    const t = e.transform;
+    if (mode === 'globe') {
+      // Drag turns the globe (slower when zoomed in); scroll or pinch changes its size
+      const src = e.sourceEvent, zooming = t.k !== prevT.k;
+      if (src && !zooming) {
+        const r = projection.rotate(), sens = 0.3 / t.k;
+        projection.rotate([r[0] + (t.x - prevT.x) * sens, Math.max(-85, Math.min(85, r[1] - (t.y - prevT.y) * sens))]);
+      }
+      // Zoom towards the cursor: note the place under the pointer, change the scale, then turn
+      // the globe until that place is back under the pointer (a few small corrections converge).
+      const anchor = zooming && zoomAnchor ? projection.invert(zoomAnchor) : null;
+      projection.scale(globeBase * t.k);
+      if (anchor && visible(anchor)) {
+        for (let i = 0; i < 12; i++) {
+          const now = projection.invert(zoomAnchor); if (!now) break;
+          const r = projection.rotate();
+          projection.rotate([r[0] + (now[0] - anchor[0]), Math.max(-85, Math.min(85, r[1] + (now[1] - anchor[1])))]);
+        }
+      }
+      prevT = t; drawBase();
+    } else {
+      k = t.k; root.attr('transform', t);
+      // Flat maps only redraw the coastline when crossing the detail threshold
+      if ((k > 3) !== drawnDetail && (k <= 3 || detail) || (k > 3 && !detail)) drawBase(); else drawAirports();
+    }
+    drawPlanes(); drawRoute(); drawHoverLabel();
+  });
+svg.call(zoom);
+
+/* Smooth wheel zoom, as in map and strategy games. Each wheel step moves a target zoom level;
+   every frame the map eases a quarter of the way towards it, always keeping the point under the
+   cursor fixed. Fast scrolling just pushes the target further, so it never stutters. */
+zoom.filter(e => (!e.ctrlKey || e.type === 'wheel') && !e.button && e.type !== 'wheel');
+let wheelTarget = null, wheelPoint = null, wheelTimer = null;
+svg.on('wheel.smooth', e => {
+  e.preventDefault(); spinning = false;
+  const [lo, hi] = zoom.scaleExtent();
+  if (wheelTarget === null) wheelTarget = d3.zoomTransform(svg.node()).k;
+  const step = -e.deltaY * (e.deltaMode === 1 ? 0.05 : e.deltaMode ? 1 : 0.002) * (e.ctrlKey ? 10 : 1);
+  wheelTarget = Math.max(lo, Math.min(hi, wheelTarget * Math.pow(2, step)));
+  wheelPoint = zoomAnchor = d3.pointer(e, svg.node());
+  if (wheelTimer) return;
+  wheelTimer = d3.timer(() => {
+    const k0 = d3.zoomTransform(svg.node()).k;
+    const done = Math.abs(Math.log(wheelTarget / k0)) < 0.003;
+    svg.call(zoom.scaleTo, done ? wheelTarget : k0 * Math.pow(wheelTarget / k0, 0.25), wheelPoint);
+    if (done) { wheelTimer.stop(); wheelTimer = null; wheelTarget = null; }
+  });
+}, { passive: false });
+// Slow spin on the globe until the user drags or zooms it
+let lastSpin = 0;
+function spin(now) {
+  if (!spinning || mode !== 'globe') return;
+  if (now - lastSpin > 33) {
+    const r = projection.rotate(); projection.rotate([r[0] + 0.12, r[1]]);
+    drawBase(); drawPlanes(); drawRoute(); drawHoverLabel(); lastSpin = now;
+  }
+  requestAnimationFrame(spin);
+}
+$('#reset').onclick = () => {
+  if (mode === 'globe') { projection.rotate(GLOBE_START); prevT = d3.zoomIdentity; svg.call(zoom.transform, d3.zoomIdentity); drawBase(); drawPlanes(); drawRoute(); }
+  else svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+};
+$('#p-globe').onclick = () => setProjection('globe');
+$('#p-ee').onclick = () => setProjection('ee');
+$('#p-merc').onclick = () => setProjection('merc');
+document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
+  shown[b.dataset.cat] = !shown[b.dataset.cat];
+  b.setAttribute('aria-pressed', shown[b.dataset.cat]);
+  drawPlanes(); drawRoute();
+});
+
+// Animate: sample flights advance at 20x real speed; a finished flight starts again.
+const SPEEDUP = 20;
+let last = performance.now();
+function tick(now) {
+  const dtHours = (now - last) / 3.6e6 * SPEEDUP; last = now;
+  for (const f of flights) {
+    f.progress += f.kmh * dtHours / f.km;
+    if (f.progress >= 1) f.progress = 0;
+  }
+  if (!$('#view-map').hidden) { drawPlanes(); drawHoverLabel(); if (selected) renderPanelProgress(); }
+  setTimeout(() => requestAnimationFrame(tick), 1000);
+}
+function renderPanelProgress() {
+  const dd = $('#panel dl dd:last-child'); if (dd) dd.textContent = `${fmt(selected.progress * 100, 0)}%`;
+}
+
+const worldP = fetch('vendor/countries-110m.json').then(r => r.json()).then(topo => topojson.feature(topo, topo.objects.land));
+Promise.all([worldP, fetch('data/flights.json').then(r => r.json())])
+  .then(([land, data]) => {
+    world = land;
+    flights = data.flights.map(f => {
+      const a = M.airportByCode[f.from], b = M.airportByCode[f.to], km = M.distanceKm(a, b);
+      return { ...f, a, b, km, kmh: M.typeByCode[f.type].kmh, co2: M.journeyCO2(f.type, km, a, b),
+        interp: d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]) };
+    });
+    flights.forEach(f => { traffic.set(f.from, (traffic.get(f.from) || 0) + 1); traffic.set(f.to, (traffic.get(f.to) || 0) + 1); });
+    AIRPORT_LIST = M.AIRPORTS.filter(a => traffic.has(a.iata)).sort((x, y) => traffic.get(y.iata) - traffic.get(x.iata));
+    setProjection(store.get('overhead-proj', 'ee'));
+    renderSummary(); renderPanel();
+    requestAnimationFrame(tick);
+  })
+  .catch(err => { $('#finding').textContent = 'The map data could not load. Run the site through a local server, not by opening the file directly.'; console.error(err); });
+
+/* ---------- Daily game ---------- */
+const MAX_GUESSES = 6;
+const label = a => `${a.flag} ${a.label}`;
+
+// Airport search: case- and accent-insensitive, matches code, city, airport name or country.
+const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const INDEX = M.AIRPORTS.map(a => ({ a, words: norm(a.search).split(/\s+/), all: norm(a.search) }));
+function searchAirports(q) {
+  q = norm(q); if (!q) return [];
+  const terms = q.split(/\s+/);
+  return INDEX.map(({ a, words, all }) => {
+    if (!terms.every(t => all.includes(t))) return null;          // every typed word must appear
+    let score = 0;
+    if (norm(a.iata) === q) score += 100;                          // exact code first
+    if (norm(a.city).startsWith(q)) score += 50;
+    terms.forEach(t => { if (words.some(w => w.startsWith(t))) score += 10; });
+    return { a, score };
+  }).filter(Boolean).sort((x, y) => y.score - x.score || x.a.city.localeCompare(y.a.city)).slice(0, 8).map(r => r.a);
+}
+function highlight(text, q) {
+  const n = norm(text), terms = norm(q).split(/\s+/).filter(Boolean);
+  const marks = new Array(text.length).fill(false);
+  terms.forEach(t => { let i = n.indexOf(t); while (i >= 0) { for (let j = i; j < i + t.length; j++) marks[j] = true; i = n.indexOf(t, i + 1); } });
+  return [...text].map((c, i) => marks[i] ? `<mark>${esc(c)}</mark>` : esc(c)).join('').replace(/<\/mark><mark>/g, '');
+}
+const destIn = $('#g-dest'), destList = $('#dest-opts');
+let destMatches = [], destActive = -1, destChosen = null;
+function renderOpts() {
+  const open = destMatches.length > 0;
+  destList.hidden = !open; destIn.setAttribute('aria-expanded', open);
+  destList.innerHTML = destMatches.map((a, i) => `<li role="option" id="opt-${a.iata}" aria-selected="${i === destActive}" data-i="${i}">
+    <div>${esc(a.flag)} ${highlight(a.label, destIn.value)}</div><span>${highlight(a.country, destIn.value)}</span></li>`).join('');
+  if (destActive >= 0 && destMatches[destActive]) { destIn.setAttribute('aria-activedescendant', 'opt-' + destMatches[destActive].iata); destList.children[destActive].scrollIntoView({ block: 'nearest' }); }
+  else destIn.removeAttribute('aria-activedescendant');
+}
+function chooseDest(a) { destChosen = a; destIn.value = label(a); destMatches = []; destActive = -1; renderOpts(); }
+destIn.addEventListener('input', () => { destChosen = null; destMatches = searchAirports(destIn.value); destActive = destMatches.length ? 0 : -1; renderOpts(); });
+destIn.addEventListener('keydown', e => {
+  if (!destMatches.length) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); destActive = (destActive + 1) % destMatches.length; renderOpts(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); destActive = (destActive - 1 + destMatches.length) % destMatches.length; renderOpts(); }
+  else if (e.key === 'Enter' || e.key === 'Tab') { if (destActive >= 0) { if (e.key === 'Enter') e.preventDefault(); chooseDest(destMatches[destActive]); } }
+  else if (e.key === 'Escape') { destMatches = []; destActive = -1; renderOpts(); }
+});
+destList.addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) { e.preventDefault(); chooseDest(destMatches[+li.dataset.i]); } });
+destIn.addEventListener('blur', () => { destMatches = []; destActive = -1; renderOpts(); });
+// Aircraft guesses are by size class only; the exact model is shown when the game ends.
+$('#g-type').innerHTML = '<option value="">Choose a size</option>' +
+  M.SIZES.map(z => `<option value="${z.id}">${esc(z.name)} · ${esc(z.desc)}</option>`).join('');
+const COMPASS_ABBR = ['N', 'N.E.', 'E', 'S.E.', 'S', 'S.W.', 'W', 'N.W.'];
+let game;
+
+let PUZZLES = [], todayIdx = 0;
+// Daily puzzle: picked by date, guesses and stats saved. Practice puzzle: random, nothing saved.
+function startPuzzle(idx, daily) {
+  const p = PUZZLES[idx], a = M.airportByCode[p.from], b = M.airportByCode[p.to], km = M.distanceKm(a, b);
+  game = { p, a, b, km, idx, daily, co2: M.journeyCO2(p.type, km, a, b), num: idx + 1,
+    key: daily ? 'overhead-game2-' + todayStr() : null };
+  game.guesses = daily ? store.get(game.key, []) : [];
+  $('#puzzle-meta').textContent = daily ? `Daily puzzle · a new one every day · sample puzzles` : `Practice puzzle · not counted in your stats`;
+  $('#clue-from').textContent = label(a);
+  $('#clue-co2').textContent = fmt(game.co2.total, 1);
+  $('#reveal').hidden = true; $('#g-msg').textContent = ''; $('#g-dest').value = ''; $('#g-type').value = ''; destChosen = null;
+  renderGuesses();
+}
+function practice() {
+  let i; do { i = Math.floor(Math.random() * PUZZLES.length); } while (PUZZLES.length > 1 && i === game.idx);
+  startPuzzle(i, false);
+  $('#view-play').scrollIntoView({ behavior: 'smooth' });
+}
+fetch('data/puzzles.json').then(r => r.json()).then(({ start, puzzles }) => {
+  PUZZLES = puzzles;
+  const day = Math.floor((new Date(todayStr()) - new Date(start)) / 864e5);
+  todayIdx = ((day % puzzles.length) + puzzles.length) % puzzles.length;
+  startPuzzle(todayIdx, true);
+});
+$('#new-puzzle').onclick = practice;
+$('#daily-puzzle').onclick = () => startPuzzle(todayIdx, true);
+
+const answerSize = () => M.sizeById[M.typeByCode[game.p.type].size];
+function judge(destCode, sizeId) {
+  const g = M.airportByCode[destCode], z = M.sizeById[sizeId], ans = answerSize();
+  const dist = M.distanceKm(g, game.b);
+  const destCls = destCode === game.p.to ? 'ok' : dist < 1000 ? 'mid' : 'bad';
+  const gap = ans.rank - z.rank;
+  const typeCls = gap === 0 ? 'ok' : Math.abs(gap) === 1 ? 'mid' : 'bad';
+  const dir = Math.round(M.mapBearing(g, game.b) / 45) % 8;   // plain map direction
+  const size = gap === 0 ? 'Correct' : gap > 0 ? 'answer is bigger ↑' : 'answer is smaller ↓';
+  const destNote = destCls === 'ok' ? 'Correct' : `${fmt(dist, 0)} km away` + (g.country === game.b.country ? ' · right country' : '');
+  return { g, z, dist, destCls, typeCls, dir, size, destNote };
+}
+// Once a part is guessed right it is locked in, so the player only changes what is still wrong.
+const destSolved = () => game.guesses.some(([d]) => d === game.p.to);
+const sizeSolved = () => game.guesses.some(([, z]) => z === answerSize().id);
+
+function renderGuesses() {
+  const rows = game.guesses.map(([d, ty]) => {
+    const j = judge(d, ty);
+    return `<div class="row"><div class="cell dest ${j.destCls}"><div>${esc(label(j.g))}<span>${j.destNote}</span></div></div>
+      <div class="cell ${j.typeCls}">${esc(j.z.name)}<span>${j.size}</span></div></div>`;
+  });
+  for (let i = game.guesses.length; i < MAX_GUESSES; i++) rows.push('<div class="row"><div class="cell empty"></div><div class="cell empty"></div></div>');
+  $('#guesses').innerHTML = rows.join('');
+  const won = destSolved() && sizeSolved();
+  const over = won || game.guesses.length >= MAX_GUESSES;
+  $('#guess-form').querySelectorAll('input,select,button').forEach(el => el.disabled = over);
+  // Lock parts already guessed correctly
+  const dLock = destSolved() && !over, sLock = sizeSolved() && !over;
+  if (destSolved()) { destIn.value = label(game.b); destChosen = game.b; }
+  destIn.disabled = over || dLock; destIn.classList.toggle('locked', destSolved());
+  $('#g-type').disabled = over || sLock; $('#g-type').classList.toggle('locked', sizeSolved());
+  if (sizeSolved()) $('#g-type').value = answerSize().id;
+  $('#lock-dest').hidden = !destSolved(); $('#lock-size').hidden = !sizeSolved();
+  if (over) renderReveal(won);
+  worldP.then(land => drawGameMap(land, over));
+}
+
+// Game map: the origin, each guess, and an arrow from each wrong guess heading along
+// the shortest route towards the answer. The answer itself appears only when the game ends.
+function drawGameMap(land, over) {
+  const GW = 600, GH = 340, svgG = d3.select('#game-map');
+  const guesses = game.guesses.map(([d]) => M.airportByCode[d]);
+  const pts = [game.a, ...guesses, ...(over ? [game.b] : [])].map(a => [a.lon, a.lat]);
+  // Fit the view to the points, padded by 20 degrees so a single airport is not zoomed in too far
+  const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
+  const box = { type: 'MultiPoint', coordinates: [
+    [Math.max(-180, d3.min(lons) - 20), Math.max(-75, d3.min(lats) - 15)],
+    [Math.min(180, d3.max(lons) + 20), Math.min(80, d3.max(lats) + 15)]] };
+  const proj = d3.geoEqualEarth().fitExtent([[16, 16], [GW - 16, GH - 16]], box);
+  const gp = d3.geoPath(proj);
+  const P = a => proj([a.lon, a.lat]);
+  const parts = [`<path class="sea" d="${gp({ type: 'Sphere' })}"/><path class="gland" d="${gp(land)}"/>`];
+  if (over) parts.push(`<path class="groute" d="${gp({ type: 'LineString', coordinates: [[game.a.lon, game.a.lat], [game.b.lon, game.b.lat]] })}"/>`);
+  game.guesses.forEach(([d], i) => {
+    const g = M.airportByCode[d], j = judge(d, game.guesses[i][1]);
+    if (j.destCls === 'ok') return;
+    // Arrow snapped to the nearest of eight compass points of the plain map direction
+    // (see mapBearing), pointing straight up for north. Its length grows with the square root
+    // of the distance, capped, so near and far guesses look different without giving the answer away.
+    const [x0, y0] = P(g);
+    const ang = (j.dir * 45 - 90) * Math.PI / 180, L = Math.max(14, Math.min(90, Math.sqrt(j.dist)));
+    const sx = x0 + 7 * Math.cos(ang), sy = y0 + 7 * Math.sin(ang), ex = x0 + L * Math.cos(ang), ey = y0 + L * Math.sin(ang);
+    const lx = ex + 11 * Math.cos(ang), ly = ey + 11 * Math.sin(ang);
+    parts.push(`<path class="garrow" d="M${sx},${sy}L${ex},${ey}"/>
+      <path class="ghead" d="M2,0L-9,-6L-9,6Z" transform="translate(${ex},${ey}) rotate(${ang * 180 / Math.PI})"/>
+      <text class="gdir" x="${lx}" y="${ly}">${COMPASS_ABBR[j.dir]}</text>`);
+  });
+  const dot = (a, cls, text) => { const [x, y] = P(a);
+    return `<circle class="${cls}" cx="${x}" cy="${y}" r="5"/><text class="glabel" x="${x + 8}" y="${y - 7}">${esc(text)}</text>`; };
+  parts.push(dot(game.a, 'gorigin', game.a.iata + ' start'));
+  game.guesses.forEach(([d, ty], i) => { const j = judge(d, ty); parts.push(dot(j.g, 'g' + j.destCls, String(i + 1))); });
+  if (over) parts.push(dot(game.b, 'ganswer', game.b.iata + ' answer'));
+  svgG.html(parts.join(''));
+}
+
+// Train comparison for routes where rail is a real alternative: per-passenger CO2 of the
+// flight divided by the train's (rail distance x average GB rail emissions per passenger-km).
+// Both per passenger, both from the government's 2026 factors
+const trainKg = () => game.p.train.km * M.GOV.rail;
+function lessonText() {
+  const p = game.p;
+  if (p.lesson.includes('{jetTimes}')) {
+    const seat = M.journeyCO2('A20N', game.km, game.a, game.b);   // an airline seat on the same route
+    return p.lesson.replace('{jetTimes}', fmt(game.co2.share / seat.share, 0));
+  }
+  if (!p.train) return p.lesson;
+  const n = x => x < 10 ? fmt(x, 1) : fmt(x, 0);
+  return p.lesson.replace('{trainTimes}', n(game.co2.share * 1000 / trainKg()));
+}
+function renderReveal(won) {
+  const { p, a, b, co2, km } = game, t = M.typeByCode[p.type];
+  const stats = store.get('overhead-stats', { played: 0, won: 0, streak: 0, last: null });
+  if (game.daily && stats.last !== todayStr()) {
+    stats.played++; if (won) { stats.won++; stats.streak++; } else stats.streak = 0;
+    stats.last = todayStr(); store.set('overhead-stats', stats);
+  }
+  const el = $('#reveal'); el.hidden = false;
+  const z = M.sizeById[t.size];
+  el.innerHTML = `<h3>${won ? 'Got it.' : 'Not this time.'} ${esc(a.city)} → ${esc(b.city)}</h3>
+    <div class="plane-reveal"><div><span class="small">The aircraft</span><b>${esc(t.name)}</b><span class="small">${esc(z.name)} · ${esc(CAT_NAME[t.cat].toLowerCase())}</span></div>
+      <div><span class="small">Fuel burned</span><b>${fmt(M.LITRES_PER_MILE(t.code), 1)} litres per mile</b><span class="small">${fmt(M.litresPerKm(t.code), 1)} L/km of kerosene</span></div></div>
+    <p>${fmt(km, 0)} km. ${co2.atLeast ? 'At least ' : ''}${fmt(co2.total, 1)} t of CO₂e in total, ${co2.atLeast ? 'at least' : 'about'} ${fmt(co2.share, 2)} t per ${esc(co2.unit)}.</p>
+    <p class="small">${esc(co2.basis)}.</p>
+    <p><b>${esc(lessonText())}</b></p>${p.train ? `<p class="small">UK government figures, per passenger: flight ${fmt(km, 0)} km × ${M.GOV.pax.domestic} kg = ${fmt(co2.share * 1000, 0)} kg CO₂e; train (${esc(p.train.route)}) ${fmt(p.train.km, 0)} km × ${M.GOV.rail} kg = ${fmt(trainKg(), 0)} kg CO₂e.</p>` : ''}
+    <p class="small">Played ${stats.played} · won ${stats.won} · streak ${stats.streak}</p>
+    <div class="bar"><button class="primary" id="share">Copy result</button><button id="again">Play another</button><a href="#act">Do something about it →</a><span class="small" id="share-msg" role="status"></span></div>`;
+  $('#again').onclick = practice;
+  $('#share').onclick = async () => {
+    const grid = game.guesses.map(([d, ty]) => { const j = judge(d, ty); return ({ ok: '🟩', mid: '🟨', bad: '🟥' })[j.destCls] + ({ ok: '🟩', mid: '🟨', bad: '🟥' })[j.typeCls]; }).join('\n');
+    const text = `Overhead ${game.daily ? 'daily' : 'practice'} #${game.num} ${won ? game.guesses.length : 'X'}/${MAX_GUESSES}\n${grid}`;
+    try { await navigator.clipboard.writeText(text); $('#share-msg').textContent = 'Copied.'; }
+    catch { $('#share-msg').textContent = 'Copy blocked here. Select and copy: ' + text.replace(/\n/g, ' '); }
+  };
+}
+
+$('#guess-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('#g-dest').value.trim();
+  const dest = destChosen || M.AIRPORTS.find(a => norm(label(a)) === norm(v) || norm(a.label) === norm(v) || norm(a.iata) === norm(v)) || (searchAirports(v).length === 1 ? searchAirports(v)[0] : null);
+  const type = sizeSolved() ? answerSize().id : $('#g-type').value;
+  if (!dest) { $('#g-msg').textContent = 'Pick a destination from the suggestions.'; return; }
+  if (!type) { $('#g-msg').textContent = 'Pick an aircraft size.'; return; }
+  $('#g-msg').textContent = '';
+  game.guesses.push([dest.iata, type]);
+  if (game.key) store.set(game.key, game.guesses);
+  $('#g-dest').value = ''; destChosen = null;
+  renderGuesses();
+  if (!destIn.disabled) destIn.focus();
+});
+
+/* ---------- MP letter ---------- */
+const LF = ['l-name', 'l-place', 'l-mp', 'l-con', 'l-why', 'a-ffl', 'a-pj', 'a-cargo'];
+const saved = store.get('overhead-letter', {});
+LF.forEach(id => { const el = $('#' + id); if (id in saved) el.type === 'checkbox' ? el.checked = saved[id] : el.value = saved[id]; });
+
+function letterText() {
+  const v = id => $('#' + id).value.trim();
+  const asks = [
+    $('#a-ffl').checked && 'support a frequent flyer levy, so that the small number of people who fly most often pay more for each extra flight;',
+    $('#a-pj').checked && 'support much higher taxes on private jet flights, which emit far more per passenger than scheduled flights;',
+    $('#a-cargo').checked && 'support measures that price the carbon cost of express air freight;'
+  ].filter(Boolean);
+  return `Dear ${v('l-mp') || '[your MP\'s name]'},
+
+I am writing to you as a constituent in ${v('l-con') || '[your constituency]'} about the climate impact of aviation, and in particular the flights that do the most damage for the fewest people.
+
+${v('l-why') || '[Why this matters to you, in your own words.]'}
+
+Flying is very unevenly shared. Analysis for the charity Possible found that around 15% of people in the UK take 70% of flights. A private jet passenger can be responsible for many times the emissions of an airline passenger on the same route.
+
+${asks.length ? 'I would like to ask you to:\n' + asks.map(a => '• ' + a).join('\n') + '\n\n' : ''}Please could you tell me where you stand on ${asks.length > 1 ? 'these measures' : 'this'}, and whether you will raise ${asks.length > 1 ? 'them' : 'it'} in Parliament.
+
+Yours sincerely,
+${v('l-name') || '[your name]'}
+${v('l-place') || '[your postcode or town]'}`;
+}
+
+function renderLetter() {
+  $('#letter').textContent = letterText();
+  const s = {}; LF.forEach(id => { const el = $('#' + id); s[id] = el.type === 'checkbox' ? el.checked : el.value; });
+  store.set('overhead-letter', s);
+}
+$('#letter-form').addEventListener('input', renderLetter);
+$('#letter-form').addEventListener('submit', e => e.preventDefault());
+$('#copy-letter').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(letterText());
+    const n = store.get('overhead-copies', 0) + 1; store.set('overhead-copies', n);
+    $('#copy-msg').textContent = 'Copied. Paste it into writetothem.com or an email to your MP.';
+  } catch { $('#copy-msg').textContent = 'Copy blocked here: select the letter text and copy it.'; }
+};
+renderLetter();
+}
