@@ -391,6 +391,7 @@ function searchAirports(q) {
     if (norm(a.iata) === q) score += 100;                          // exact code first
     if (norm(a.city).startsWith(q)) score += 50;
     terms.forEach(t => { if (words.some(w => w.startsWith(t))) score += 10; });
+    score += a.rank * 6;                                          // busier airports first
     return { a, score };
   }).filter(Boolean).sort((x, y) => y.score - x.score || x.a.city.localeCompare(y.a.city)).slice(0, 8).map(r => r.a);
 }

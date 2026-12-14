@@ -113,26 +113,36 @@
     ["LOS", "Lagos", "Murtala Muhammed", 6.577, 3.321],
     ["CAI", "Cairo", "Cairo", 30.122, 31.406],
     ["ADD", "Addis Ababa", "Bole", 8.978, 38.799]
-  ].map(([iata, city, name, lat, lon]) => ({ iata, city, name, lat, lon, country: COUNTRY[iata] }));
+  ].map(([iata, city, name, lat, lon]) => ({ iata, city, name, lat, lon, country: COUNTRY[iata] })); // country is replaced below
 
-  // ISO country codes, turned into flag emoji (two regional indicator letters)
-  const ISO = {"United Kingdom": "GB", "Ireland": "IE", "France": "FR", "Netherlands": "NL", "Germany": "DE", "Spain": "ES", "Italy": "IT", "Switzerland": "CH", "Turkey": "TR", "United Arab Emirates": "AE", "Qatar": "QA", "United States": "US", "Canada": "CA", "Brazil": "BR", "South Africa": "ZA", "Kenya": "KE", "India": "IN", "Singapore": "SG", "Hong Kong": "HK", "China": "CN", "Japan": "JP", "South Korea": "KR", "Australia": "AU", "Argentina": "AR", "Chile": "CL", "Peru": "PE", "Colombia": "CO", "Mexico": "MX", "New Zealand": "NZ", "Indonesia": "ID", "Thailand": "TH", "Nigeria": "NG", "Egypt": "EG", "Ethiopia": "ET"};
-  const flagOf = c => [...ISO[c]].map(ch => String.fromCodePoint(0x1F1E6 + ch.charCodeAt(0) - 65)).join('');
+  /* Every other airport comes from OurAirports (data/airports.js, built by
+     scripts/build_airports.py): all airports with an IATA code, plus large and medium airports
+     without one. The hand-written list above keeps its tidier city and airport names. */
+  const DATA = (typeof module !== 'undefined') ? require('../data/airports.js') : root.AIRPORT_DATA;
+  const byData = new Map(DATA.airports.map(r => [r[0], r]));
+  const flagOf = iso => [...iso].map(ch => String.fromCodePoint(0x1F1E6 + ch.charCodeAt(0) - 65)).join('');
   for (const a of AIRPORTS) {
-    a.flag = flagOf(a.country);
-    // Label: city, then the airport name only if it differs from the city
-    a.label = (a.name === a.city ? a.city : a.name.startsWith(a.city) ? a.name : `${a.city}, ${a.name}`) + ` (${a.iata})`;
+    const r = byData.get(a.iata);
+    if (r) { a.iso = r[5]; a.region = r[6]; a.rank = r[7]; }
   }
-
-  // Extra search words for each country (abbreviations and common names)
+  const curated = new Set(AIRPORTS.map(a => a.iata));
+  for (const [iata, city, name, lat, lon, iso, region, rank] of DATA.airports) {
+    if (!curated.has(iata)) AIRPORTS.push({ iata, city, name, lat, lon, iso, region, rank });
+  }
+  // Extra search words for some countries (abbreviations and common names)
   const COUNTRY_ALIASES = {
     'United Kingdom': 'uk gb great britain britain', 'United States': 'us usa america',
     'United Arab Emirates': 'uae emirates', 'South Korea': 'korea', 'Netherlands': 'holland',
-    'Hong Kong': 'china'
+    'Hong Kong': 'china', 'Czech Republic': 'czechia', 'Turkey': 'turkiye', 'Macau': 'china'
   };
   for (const a of AIRPORTS) {
-    const region = ['EDI', 'GLA'].includes(a.iata) ? 'scotland' : a.country === 'United Kingdom' ? 'england' : '';
-    a.search = [a.iata, a.city, a.name, a.country, COUNTRY_ALIASES[a.country] || '', region].join(' ');
+    a.country = DATA.countries[a.iso] || a.country || '';
+    a.flag = a.iso ? flagOf(a.iso) : '';
+    // Label: city, then the airport name only if it adds something
+    const n = a.name, c = a.city;
+    a.label = (n === c || !n ? c : n.startsWith(c) || n.includes(c) ? n : `${c}, ${n}`) + ` (${a.iata})`;
+    a.search = [a.iata, c, n, a.country, COUNTRY_ALIASES[a.country] || '', DATA.regions[a.region] || ''].join(' ');
+    a.rank = a.rank ?? 3;
   }
 
   // Average passengers on a private flight that carries anyone: 4.7 (Transport & Environment,
