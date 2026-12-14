@@ -11,16 +11,18 @@ on:
   push:
     branches: [main]
 permissions:
+  contents: read
   pages: write
   id-token: write
 concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
-  build-deploy:
+  # Two jobs, as in GitHub's own Pages template: the deploy job starts only after the build job
+  # has finished, so the uploaded site is always registered by the time it is fetched.
+  # (With one job, deploy sometimes looked too soon and failed with "No artifacts named github-pages".)
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
     env:
       OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
     steps:
@@ -35,4 +37,12 @@ jobs:
           OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
-      - uses: actions/deploy-pages@v4
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
