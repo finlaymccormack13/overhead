@@ -34,6 +34,7 @@ const gBorders = root.append('path').attr('class', 'borders');
 const gAllDots = root.append('path').attr('class', 'alldots').attr('aria-hidden', 'true');
 const gAirportDots = root.append('g');
 const gRoute = root.append('g');
+const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true');   // CO2 puffs from the selected plane
 const gPlanes = root.append('g');
 const gAirports = root.append('g').attr('class', 'airports');   // labels sit above planes so they stay readable
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
@@ -61,6 +62,7 @@ function setProjection(name) {
   spinning = name === 'globe' && !reduceMotion; if (spinning) requestAnimationFrame(spin);
   $('#mercnote').hidden = name !== 'merc';
   store.set('overhead-proj', name);
+  puffs = []; gEmit.selectAll('*').remove();
   drawBase(); drawPlanes(); drawRoute();
 }
 
@@ -283,6 +285,77 @@ function drawRoute() {
 function select(f) {
   selected = f; drawRoute(); drawPlanes(); renderPanel();
   gPlanes.selectAll('path.plane').filter(d => d === f).raise();
+  zoomToPlane(f); startEmissions();
+}
+
+/* Selecting a plane or ship flies the camera to it: centred, and zoomed in to at least 6x
+   (flat maps) or 4x (globe). Already zoomed in further? The zoom is kept and it just recentres. */
+function zoomToPlane(f) {
+  const ll = f.interp(Math.min(f.progress, 0.999));
+  spinning = false; zoomAnchor = null;
+  const dur = reduceMotion ? 0 : 900;
+  if (mode === 'globe') {
+    const r0 = projection.rotate(), r1 = [-ll[0], Math.max(-85, Math.min(85, -ll[1]))];
+    if (r1[0] - r0[0] > 180) r1[0] -= 360; if (r1[0] - r0[0] < -180) r1[0] += 360;   // turn the short way round
+    const k0 = d3.zoomTransform(svg.node()).k, k1 = Math.max(k0, 4);
+    const ir = d3.interpolate(r0, r1), ik = d3.interpolate(k0, k1);
+    const timer = d3.timer(el => {
+      const t = dur ? d3.easeCubicInOut(Math.min(1, el / dur)) : 1;
+      projection.rotate(ir(t));
+      svg.call(zoom.transform, d3.zoomIdentity.scale(ik(t)));   // sets the globe's size, then redraws
+      if (t >= 1) timer.stop();
+    });
+  } else {
+    const p = projection(ll); if (!p) return;
+    const k1 = Math.max(d3.zoomTransform(svg.node()).k, 6);
+    const target = d3.zoomIdentity.translate(W / 2, H / 2).scale(k1).translate(-p[0], -p[1]);
+    svg.interrupt().transition().duration(dur).ease(d3.easeCubicInOut).call(zoom.transform, target);
+  }
+}
+
+/* Emissions from the selected plane only: soft puffs that leave its tail, drift apart, swell
+   and fade. More puffs per second for craft that emit more per km (log scale), so a cruise
+   ship or jumbo jet visibly pours out more than a small private jet. Each puff stays where it
+   was released on the map; its drift is in screen pixels, so it looks the same at any zoom. */
+let puffs = [], emitRunning = false, lastEmit = 0, emitCarry = 0;
+function startEmissions() {
+  if (reduceMotion || emitRunning) return;
+  emitRunning = true; lastEmit = performance.now(); requestAnimationFrame(stepEmissions);
+}
+function stepEmissions(now) {
+  const dt = Math.min(0.1, (now - lastEmit) / 1000); lastEmit = now;
+  const f = selected;
+  if (f && shown[f.cat] && !$('#view-map').hidden) {
+    const kgPerKm = f.co2.total * 1000 / f.km;
+    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm))));   // puffs per second
+    emitCarry += rate * dt;
+    const step = f.kmh * SPEEDUP / 3600 / f.km;   // how far along the route it moves each second
+    while (emitCarry >= 1) {
+      emitCarry -= 1;
+      // Spread new puffs along the stretch it covered in the last second, as it only moves once a second
+      const pr = Math.max(0, Math.min(f.progress, 0.999) - Math.random() * step);
+      const ll = f.interp(pr), ahead = f.interp(Math.min(pr + 0.01, 1));
+      const a = projection(ll), b = projection(ahead);
+      if (!a || !b || !visible(ll)) continue;
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), back = ang + Math.PI + (Math.random() - 0.5) * 0.5;
+      const sp = 22 + Math.random() * 16;
+      puffs.push({ ll, ox: -Math.cos(ang) * 5, oy: -Math.sin(ang) * 5, vx: Math.cos(back) * sp, vy: Math.sin(back) * sp,
+        age: 0, life: 2 + Math.random() * 1.4, r0: 2 + Math.random() * 1.5 });
+    }
+  }
+  for (const q of puffs) { q.age += dt; q.ox += q.vx * dt; q.oy += q.vy * dt; q.vx *= 0.985; q.vy *= 0.985; }
+  puffs = puffs.filter(q => q.age < q.life);
+  drawEmissions();
+  if (puffs.length || selected) requestAnimationFrame(stepEmissions);
+  else { emitRunning = false; emitCarry = 0; }
+}
+function drawEmissions() {
+  const kk = mode === 'globe' ? 1 : k;
+  const data = puffs.map(q => { const p = visible(q.ll) && projection(q.ll); return p ? [p, q] : null; }).filter(Boolean);
+  gEmit.selectAll('circle').data(data).join('circle')
+    .attr('cx', ([p, q]) => p[0] + q.ox / kk).attr('cy', ([p, q]) => p[1] + q.oy / kk)
+    .attr('r', ([, q]) => (q.r0 + q.age * 4) / kk)
+    .attr('opacity', ([, q]) => 0.5 * Math.min(1, q.age * 6) * (1 - q.age / q.life));
 }
 
 const carTime = y => y >= 1 ? `${fmt(y, 1)} years` : y * 12 >= 2 ? `${fmt(y * 12, 0)} months` : (y * 365 < 1.5 ? "about 1 day" : `${fmt(y * 365, 0)} days`);
