@@ -209,13 +209,13 @@
       const f = GOV.pax[h];
       share = f * km / 1000;
       total = share * t.seats * AIRLINE_LOAD_FACTOR;
-      basis = `UK government factor for ${HAUL_NAME[h]} flights: ${f} kg CO₂e per passenger-km, including non-CO₂ warming`;
+      basis = `UK government factor for ${HAUL_NAME[h]} flights: ${f} kg of CO₂ per passenger-km, counting the extra warming from contrails as CO₂`;
     } else if (t.cat === 'cargo') {
       const f = GOV.cargo[h === 'domestic' ? 'short' : h];
       share = f * km / 1000; unit = 'tonne of cargo';
       total = share * t.payload * CARGO_LOAD_FACTOR;
       atLeast = h === 'domestic';
-      basis = `UK government air freight factor (${HAUL_NAME[h === 'domestic' ? 'short' : h]}): ${f} kg CO₂e per tonne-km, including non-CO₂ warming`;
+      basis = `UK government air freight factor (${HAUL_NAME[h === 'domestic' ? 'short' : h]}): ${f} kg of CO₂ per tonne-km, counting the extra warming from contrails as CO₂`;
     } else {
       total = (t.lto + t.burn * km) * CO2_PER_KG_FUEL / 1000;
       share = total / Math.min(PRIVATE_JET_PAX, t.seats);
