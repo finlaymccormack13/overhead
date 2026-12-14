@@ -24,6 +24,13 @@
    "lesson": "One transatlantic return is a big share of a typical person's yearly footprint."
   },
   {
+   "mode": "cruise",
+   "from": "SOU",
+   "to": "LIS",
+   "size": "xl",
+   "lesson": "Even on the lowest estimate, each passenger on this cruise emits {flyTimes} times as much CO₂ as flying the same trip, and the flight figure already counts contrail warming."
+  },
+  {
    "from": "FAB",
    "to": "GVA",
    "type": "C56X",
@@ -40,6 +47,13 @@
    "to": "DXB",
    "type": "A388",
    "lesson": "The biggest airliner burns the most fuel, but full seats spread it thinly."
+  },
+  {
+   "mode": "cruise",
+   "from": "MIA",
+   "to": "NAS",
+   "size": "huge",
+   "lesson": "The biggest ships carry over 5,000 people, yet even full and on the lowest estimate each passenger emits {flyTimes} times as much as flying to Nassau."
   },
   {
    "from": "LBG",
@@ -64,6 +78,13 @@
    "lesson": "A ski-trip private jet: thousands of km for a handful of people, and at least {jetTimes} times the emissions per passenger of an airline seat."
   },
   {
+   "mode": "cruise",
+   "from": "PIR",
+   "to": "JTR",
+   "size": "large",
+   "lesson": "A short island hop. Even on the lowest estimate the ship emits {flyTimes} times as much per passenger as a flight, and cruise ships keep burning fuel to run the hotel while they are docked."
+  },
+  {
    "from": "AMS",
    "to": "BCN",
    "type": "A21N",
@@ -80,6 +101,13 @@
    "to": "LHR",
    "type": "AT76",
    "lesson": "Turboprops burn far less fuel than jets on short routes."
+  },
+  {
+   "mode": "cruise",
+   "from": "SEA",
+   "to": "KTN",
+   "size": "large",
+   "lesson": "Alaska cruises sail some of the most fragile waters on Earth. Per passenger, even the lowest estimate is {flyTimes} times flying there."
   }
  ]
 }

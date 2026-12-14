@@ -3,8 +3,8 @@ const M = window.MODEL;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
-const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff6f59' };
-const CAT_NAME = { airline: 'Airliner', cargo: 'Cargo', private: 'Private jet' };
+const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff6f59', cruise: '#ffd166' };
+const CAT_NAME = { airline: 'Airliner', cargo: 'Cargo', private: 'Private jet', cruise: 'Cruise ship' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -37,7 +37,7 @@ const gRoute = root.append('g');
 const gPlanes = root.append('g');
 const gAirports = root.append('g').attr('class', 'airports');   // labels sit above planes so they stay readable
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
-const shown = { airline: true, cargo: true, private: true };
+const shown = { airline: true, cargo: true, private: true, cruise: true };
 
 let mode = 'ee', globeBase = 240, spinning = false;
 const GLOBE_START = [10, -35];  // rotation that centres the globe on Europe and the Atlantic
@@ -242,7 +242,8 @@ function drawPlanes() {
   const sel = gPlanes.selectAll('path.plane').data(vis, f => f.id);
   sel.exit().remove();
   sel.enter().append('path').attr('class', 'plane')
-    .attr('d', 'M0,-5L3.5,4L0,2L-3.5,4Z')
+    // Planes are arrowheads; cruise ships a hull with a pointed bow
+    .attr('d', f => f.cat === 'cruise' ? 'M0,-5.5L2.6,-1.5L2.6,4.5L-2.6,4.5L-2.6,-1.5Z' : 'M0,-5L3.5,4L0,2L-3.5,4Z')
     .attr('fill', f => CAT_COLOUR[f.cat])
     .attr('stroke', '#1f3a27').attr('stroke-width', 0.6)
     .attr('tabindex', 0).attr('role', 'button')
@@ -252,7 +253,7 @@ function drawPlanes() {
   gPlanes.selectAll('path.plane').each(function (f) {
     const p = position(f);
     f._p = p;  // remembered for picking with the cursor
-    const s = (f === selected ? 2.8 : 2) * (f === hovered && f !== selected ? 1.35 : 1) / k;  // every type drawn the same size
+    const s = (f === selected ? 2.8 : 2) * (f.cat === 'cruise' ? 0.8 : 1) * (f === hovered && f !== selected ? 1.35 : 1) / k;  // planes all the same size; ships a little smaller
     d3.select(this).attr('display', p ? null : 'none').classed('hover', f === hovered && f !== selected).classed('sel', f === selected)
       .attr('transform', p ? `translate(${p.x},${p.y}) rotate(${p.deg}) scale(${s})` : null);
   });
@@ -265,12 +266,12 @@ function drawRoute() {
   // Sizes are set as styles, not attributes: the stylesheet would override attributes, and these
   // must shrink as you zoom in so they stay the same size on screen
   gRoute.append('path').attr('class', 'route').style('stroke-width', 0.8 / k).style('stroke-dasharray', `${3 / k} ${2.5 / k}`)
-    .attr('d', path({ type: 'LineString', coordinates: d3.range(0, 1.0001, 0.02).map(f.interp) }));
+    .attr('d', path({ type: 'LineString', coordinates: f.line || d3.range(0, 1.0001, 0.02).map(f.interp) }));
   [f.a, f.b].forEach(ap => {
     const p = projection([ap.lon, ap.lat]); if (!p || !visible([ap.lon, ap.lat])) return;
     gRoute.append('circle').attr('class', 'end').attr('cx', p[0]).attr('cy', p[1]).attr('r', 3 / k);
     gRoute.append('text').attr('class', 'endlabel').attr('x', p[0] + 6 / k).attr('y', p[1] - 6 / k)
-      .style('font-size', `${11 / k}px`).style('stroke-width', 3 / k).text(ap.iata);
+      .style('font-size', `${11 / k}px`).style('stroke-width', 3 / k).text(ap.port ? ap.city : ap.iata);
   });
 }
 
@@ -283,11 +284,13 @@ const carTime = y => y >= 1 ? `${fmt(y, 1)} years` : y * 12 >= 2 ? `${fmt(y * 12
 function renderPanel() {
   const el = $('#panel');
   if (!selected) {
-    el.innerHTML = `<h3>Tap a plane</h3><p>See where it is going, what it is, and an estimate of the CO₂ its journey releases, in total and per person on board.</p>
-      <p class="small" style="color:#a9cbbf">Coral planes are private jets. They are a small share of flights but carry very few people each.</p>`;
+    el.innerHTML = `<h3>Tap a plane or ship</h3><p>See where it is going, what it is, and an estimate of the CO₂ its journey releases, in total and per person on board.</p>
+      <p class="small" style="color:#a9cbbf">Coral planes are private jets: a small share of flights, but each carries very few people. Gold markers are cruise ships.</p>`;
     return;
   }
-  const f = selected, t = M.typeByCode[f.type], c = f.co2;
+  const f = selected, c = f.co2;
+  if (f.cat === 'cruise') return renderShipPanel(el, f, c);
+  const t = M.typeByCode[f.type];
   const airline = M.journeyCO2('A20N', f.km, f.a, f.b);
   let compare = '';
   if (f.cat === 'private') {
@@ -309,8 +312,29 @@ function renderPanel() {
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
 
+// Panel for a cruise ship: its size, sea distance, CO2 (a conservative estimate) and how that
+// compares with flying the same trip, per passenger, using the government's flight figures
+function renderShipPanel(el, f, c) {
+  const z = M.cruiseSizeById[f.size], flyKm = M.distanceKm(f.a, f.b);
+  const fly = M.journeyCO2('A20N', flyKm, f.a, f.b);
+  el.innerHTML = `
+    <div class="small" style="color:#a9cbbf">Cruise ship · ${esc(z.name.toLowerCase())}, about ${z.berths.toLocaleString('en-GB')} passengers</div>
+    <h3>${esc(f.a.city)} → ${esc(f.b.city)}</h3>
+    <div class="big"><span style="font-size:.45em">at least </span>${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this voyage</div>
+    <dl class="kv">
+      <dt>Distance by sea</dt><dd>${fmt(f.km, 0)} km</dd>
+      <dt>Per passenger</dt><dd>at least ${fmt(c.share, 2)} tonnes</dd>
+      <dt>Flying the same trip</dt><dd>${fmt(fly.share, 2)} tonnes</dd>
+      <dt>Like driving a car for</dt><dd>${carTime(c.shareCarYears)}</dd>
+    </dl>
+    <p>Per passenger, that is at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, even though the flight figure includes contrail warming and the ship's does not.</p>
+    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Sample ship, not live data.</p>
+    <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
+  $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
+}
+
 function renderSummary() {
-  const vis = flights;
+  const vis = flights.filter(f => f.cat !== 'cruise');
   const priv = vis.filter(f => f.cat === 'private'), air = vis.filter(f => f.cat === 'airline');
   const perPkm = arr => d3.sum(arr, f => f.co2.share) / d3.sum(arr, f => f.km);
   const ratio = perPkm(priv) / perPkm(air);
@@ -458,6 +482,18 @@ function tick(now) {
   setTimeout(() => requestAnimationFrame(tick), 1000);
 }
 
+// Position at fraction t of the way along a route made of points (each step a short great circle)
+function alongLine(line) {
+  const cum = [0];
+  for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + d3.geoDistance(line[i - 1], line[i]));
+  const total = cum[cum.length - 1];
+  return t => {
+    const d = Math.max(0, Math.min(1, t)) * total;
+    let i = d3.bisectLeft(cum, d); if (i < 1) i = 1; if (i >= cum.length) i = cum.length - 1;
+    const seg = cum[i] - cum[i - 1] || 1;
+    return d3.geoInterpolate(line[i - 1], line[i])((d - cum[i - 1]) / seg);
+  };
+}
 const worldP = fetch('vendor/countries-110m.json').then(r => r.json()).then(topo => topojson.feature(topo, topo.objects.land));
 Promise.all([worldP, fetch('data/flights.json').then(r => r.json())])
   .then(([land, data]) => {
@@ -468,6 +504,13 @@ Promise.all([worldP, fetch('data/flights.json').then(r => r.json())])
         interp: d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]) };
     });
     flights.forEach(f => { traffic.set(f.from, (traffic.get(f.from) || 0) + 1); traffic.set(f.to, (traffic.get(f.to) || 0) + 1); });
+    // Sample cruise ships, sailing along their sea routes (they share the plane list for drawing)
+    for (const sh of (M.CRUISE_DATA ? M.CRUISE_DATA.ships : [])) {
+      const a = M.portById[sh.from], b = M.portById[sh.to], r = M.seaRoute(sh.from, sh.to);
+      if (!a || !b || !r) continue;
+      flights.push({ id: sh.id, cat: 'cruise', callsign: 'Ship ' + sh.id.slice(1), from: sh.from, to: sh.to, size: sh.size,
+        progress: sh.progress, a, b, km: r.km, kmh: 33, line: r.line, co2: M.cruiseCO2(sh.size, r.km), interp: alongLine(r.line) });
+    }
     // Airports with flights on the map first (busiest first), then every other airport by size
     const busy = M.AIRPORTS.filter(a => traffic.has(a.iata)).sort((x, y) => traffic.get(y.iata) - traffic.get(x.iata));
     const rest = M.AIRPORTS.filter(a => !traffic.has(a.iata)).sort((x, y) => y.routes - x.routes || y.rank - x.rank);
@@ -492,16 +535,17 @@ const label = a => `${a.flag} ${a.label}`;
 // Airport search: case- and accent-insensitive, matches code, city, airport name or country.
 const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const INDEX = M.AIRPORTS.map(a => ({ a, words: norm(a.search).split(/\s+/), all: norm(a.search) }));
+const PORT_INDEX = M.PORTS.map(a => ({ a, words: norm(a.search).split(/\s+/), all: norm(a.search) }));
 function searchAirports(q) {
   q = norm(q); if (!q) return [];
   const terms = q.split(/\s+/);
-  return INDEX.map(({ a, words, all }) => {
+  return (isCruise() ? PORT_INDEX : INDEX).map(({ a, words, all }) => {
     if (!terms.every(t => all.includes(t))) return null;          // every typed word must appear
     let score = 0;
     if (norm(a.iata) === q) score += 100;                          // exact code first
     if (norm(a.city).startsWith(q)) score += 50;
     terms.forEach(t => { if (words.some(w => w.startsWith(t))) score += 10; });
-    score += a.rank * 6;                                          // busier airports first
+    score += (a.rank || 0) * 6;                                   // busier airports first
     return { a, score };
   }).filter(Boolean).sort((x, y) => y.score - x.score || x.a.city.localeCompare(y.a.city)).slice(0, 8).map(r => r.a);
 }
@@ -542,13 +586,26 @@ let game;
 let PUZZLES = [], todayIdx = 0;
 // Daily puzzle: picked by date, guesses and stats saved. Practice puzzle: random, nothing saved.
 function startPuzzle(idx, daily) {
-  const p = PUZZLES[idx], a = M.airportByCode[p.from], b = M.airportByCode[p.to], km = M.distanceKm(a, b);
-  game = { p, a, b, km, idx, daily, co2: M.journeyCO2(p.type, km, a, b), num: idx + 1,
+  const p = PUZZLES[idx], cruise = p.mode === 'cruise';
+  const a = cruise ? M.portById[p.from] : M.airportByCode[p.from], b = cruise ? M.portById[p.to] : M.airportByCode[p.to];
+  const route = cruise ? M.seaRoute(p.from, p.to) : null;
+  const km = route ? route.km : M.distanceKm(a, b);
+  game = { p, a, b, km, idx, daily, line: route ? route.line : null,
+    co2: cruise ? M.cruiseCO2(p.size, km) : M.journeyCO2(p.type, km, a, b), num: idx + 1,
     key: daily ? 'overhead-game2-' + todayStr() : null };
+  // Words and size choices for this kind of puzzle
+  $('#game-title').textContent = cruise ? 'Where did this cruise go, and how big was the ship?' : 'Where did this flight go, and what flew it?';
+  $('#clue-verb').textContent = cruise ? 'Sailed from' : 'Took off from';
+  $('#dest-word').textContent = cruise ? 'Destination port' : 'Destination airport';
+  $('#size-word').textContent = cruise ? 'Ship size' : 'Aircraft size';
+  $('#size-head').textContent = cruise ? 'Ship' : 'Aircraft';
+  destIn.placeholder = cruise ? 'City, port or country' : 'City, airport, country or code';
+  $('#g-type').innerHTML = '<option value="">Choose a size</option>' +
+    (cruise ? M.CRUISE_SIZES : M.SIZES).map(z => `<option value="${z.id}">${esc(z.name)} · ${esc(z.desc)}</option>`).join('');
   game.guesses = daily ? store.get(game.key, []) : [];
-  $('#puzzle-meta').textContent = daily ? `Daily puzzle · a new one every day · sample puzzles` : `Practice puzzle · not counted in your stats`;
+  $('#puzzle-meta').textContent = (cruise ? 'Cruise puzzle · ' : '') + (daily ? `Daily puzzle · a new one every day · sample puzzles` : `Practice puzzle · not counted in your stats`);
   $('#clue-from').textContent = label(a);
-  $('#clue-co2').textContent = fmt(game.co2.total, 1);
+  $('#clue-co2').textContent = fmt(game.co2.total, cruise ? 0 : 1);
   resetGameZoom();
   $('#reveal').hidden = true; $('#g-msg').textContent = ''; $('#g-dest').value = ''; $('#g-type').value = ''; destChosen = null;
   renderGuesses();
@@ -567,9 +624,14 @@ fetch('data/puzzles.json').then(r => r.json()).then(({ start, puzzles }) => {
 $('#new-puzzle').onclick = practice;
 $('#daily-puzzle').onclick = () => startPuzzle(todayIdx, true);
 
-const answerSize = () => M.sizeById[M.typeByCode[game.p.type].size];
+/* Two kinds of puzzle share one game: flights (airports, aircraft sizes) and, now and then,
+   cruises (ports, ship sizes). These helpers pick the right list for the current puzzle. */
+const isCruise = () => !!(game && game.p.mode === 'cruise');
+const place = code => isCruise() ? M.portById[code] : M.airportByCode[code];
+const sizeOf = id => isCruise() ? M.cruiseSizeById[id] : M.sizeById[id];
+const answerSize = () => isCruise() ? M.cruiseSizeById[game.p.size] : M.sizeById[M.typeByCode[game.p.type].size];
 function judge(destCode, sizeId) {
-  const g = M.airportByCode[destCode], z = M.sizeById[sizeId], ans = answerSize();
+  const g = place(destCode), z = sizeOf(sizeId), ans = answerSize();
   const dist = M.distanceKm(g, game.b);
   const destCls = destCode === game.p.to ? 'ok' : dist < 1000 ? 'mid' : 'bad';
   const gap = ans.rank - z.rank;
@@ -705,7 +767,7 @@ function resetGameZoom() { gameT = d3.zoomIdentity; d3.select('#game-map').call(
 function drawGameMap(land, over) {
   gameMapArgs = [land, over];
   const GW = 600, GH = 340, svgG = d3.select('#game-map');
-  const guesses = game.guesses.map(([d]) => M.airportByCode[d]);
+  const guesses = game.guesses.map(([d]) => place(d));
   const pts = [game.a, ...guesses, ...(over ? [game.b] : [])].map(a => [a.lon, a.lat]);
   // Fit the view to the points, padded by 20 degrees so a single airport is not zoomed in too far
   const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
@@ -721,9 +783,9 @@ function drawGameMap(land, over) {
   if (gameT.k > 2) loadDetail(() => {});
   const coast = gameT.k > 2 && detail ? detail.land : land;   // detailed coastline when zoomed in
   const parts = [`<path class="sea" d="${gp({ type: 'Sphere' })}"/><path class="gland" d="${gp(coast)}"/>`];
-  if (over) parts.push(`<path class="groute" d="${gp({ type: 'LineString', coordinates: [[game.a.lon, game.a.lat], [game.b.lon, game.b.lat]] })}"/>`);
+  if (over) parts.push(`<path class="groute" d="${gp({ type: 'LineString', coordinates: game.line || [[game.a.lon, game.a.lat], [game.b.lon, game.b.lat]] })}"/>`);
   game.guesses.forEach(([d], i) => {
-    const g = M.airportByCode[d], j = judge(d, game.guesses[i][1]);
+    const g = place(d), j = judge(d, game.guesses[i][1]);
     if (j.destCls === 'ok') return;
     // Arrow snapped to the nearest of eight compass points of the plain map direction
     // (see mapBearing), pointing straight up for north. Its length grows with the square root
@@ -750,6 +812,11 @@ function drawGameMap(land, over) {
 const trainKg = () => game.p.train.km * M.GOV.rail;
 function lessonText() {
   const p = game.p;
+  if (p.lesson.includes('{flyTimes}')) {
+    // Cruise against flying the same trip: per passenger, government flight figures
+    const fly = M.journeyCO2('A20N', M.distanceKm(game.a, game.b), game.a, game.b);
+    return p.lesson.replace('{flyTimes}', fmt(game.co2.share / fly.share, 1));
+  }
   if (p.lesson.includes('{jetTimes}')) {
     const seat = M.journeyCO2('A20N', game.km, game.a, game.b);   // an airline seat on the same route
     return p.lesson.replace('{jetTimes}', fmt(game.co2.share / seat.share, 0));
@@ -759,17 +826,21 @@ function lessonText() {
   return p.lesson.replace('{trainTimes}', n(game.co2.share * 1000 / trainKg()));
 }
 function renderReveal(won) {
-  const { p, a, b, co2, km } = game, t = M.typeByCode[p.type];
+  const { p, a, b, co2, km } = game, t = p.type ? M.typeByCode[p.type] : null;
   const stats = store.get('overhead-stats', { played: 0, won: 0, streak: 0, last: null });
   if (game.daily && stats.last !== todayStr()) {
     stats.played++; if (won) { stats.won++; stats.streak++; } else stats.streak = 0;
     stats.last = todayStr(); store.set('overhead-stats', stats);
   }
   const el = $('#reveal'); el.hidden = false;
-  const z = M.sizeById[t.size];
+  const cz = isCruise() ? M.cruiseSizeById[p.size] : null, z = cz ? null : M.sizeById[t.size];
+  const boxes = cz
+    ? `<div><span class="small">The ship</span><b>${esc(cz.name)} cruise ship</b><span class="small">about ${cz.berths.toLocaleString('en-GB')} passengers</span></div>
+      <div><span class="small">Distance by sea</span><b>${fmt(km, 0)} km</b><span class="small">${fmt(km / 1.852, 0)} nautical miles</span></div>`
+    : `<div><span class="small">The aircraft</span><b>${esc(t.name)}</b><span class="small">${esc(z.name)} · ${esc(CAT_NAME[t.cat].toLowerCase())}</span></div>
+      <div><span class="small">Fuel burned</span><b>${fmt(M.LITRES_PER_MILE(t.code), 1)} litres per mile</b><span class="small">${fmt(M.litresPerKm(t.code), 1)} L/km of kerosene</span></div>`;
   el.innerHTML = `<h3>${won ? 'Got it.' : 'Not this time.'} ${esc(a.city)} → ${esc(b.city)}</h3>
-    <div class="plane-reveal"><div><span class="small">The aircraft</span><b>${esc(t.name)}</b><span class="small">${esc(z.name)} · ${esc(CAT_NAME[t.cat].toLowerCase())}</span></div>
-      <div><span class="small">Fuel burned</span><b>${fmt(M.LITRES_PER_MILE(t.code), 1)} litres per mile</b><span class="small">${fmt(M.litresPerKm(t.code), 1)} L/km of kerosene</span></div></div>
+    <div class="plane-reveal">${boxes}</div>
     <p>${fmt(km, 0)} km. ${co2.atLeast ? 'At least ' : ''}${fmt(co2.total, 1)} tonnes of CO₂ emitted in total, ${co2.atLeast ? 'at least' : 'about'} ${fmt(co2.share, 2)} tonnes per ${esc(co2.unit)}.</p>
     <p class="small">${esc(co2.basis)}.</p>
     <p><b>${esc(lessonText())}</b></p>${p.train ? `<p class="small">UK government figures, per passenger: flight ${fmt(km, 0)} km × ${M.GOV.pax.domestic} kg = ${fmt(co2.share * 1000, 0)} kg of CO₂; train (${esc(p.train.route)}) ${fmt(p.train.km, 0)} km × ${M.GOV.rail} kg = ${fmt(trainKg(), 0)} kg of CO₂.</p>` : ''}
@@ -787,10 +858,10 @@ function renderReveal(won) {
 $('#guess-form').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('#g-dest').value.trim();
-  const dest = destChosen || M.AIRPORTS.find(a => norm(label(a)) === norm(v) || norm(a.label) === norm(v) || norm(a.iata) === norm(v)) || (searchAirports(v).length === 1 ? searchAirports(v)[0] : null);
+  const dest = destChosen || (isCruise() ? M.PORTS : M.AIRPORTS).find(a => norm(label(a)) === norm(v) || norm(a.label) === norm(v) || norm(a.iata) === norm(v)) || (searchAirports(v).length === 1 ? searchAirports(v)[0] : null);
   const type = sizeSolved() ? answerSize().id : $('#g-type').value;
   if (!dest) { $('#g-msg').textContent = 'Pick a destination from the suggestions.'; return; }
-  if (!type) { $('#g-msg').textContent = 'Pick an aircraft size.'; return; }
+  if (!type) { $('#g-msg').textContent = isCruise() ? 'Pick a ship size.' : 'Pick an aircraft size.'; return; }
   $('#g-msg').textContent = '';
   game.guesses.push([dest.iata, type]);
   game.animate = game.guesses.length - 1;

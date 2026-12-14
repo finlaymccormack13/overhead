@@ -225,7 +225,48 @@
     return { total, share, unit, atLeast, basis, haul: h, carYears: total / CAR_TONNES_PER_YEAR, shareCarYears: share / CAR_TONNES_PER_YEAR };
   }
 
+  /* Cruise ships. No live ship data yet, so these are conservative "at least" estimates from
+     published, verified EU emissions data (EU MRV): 317 g of CO2 per passenger per nautical mile,
+     the 2023 figure for Anthem of the Seas, one of the more efficient large cruise ships (reported
+     by the ICCT). It is applied to every ship with every berth full, so real figures are higher:
+     for example Norwegian Epic (4,100 passengers) emits about 2 tonnes per nautical mile, against
+     the 1.3 tonnes this method gives it (Which?, from 2023 MRV data). CO2 only: unlike the flight
+     figures, no extra warming is added. */
+  const CRUISE_G_PER_PAX_NM = 317;
+  const CRUISE_SIZES = [
+    { id: 'small', name: 'Small', desc: 'expedition and boutique ships, under 1,000 passengers', berths: 500 },
+    { id: 'medium', name: 'Medium', desc: '1,000 to 2,500 passengers', berths: 1800 },
+    { id: 'large', name: 'Large', desc: '2,500 to 3,500 passengers', berths: 3000 },
+    { id: 'xl', name: 'Very large', desc: '3,500 to 5,000 passengers', berths: 4300 },
+    { id: 'huge', name: 'Huge', desc: 'over 5,000 passengers, the biggest ships afloat', berths: 6000 }
+  ];
+  CRUISE_SIZES.forEach((z, i) => { z.rank = i; });
+  const cruiseSizeById = Object.fromEntries(CRUISE_SIZES.map(z => [z.id, z]));
+  function cruiseCO2(sizeId, km) {
+    const z = cruiseSizeById[sizeId], nm = km / 1.852;
+    const share = CRUISE_G_PER_PAX_NM * nm / 1e6;             // tonnes per passenger
+    const total = share * z.berths;
+    return { total, share, unit: 'passenger', atLeast: true,
+      basis: `No live ship data, so a conservative estimate from verified EU emissions data: at least ${CRUISE_G_PER_PAX_NM} g of CO₂ per passenger per nautical mile (the figure for Anthem of the Seas, one of the more efficient large ships) with every one of about ${z.berths.toLocaleString('en-GB')} berths full`,
+      carYears: total / CAR_TONNES_PER_YEAR, shareCarYears: share / CAR_TONNES_PER_YEAR };
+  }
+
+  // Cruise ports, from data/cruises.js, shaped like airports so the map and game can use them
+  const CDATA = (typeof module !== 'undefined') ? require('../data/cruises.js') : root.CRUISE_DATA;
+  const PORTS = (CDATA ? CDATA.ports : []).map(p => {
+    const country = DATA.countries[p.iso] || p.iso;
+    return { iata: p.id, city: p.city, name: '', lat: p.at[1], lon: p.at[0], iso: p.iso, country, flag: flagOf(p.iso),
+      label: p.city, port: true, search: [p.id, p.city, country, COUNTRY_ALIASES[country] || '', 'port'].join(' ') };
+  });
+  const portById = Object.fromEntries(PORTS.map(p => [p.iata, p]));
+  const seaRoute = (from, to) => {
+    if (!CDATA) return null;
+    const r = CDATA.routes[`${from}-${to}`] || CDATA.routes[`${to}-${from}`];
+    if (!r) return null;
+    return CDATA.routes[`${from}-${to}`] ? r : { km: r.km, line: [...r.line].reverse() };
+  };
+
   const MODEL = { CO2_PER_KG_FUEL, FUEL_KG_PER_LITRE, litresPerKm, AIRLINE_LOAD_FACTOR, CARGO_LOAD_FACTOR, CAR_TONNES_PER_YEAR,
-    GOV, haul, PRIVATE_JET_PAX, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
+    GOV, haul, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
   if (typeof module !== 'undefined') module.exports = MODEL; else root.MODEL = MODEL;
 })(this);

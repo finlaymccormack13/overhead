@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A prototype climate outreach website with a live-style world map of flights and their estimated CO2, switchable between Equal Earth and Mercator projections. It also has a daily Wordle-style guessing game about flight emissions and a builder for a personalised letter to an MP. Mint and forest-green flight-tracker look with coral highlights for private jets.">
 <link rel="stylesheet" href="css/flags.css">
 <style>
-:root{color-scheme:light dark;--mono:"Twemoji Country Flags",Consolas,"Cascadia Mono",Menlo,Monaco,"DejaVu Sans Mono","Liberation Mono",monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff6f59;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
+:root{color-scheme:light dark;--mono:"Twemoji Country Flags",Consolas,"Cascadia Mono",Menlo,Monaco,"DejaVu Sans Mono","Liberation Mono",monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff6f59;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--mono);overflow-x:clip}
@@ -95,6 +95,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       <button class="chip" data-cat="airline" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Airliners</button>
       <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
       <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private jets</button>
+      <button class="chip" data-cat="cruise" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise ships</button>
       <button class="chip" id="reset" aria-pressed="true">Reset view</button>
     </div>
     <div class="mapgrid">
@@ -166,29 +167,29 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 </style>
 <section id="view-play" data-view="play" hidden>
   <div class="wrap">
-    <h2>Where did this flight go, and what flew it?</h2>
+    <h2 id="game-title">Where did this flight go, and what flew it?</h2>
     <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="daily-puzzle" class="ghost">Today's puzzle</button><button id="new-puzzle" class="ghost">New practice puzzle</button></span></div>
     <div class="game">
       <div class="clue">
-        <div>Took off from</div>
+        <div id="clue-verb">Took off from</div>
         <h3 id="clue-from" style="font-size:26px"></h3>
         <div style="margin-top:10px">and released</div>
         <div class="big" id="clue-co2"></div>
         <div>tonnes of CO₂ emitted on the journey</div>
         <form class="form" id="guess-form">
-          <label for="g-dest">Destination airport <span class="lock" id="lock-dest" hidden>✓ locked in</span></label>
+          <label for="g-dest"><span id="dest-word">Destination airport</span> <span class="lock" id="lock-dest" hidden>✓ locked in</span></label>
           <div class="combo">
             <input id="g-dest" role="combobox" aria-expanded="false" aria-controls="dest-opts" aria-autocomplete="list" autocomplete="off" placeholder="City, airport, country or code">
             <ul id="dest-opts" class="opts" role="listbox" hidden></ul>
           </div>
-          <label for="g-type">Aircraft size <span class="lock" id="lock-size" hidden>✓ locked in</span></label>
+          <label for="g-type"><span id="size-word">Aircraft size</span> <span class="lock" id="lock-size" hidden>✓ locked in</span></label>
           <select id="g-type"></select>
           <button class="primary" type="submit">Guess</button>
           <p id="g-msg" style="font-size:14px;color:light-dark(#9a3f72,#e8a3c9);font-weight:600;margin:0" role="status"></p>
         </form>
       </div>
       <div class="board">
-        <div class="row small" style="font-weight:600"><div>Destination</div><div>Aircraft</div></div>
+        <div class="row small" style="font-weight:600"><div>Destination</div><div id="size-head">Aircraft</div></div>
         <div class="guesses" id="guesses"></div>
         <div class="reveal" id="reveal" hidden></div>
         <svg id="game-map" viewBox="0 0 600 340" role="img" aria-label="Map of your guesses"></svg>
@@ -283,6 +284,7 @@ ol li{margin-bottom:6px}
       <h3>How the emissions are worked out</h3>
       <p><b>Airliners and cargo planes</b> use the UK government's official <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026">2026 conversion factors</a> from the Department for Energy Security and Net Zero. Each flight is classed as UK domestic, short-haul or long-haul to or from the UK (split at 3,700 km), or international, and the matching factor is multiplied by the great-circle distance between the airports. Per passenger: 0.229 kg of CO₂ per km for UK domestic flights, 0.128 short-haul, 0.153 long-haul and 0.143 international. Per tonne of cargo: 1.278 kg per km short-haul and 0.899 long-haul or international. These include the extra warming from contrails and other non-CO₂ effects, which roughly doubles aviation's impact compared with CO₂ alone. That extra warming is counted as the amount of CO₂ that would cause the same warming (scientists call this CO₂ equivalent), so every figure on this site can be read as CO₂ emitted. The total for a whole flight multiplies the per-passenger figure by the passengers on board (82% of seats) or the cargo carried (70% of maximum payload).</p>
       <p><b>Private jets</b> have no official factor, so the site uses a deliberately low estimate and says "at least": CO₂ from fuel only (no non-CO₂ warming), using average fuel burn published by the aviation data firm Conklin &amp; de Decker at the aircraft's fastest cruise speed, shared between 4.7 passengers, the average on private flights that carry anyone, according to Transport &amp; Environment. The 41% of private flights that fly empty are left out, so the true figure per passenger is higher.</p>
+      <p><b>Cruise ships</b> don't broadcast live positions the way planes do, so the ships on the map are examples on real cruise routes, not live traffic. Their figures are also a deliberately low estimate labelled "at least": 317 g of CO₂ per passenger per nautical mile, the figure the ICCT gives for <i>Anthem of the Seas</i>, an efficient, gas-powered ship, from verified 2023 EU emissions data. It assumes every berth is full and counts no methane leaking from gas engines, and no fuel burned in port. Sea distances follow shipping lanes around the coast, not a straight line. Even on these generous numbers, a cruise emits more per passenger than flying the same trip.</p>
       <p class="small">Prototype limits: the 82% and 70% load factors, the airliner fuel-burn figures shown in litres per km, and the car comparison are still placeholders. Live data will come from the OpenSky Network.</p>
     </div>
     <h3>Sources</h3>
@@ -292,6 +294,8 @@ ol li{margin-bottom:6px}
       <li>Hopkinson, L. and Cairns, S. (2021) Elite Status: Global Inequalities in Flying. Report for Possible.</li>
       <li>Department for Energy Security and Net Zero (2026) <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026">Greenhouse gas reporting: conversion factors 2026</a>. Business travel (air) and freighting goods factors, average passenger, with radiative forcing; national rail 0.03092 kg CO₂ per passenger-km.</li>
       <li>Conklin &amp; de Decker average fuel burn per hour, as published by <a href="https://privatejetcardcomparisons.com/private-jet-fuel-cost-per-hour-in-gallons">Private Jet Card Comparisons</a> and <a href="https://flycraft.com/articles/private-jet-fuel-burn-per-hour">Flycraft</a>. Used for the private jet estimates.</li>
+      <li>ICCT, <a href="https://theicct.org/cruise-the-seas-or-cruise-down-the-road-a-fresh-look-at-vacation-emissions-jun25">Cruise the seas or cruise down the road?</a> (2025), and <a href="https://theicct.org/marine-cruising-flying-may22/">cruising versus flying</a> (2022). Used for the cruise ship estimate, from EU MRV 2023 data.</li>
+      <li>Which?, <a href="https://www.which.co.uk/news/article/europes-most-polluting-cruise-lines-revealed-aErcC4S3Z1W0">Europe's most polluting cruise lines</a>, from the same EU data; many ships emit well over a tonne of CO₂ every nautical mile.</li>
       <li>Transport &amp; Environment (2021) <a href="https://www.transportenvironment.org/uploads/files/202209_private_jets_FINAL_with_addendum_2024-05-07-140647_xczq.pdf">Private jets: can the super rich supercharge zero-emission aviation?</a> Average occupancy of 4.7 passengers; 41% of private flights are empty legs.</li>
       <li><a href="https://ourairports.com/data/">OurAirports</a> (public domain). Airport names, codes and locations: every airport with an IATA code, plus large and medium airports without one (9,663 in total).</li>
       <li><a href="https://openflights.org/data">OpenFlights</a> route database (Open Database Licence). Number of scheduled routes per airport, used only to decide which airports the map shows first.</li>
@@ -306,6 +310,7 @@ ol li{margin-bottom:6px}
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
 <script src="data/airports.js"></script>
+<script src="data/cruises.js"></script>
 <script src="js/model.js"></script>
 <script src="js/app.js"></script>
 </body>
