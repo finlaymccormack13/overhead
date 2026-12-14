@@ -202,6 +202,25 @@
      Cargo: government factor per tonne-km x distance per tonne; total uses payload x load factor.
      Private jets: no government factor, so a conservative estimate, flagged atLeast:
        CO2 from fuel only (no non-CO2 warming, no fuel production), 4.7 passengers, empty legs ignored. */
+  /* CO2 per hour of flying, for live aircraft whose route is not published (most private jets).
+     Same sources as journeyCO2, applied to the aircraft's speed over the ground: airliners and
+     cargo use the government's international factors (no UK link known); private jets use fuel
+     burn, with no contrail warming, shared between 4.7 passengers ("at least"). */
+  function hourlyCO2(typeCode, kmh) {
+    const t = typeByCode[typeCode];
+    let share, total, unit = 'passenger', atLeast = false, basis;
+    if (t.cat === 'airline') {
+      share = GOV.pax.intl * kmh / 1000; total = share * t.seats * AIRLINE_LOAD_FACTOR;
+      basis = `Route not known, so per hour: UK government factor for international flights, ${GOV.pax.intl} kg of CO₂ per passenger-km, at its current speed`;
+    } else if (t.cat === 'cargo') {
+      share = GOV.cargo.intl * kmh / 1000; total = share * t.payload * CARGO_LOAD_FACTOR; unit = 'tonne of cargo';
+      basis = `Route not known, so per hour: UK government air freight factor, ${GOV.cargo.intl} kg of CO₂ per tonne-km, at its current speed`;
+    } else {
+      total = t.burn * kmh * CO2_PER_KG_FUEL / 1000; share = total / Math.min(PRIVATE_JET_PAX, t.seats); atLeast = true;
+      basis = `Private jets rarely publish their route, so this is per hour of flying. Conservative estimate: CO₂ from fuel only, with no contrail warming (${t.gph} US gallons per hour), shared between ${PRIVATE_JET_PAX} passengers`;
+    }
+    return { total, share, unit, atLeast, basis, perHour: true, carYears: total / CAR_TONNES_PER_YEAR, shareCarYears: share / CAR_TONNES_PER_YEAR };
+  }
   function journeyCO2(typeCode, km, a, b) {
     const t = typeByCode[typeCode], h = haul(a, b, km);
     let share, total, unit = 'passenger', atLeast = false, basis;
@@ -267,6 +286,6 @@
   };
 
   const MODEL = { CO2_PER_KG_FUEL, FUEL_KG_PER_LITRE, litresPerKm, AIRLINE_LOAD_FACTOR, CARGO_LOAD_FACTOR, CAR_TONNES_PER_YEAR,
-    GOV, haul, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
+    GOV, haul, hourlyCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
   if (typeof module !== 'undefined') module.exports = MODEL; else root.MODEL = MODEL;
 })(this);

@@ -23,6 +23,13 @@ function route() {
   if (v === 'map' && onShowMap) onShowMap();
 }
 window.addEventListener('hashchange', route);
+// A new browser session always starts on the Start page, whatever tab the address points to
+try {
+  if (!EMBED && !sessionStorage.getItem('overhead-session')) {
+    sessionStorage.setItem('overhead-session', '1');
+    if (location.hash && location.hash !== '#start') history.replaceState(null, '', location.pathname + location.search + '#start');
+  }
+} catch (e) {}
 route();
 
 /* ---------- Map ---------- */
@@ -198,7 +205,7 @@ const labelFadeStart = code => 3 * Math.pow(2, (labelRand(code) - 0.5) * 0.75);
    rest. */
 const LABEL_FONT_PX = 10.5;
 const labelScale = z => Math.min(1.8, 1 + 0.24 * Math.log2(Math.max(1, z)));   // labels grow a little as you zoom
-const PLAN_LEVELS = (() => { const l = []; for (let z = 2; z <= 90; z *= Math.pow(2, 1 / 8)) l.push(z); return l; })();
+const PLAN_LEVELS = (() => { const l = []; for (let z = 2; z <= 90; z *= Math.pow(2, 1 / 4)) l.push(z); return l; })();
 let labelPlan = null, labelPlanFor = '';
 const measureLabel = (() => {
   const ctx = document.createElement('canvas').getContext('2d'), cache = new Map();
@@ -210,66 +217,93 @@ const measureLabel = (() => {
     cache.set(text, r); return r;
   };
 })();
-document.fonts && document.fonts.ready.then(() => { labelPlan = null; drawAirports(); });
+document.fonts && document.fonts.ready.then(() => { if (labelPlan) { labelPlan = null; if (!$('#view-map').hidden) drawAirports(); } });
 function buildLabelPlan() {
-  // Plans are made on the flat map the person is using; the globe borrows the Equal Earth plan
+  // Plans are made for the frame size in use; the globe uses an Equal Earth map of the same size
   const proj = mode === 'globe' ? d3.geoEqualEarth().fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' }) : projection;
+  const forKey = mode + W;
+  if (planJob && planJob.key === forKey) return;   // already being built
   const items = [];
   for (const a of PLAN_ORDER) {
-    const p = proj([a.lon, a.lat]); if (!p) continue;
     const top = TOP_PER_COUNTRY.has(a.iata);
+    // Airfields with no scheduled routes get no label (they still get a dot when zoomed right in)
+    if (!top && a.routes < 1) continue;
+    const p = proj([a.lon, a.lat]); if (!p) continue;
     // Starting zoom by importance; the random offset (0.77x to 1.3x) staggers airports of the same rank
     const jitter = labelFadeStart(a.iata) / 3;
     const base = jitter * (top ? 3 : a.routes >= 100 ? 5 : a.routes >= 30 ? 8 : a.routes >= 10 ? 12 : a.routes >= 1 ? 18 : 28);
     const short = `${a.flag} ${a.iata}`, long = `${a.flag} ${a.label}`;
-    items.push({ a, p, base, short, long, ms: measureLabel(short), ml: measureLabel(long),
+    const ms = measureLabel(short), ml = measureLabel(long);
+    // The label's box at each side of the dot, relative to the dot, at base size (with 1 unit of margin)
+    const sides = LABEL_SPOTS.map(sp => { const b = spotLayout(sp, ms).box; return [b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1]; });
+    const sidesL = LABEL_SPOTS.map(sp => { const b = spotLayout(sp, ml).box; return [b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1]; });
+    items.push({ a, p, base, short, long, ms, ml, sides, sidesL, reach: Math.max(ml.w, 40) + 2 * GAP,
       fullFrom: a.routes >= 50 || top ? 8 : 30, zShort: Infinity, zFull: Infinity, side: 0 });
   }
-  // A grid over the map so each airport only checks the labels near it
   const CELL = 70, grid = new Map(), key = (x, y) => x + ',' + y;
   const near = it => {
     const cx = Math.floor(it.p[0] / CELL), cy = Math.floor(it.p[1] / CELL), out = [];
-    for (let dx = -3; dx <= 3; dx++) for (let dy = -1; dy <= 1; dy++) { const g = grid.get(key(cx + dx, cy + dy)); if (g) out.push(...g); }
+    for (let dx = -3; dx <= 3; dx++) for (let dy = -1; dy <= 1; dy++) { const g = grid.get(key(cx + dx, cy + dy)); if (g) for (const o of g) out.push(o); }
     return out;
   };
-  // A label's box in map units at zoom z (it keeps its size on screen, so it shrinks on the map)
-  const box = (it, side, m, z) => {
-    const L = spotLayout(LABEL_SPOTS[side], m), f = labelScale(z) / z, [x0, y0, x1, y1] = L.box;
-    return [it.p[0] + (x0 - 1) * f, it.p[1] + (y0 - 1) * f, it.p[0] + (x1 + 1) * f, it.p[1] + (y1 + 1) * f];
-  };
-  const shownBox = (o, z) => z >= o.zFull ? box(o, o.side, o.ml, z) : z >= o.zShort ? box(o, o.side, o.ms, z) : null;
+  // Box in map units at zoom z: the label keeps its size on screen, so on the map it shrinks
+  const at = (p, b, f, out) => { out[0] = p[0] + b[0] * f; out[1] = p[1] + b[1] * f; out[2] = p[0] + b[2] * f; out[3] = p[1] + b[3] * f; return out; };
+  const A = [0, 0, 0, 0], B = [0, 0, 0, 0];
   const clash = (b, o) => {
-    const w = Math.min(b[2], o[2]) - Math.max(b[0], o[0]), h = Math.min(b[3], o[3]) - Math.max(b[1], o[1]);
-    if (w <= 0 || h <= 0) return false;
+    const w = Math.min(b[2], o[2]) - Math.max(b[0], o[0]); if (w <= 0) return false;
+    const h = Math.min(b[3], o[3]) - Math.max(b[1], o[1]); if (h <= 0) return false;
     return w * h > 0.1 * Math.min((b[2] - b[0]) * (b[3] - b[1]), (o[2] - o[0]) * (o[3] - o[1]));
   };
-  const free = (b, others, z) => others.every(o => { const ob = shownBox(o, z); return !ob || !clash(b, ob); });
-  for (const it of items) {
+  const free = (it, b, others, z, f) => {
+    for (const o of others) {
+      if (z < o.zShort) continue;
+      // Too far apart to touch at this zoom
+      if (Math.abs(o.p[0] - it.p[0]) > (o.reach + it.reach) * f || Math.abs(o.p[1] - it.p[1]) > 40 * f) continue;
+      if (clash(b, at(o.p, (z >= o.zFull ? o.sidesL : o.sides)[o.side], f, B))) return false;
+    }
+    return true;
+  };
+  const placeOne = it => {
     const others = near(it);
-    // Short label: lowest zoom (from its own start) where some side is clear
     found: for (const z of PLAN_LEVELS) {
       if (z < it.base) continue;
-      for (let side = 0; side < LABEL_SPOTS.length; side++)
-        if (free(box(it, side, it.ms, z), others, z)) { it.zShort = z; it.side = side; break found; }
+      const f = labelScale(z) / z;
+      for (let side = 0; side < 8; side++)
+        if (free(it, at(it.p, it.sides[side], f, A), others, z, f)) { it.zShort = z; it.side = side; break found; }
     }
-    if (it.zShort === Infinity) continue;
-    // Full name: same side, from its own full-name zoom
+    if (it.zShort === Infinity) return;
     for (const z of PLAN_LEVELS) {
       if (z < Math.max(it.zShort, it.fullFrom)) continue;
-      if (free(box(it, it.side, it.ml, z), others, z)) { it.zFull = z; break; }
+      const f = labelScale(z) / z;
+      if (free(it, at(it.p, it.sidesL[it.side], f, A), others, z, f)) { it.zFull = z; break; }
     }
     const g = key(Math.floor(it.p[0] / CELL), Math.floor(it.p[1] / CELL));
     if (!grid.has(g)) grid.set(g, []);
     grid.get(g).push(it);
-  }
-  labelPlan = new Map(items.filter(it => it.zShort < Infinity).map(it => [it.a.iata, it]));
-  labelPlanFor = mode + W;
+  };
+  // Built in slices of about 8 ms between frames, so the page never freezes; labels fade in when done
+  const t0 = performance.now();
+  planJob = { key: forKey };
+  let i = 0;
+  const slice = () => {
+    if (!planJob || planJob.key !== forKey) return;
+    const until = performance.now() + 8;
+    while (i < items.length && performance.now() < until) placeOne(items[i++]);
+    if (i < items.length) return setTimeout(slice, 0);
+    labelPlan = new Map(items.filter(it => it.zShort < Infinity).map(it => [it.a.iata, it]));
+    labelPlanFor = forKey; planJob = null;
+    window.__planMs = Math.round(performance.now() - t0);
+    drawAirports();
+  };
+  slice();
 }
+let planJob = null;
 
 function drawAirports() {
-  if (!flights.length) return;
+  // Nothing to do while the map is hidden (on the Start page or the game); onShowMap draws it
+  if (!flights.length || $('#view-map').hidden) return;
   drawAllDots();
-  if (!labelPlan || labelPlanFor !== mode + W) buildLabelPlan();
+  if (!labelPlan || labelPlanFor !== mode + W) { buildLabelPlan(); if (!labelPlan || labelPlanFor !== mode + W) return; }
   const zl = zoomLevel();
   const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
   const ls = labelScale(zl);
@@ -351,7 +385,7 @@ function drawPlanes() {
     .attr('fill', f => CAT_COLOUR[f.cat])
     .attr('stroke', '#1f3a27').attr('stroke-width', 0.6)
     .attr('tabindex', 0).attr('role', 'button')
-    .attr('aria-label', f => `${CAT_NAME[f.cat]} ${f.callsign}, ${f.from} to ${f.to}`)
+    .attr('aria-label', f => `${CAT_NAME[f.cat]} ${f.callsign}${f.b ? `, ${f.from} to ${f.to}` : ''}`)
     .on('keydown', (e, f) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(f); } })
     .on('focus', (e, f) => setHover(f)).on('blur', () => setHover(null));
   // Planes off the edge of the frame are hidden and skipped, which matters when zoomed in on a phone
@@ -378,7 +412,7 @@ function drawRoute() {
   // must shrink as you zoom in so they stay the same size on screen
   gRoute.append('path').attr('class', 'route').style('stroke-width', 0.8 / k).style('stroke-dasharray', `${3 / k} ${2.5 / k}`)
     .attr('d', path({ type: 'LineString', coordinates: f.line || d3.range(0, 1.0001, 0.02).map(f.interp) }));
-  [f.a, f.b].forEach(ap => {
+  [f.a, f.b].filter(Boolean).forEach(ap => {
     const p = projection([ap.lon, ap.lat]); if (!p || !visible([ap.lon, ap.lat])) return;
     gRoute.append('circle').attr('class', 'end').attr('cx', p[0]).attr('cy', p[1]).attr('r', 3 / k);
     gRoute.append('text').attr('class', 'endlabel').attr('x', p[0] + 6 / k).attr('y', p[1] - 6 / k)
@@ -430,7 +464,7 @@ function stepEmissions(now) {
   const dt = Math.min(0.1, (now - lastEmit) / 1000); lastEmit = now;
   const f = selected;
   if (f && shown[f.cat] && !$('#view-map').hidden) {
-    const kgPerKm = f.co2.total * 1000 / f.km;
+    const kgPerKm = f.co2.total * 1000 / (f.open ? f.kmh : f.km);
     const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm))));   // puffs per second
     emitCarry += rate * dt;
     const step = f.kmh * SPEEDUP / 3600 / f.km;   // how far along the route it moves each second
@@ -483,6 +517,7 @@ function renderPanel() {
   const f = selected, c = f.co2;
   if (f.cat === 'cruise') return renderShipPanel(el, f, c);
   const t = M.typeByCode[f.type];
+  if (f.open) return renderOpenPanel(el, f, c, t);
   const airline = M.journeyCO2('A20N', f.km, f.a, f.b);
   let compare = '';
   if (f.cat === 'private') {
@@ -493,7 +528,7 @@ function renderPanel() {
     <h3>${esc(f.a.city)} → ${esc(f.b.city)}</h3>
     <div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this journey</div>
     <dl class="kv">
-      <dt>Aircraft</dt><dd>${esc(t.name)}</dd>
+      <dt>Aircraft</dt><dd>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : t.name)}</dd>${f.reg ? `<dt>Registration</dt><dd>${esc(f.reg)}${f.regCountry ? ` (${esc(f.regCountry)})` : ''}</dd>` : ''}
       <dt>Distance</dt><dd>${fmt(f.km, 0)} km</dd>
       <dt>Fuel burn</dt><dd>${fmt(M.litresPerKm(f.type), 1)} L/km</dd>
       <dt>Per ${esc(c.unit)}</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} tonnes</dd>
@@ -506,6 +541,23 @@ function renderPanel() {
 
 // Panel for a cruise ship: its size, sea distance, CO2 (a conservative estimate) and how that
 // compares with flying the same trip, per passenger, using the government's flight figures
+// Live aircraft with no published route (mostly private jets): what is known about the aircraft,
+// and its CO2 per hour of flying rather than per journey
+function renderOpenPanel(el, f, c, t) {
+  const air = M.hourlyCO2('A20N', f.kmh);
+  el.innerHTML = `
+    <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
+    <h3>Route not published</h3>
+    <div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total, 2)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ for every hour it flies</div>
+    <dl class="kv">
+      <dt>Aircraft</dt><dd>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : t.name)}</dd>
+      ${f.reg ? `<dt>Registration</dt><dd>${esc(f.reg)}</dd>` : ''}${f.regCountry ? `<dt>Registered in</dt><dd>${esc(f.regCountry)}</dd>` : ''}
+      <dt>Speed</dt><dd>${fmt(f.kmh, 0)} km/h</dd>
+      <dt>Per ${esc(c.unit)}, per hour</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} tonnes</dd>
+    </dl>
+    ${f.cat === 'private' ? `<p>Per passenger, that is at least <b style="color:var(--coral)">${fmt(c.share / air.share, 0)}×</b> an airline seat flying for the same hour.</p>` : ''}
+    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Owners are not shown: this site is about the emissions of private flying, not about tracking people.</p>`;
+}
 function addPanelX() {
   const el = $('#panel');
   if (!el.querySelector('.panel-x')) el.insertAdjacentHTML('afterbegin', '<button class="panel-x" aria-label="Close">×</button>');
@@ -530,17 +582,24 @@ function renderShipPanel(el, f, c) {
 }
 
 function renderSummary() {
-  const vis = flights.filter(f => f.cat !== 'cruise');
+  const all = flights.filter(f => f.cat !== 'cruise');
+  // Per-km comparisons and totals only use flights with a known route
+  const vis = all.filter(f => !f.open);
   const priv = vis.filter(f => f.cat === 'private'), air = vis.filter(f => f.cat === 'airline');
   const perPkm = arr => d3.sum(arr, f => f.co2.share) / d3.sum(arr, f => f.km);
-  const ratio = perPkm(priv) / perPkm(air);
+  let ratio = perPkm(priv) / perPkm(air);
+  // Live data: most private jets have no published route, so compare them per hour of flying
+  if (!(priv.length >= 3 && isFinite(ratio))) {
+    const op = all.filter(f => f.cat === 'private');
+    ratio = op.length ? d3.mean(op, f => f.open ? f.co2.share / f.kmh : f.co2.share / f.km) / (M.GOV.pax.intl / 1000) : NaN;
+  }
   const total = d3.sum(vis, f => f.co2.total);
-  $('#finding').textContent = `Private-jet passengers on this map emit at least ${fmt(ratio, 0)} times more per km than airline passengers.`;
+  $('#finding').textContent = isFinite(ratio) ? `Private-jet passengers on this map emit at least ${fmt(ratio, 0)} times more per km than airline passengers.` : 'Flights overhead right now, and what they emit.';
   const figs = [
-    ['Flights on the map', vis.length.toLocaleString('en-GB')],
-    ['of flights are private jets', `${fmt(priv.length / vis.length * 100, 0)}%`, true],
-    ['CO₂ emitted by these flights', `${fmt(total, 0)} tonnes`],
-    ['Cargo flights', vis.filter(f => f.cat === 'cargo').length]
+    ['Flights on the map', all.length.toLocaleString('en-GB')],
+    ['of flights are private jets', `${fmt(all.filter(f => f.cat === 'private').length / all.length * 100, 0)}%`, true],
+    [LIVE ? 'CO₂ from the journeys with known routes' : 'CO₂ emitted by these flights', `${fmt(total, 0)} tonnes`],
+    ['Cargo flights', all.filter(f => f.cat === 'cargo').length]
   ];
   $('#figs').innerHTML = figs.map(([l, v, hot]) => `<div class="${hot ? 'hot' : ''}"><b>${esc(v)}</b>${esc(l)}</div>`).join('');
 }
@@ -580,7 +639,7 @@ function drawHoverLabel() {
   if (!f || !f._p) { hoverLabel.attr('display', 'none'); return; }
   hoverLabel.attr('display', null).attr('x', f._p.x + 12 / k).attr('y', f._p.y - 10 / k)
     .style('font-size', `${12 / k}px`).style('stroke-width', 3 / k)
-    .text(`${f.a.city} → ${f.b.city}`);
+    .text(f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
 }
 svg.on('pointermove', e => { if (!e.buttons) setHover(pick(e, e.pointerType)); })
   .on('pointerleave', () => setHover(null))
@@ -683,7 +742,7 @@ document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
 });
 
 // Animate: sample flights advance at 20x real speed; a finished flight starts again.
-const SPEEDUP = 20, SHIP_SPEEDUP = 400;   // ships are slow: at 20x they would look parked
+let SPEEDUP = 20, LIVE = false; const SHIP_SPEEDUP = 400;   // ships are slow: at 20x they would look parked
 let last = performance.now();
 function tick(now) {
   const dtHours = (now - last) / 3.6e6 * SPEEDUP; last = now;
@@ -695,6 +754,21 @@ function tick(now) {
   setTimeout(() => requestAnimationFrame(tick), 1000);
 }
 
+// The point d km from start along a compass heading (degrees clockwise from north), on a sphere
+function headingPoint([lon, lat], heading, d) {
+  const R = 6371, δ = d / R, θ = heading * Math.PI / 180, φ1 = lat * Math.PI / 180, λ1 = lon * Math.PI / 180;
+  const φ2 = Math.asin(Math.sin(φ1) * Math.cos(δ) + Math.cos(φ1) * Math.sin(δ) * Math.cos(θ));
+  const λ2 = λ1 + Math.atan2(Math.sin(θ) * Math.sin(δ) * Math.cos(φ1), Math.cos(δ) - Math.sin(φ1) * Math.sin(φ2));
+  return [((λ2 * 180 / Math.PI + 540) % 360) - 180, φ2 * 180 / Math.PI];
+}
+// The strip under the header says whether the planes are live or sample data
+function renderDataNote(data) {
+  const el = document.querySelector('.proto .wrap'); if (!el) return;
+  if (data.sample === false) {
+    const t = new Date(data.generated);
+    el.textContent = `Live aircraft positions from the OpenSky Network, updated about every ten minutes (last update ${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}). Types and routes from adsbdb.com. Cruise ships are examples on real routes. Emission figures use UK government factors where they exist.`;
+  }
+}
 // Position at fraction t of the way along a route made of points (each step a short great circle)
 function alongLine(line) {
   const cum = [0];
@@ -711,12 +785,29 @@ const worldP = fetch('vendor/countries-110m.json').then(r => r.json()).then(topo
 Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.json())])
   .then(([land, data]) => {
     world = land;
+    LIVE = data.sample === false;
+    SPEEDUP = LIVE ? 1 : 20;   // live planes move at their real speed; sample ones faster so the map looks alive
+    const ageH = LIVE ? Math.max(0, (Date.now() - Date.parse(data.generated)) / 3.6e6) : 0;
     flights = data.flights.map(f => {
-      const a = M.airportByCode[f.from], b = M.airportByCode[f.to], km = M.distanceKm(a, b);
-      return { ...f, a, b, km, kmh: M.typeByCode[f.type].kmh, co2: M.journeyCO2(f.type, km, a, b),
-        interp: d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]) };
-    });
-    flights.forEach(f => { traffic.set(f.from, (traffic.get(f.from) || 0) + 1); traffic.set(f.to, (traffic.get(f.to) || 0) + 1); });
+      if (!M.typeByCode[f.type]) return null;
+      const a = M.airportByCode[f.from], b = M.airportByCode[f.to];
+      if (a && b) {
+        // A route: along the great circle; live planes start where they were last seen on it
+        const km = M.distanceKm(a, b), kmh = f.kmh || M.typeByCode[f.type].kmh;
+        let progress = f.progress;
+        if (f.lat != null) { const done = M.distanceKm(a, { lat: f.lat, lon: f.lon }); progress = done / Math.max(1, done + M.distanceKm({ lat: f.lat, lon: f.lon }, b)); }
+        return { ...f, a, b, km, kmh, progress: Math.min(0.999, progress + kmh * ageH / km), co2: M.journeyCO2(f.type, km, a, b),
+          interp: d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]) };
+      }
+      if (f.lat == null) return null;
+      // No published route (most private jets): carry on along its heading from where it was seen
+      const span = 3000, start = [f.lon, f.lat], kmh = f.kmh || M.typeByCode[f.type].kmh;
+      const interp = t => headingPoint(start, f.heading || 0, t * span);
+      return { ...f, a: null, b: null, km: span, kmh, progress: Math.min(0.999, kmh * ageH / span), open: true,
+        co2: M.hourlyCO2(f.type, kmh), interp };
+    }).filter(Boolean);
+    flights.forEach(f => { if (f.from && f.b) { traffic.set(f.from, (traffic.get(f.from) || 0) + 1); traffic.set(f.to, (traffic.get(f.to) || 0) + 1); } });
+    renderDataNote(data);
     // Sample cruise ships, sailing along their sea routes (they share the plane list for drawing)
     for (const sh of (M.CRUISE_DATA ? M.CRUISE_DATA.ships : [])) {
       const a = M.portById[sh.from], b = M.portById[sh.to], r = M.seaRoute(sh.from, sh.to);

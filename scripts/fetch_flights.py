@@ -1,27 +1,73 @@
-"""Fetch a live snapshot of aircraft from the OpenSky Network and save it for the site.
+"""Fetch a live snapshot of aircraft from the OpenSky Network and write site/data/flights.json.
 
-STARTING POINT ONLY: check the endpoints and token URL against the current OpenSky API docs.
+Runs in GitHub Actions every ten minutes (see .github/workflows/update.yml). Needs the repository
+secrets OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET (an API client from your OpenSky account page;
+OpenSky only accepts API clients, not usernames and passwords, since March 2026).
 
-Needs environment variables OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET
-(create an API client on your OpenSky account page). In GitHub Actions these
-come from repository secrets.
+What OpenSky gives: position, speed, heading and callsign for every aircraft it can see. What the
+site also needs, and where it comes from:
+  - aircraft type and route: looked up per aircraft from adsbdb.com (free, no key), using the
+    aircraft's ICAO 24-bit address and its callsign. Answers are cached between runs in
+    .cache/lookups.json, so each run only asks about aircraft it has not seen before.
+  - which of the site's 16 modelled aircraft it is: real type codes are mapped to the nearest
+    modelled one (TYPE_MAP below). Light aircraft, helicopters and unknown types are left out.
+  - cargo or passenger: from the airline code at the start of the callsign (CARGO_AIRLINES).
 
-Known gap: state vectors give position, speed and heading, but not the aircraft
-type or the destination. The CO2 model needs both:
-  - type: join icao24 against OpenSky's aircraft database (a downloadable CSV)
-  - destination: not in live data. Options are to show CO2 per hour of flight
-    instead of per journey, or to look up routes by callsign from another source.
+Flights with a known route get a journey CO2 figure on the site. Flights without one (most private
+jets, whose callsign is just their registration) are shown with CO2 per hour of flying instead.
+
+If anything fails, the script exits with an error and the workflow keeps the last good data.
 """
 import json
+import math
 import os
 import sys
 import time
 
 import requests
 
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+OUT = os.path.join(ROOT, "site", "data", "flights.json")
+CACHE = os.path.join(ROOT, ".cache", "lookups.json")
 TOKEN_URL = "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token"
 STATES_URL = "https://opensky-network.org/api/states/all"
-OUT = os.path.join(os.path.dirname(__file__), "..", "site", "data", "flights-live.json")
+ADSBDB = "https://api.adsbdb.com/v0/aircraft/{icao24}?callsign={callsign}"
+UA = {"User-Agent": "Overhead climate outreach site (University of Edinburgh student project)"}
+
+MAX_FLIGHTS = 700          # how many aircraft the map shows (it stays fast on phones)
+MAX_NEW_LOOKUPS = 250      # adsbdb lookups per run, spaced out to be polite
+LOOKUP_GAP_S = 0.12
+CACHE_DAYS = 14            # forget cached answers after this long, so routes stay current
+
+# Real ICAO type designators -> the nearest of the site's modelled aircraft (js/model.js TYPES).
+TYPE_MAP = {}
+def _map(target, *codes):
+    for c in codes:
+        TYPE_MAP[c] = target
+_map("AT76", "AT72", "AT75", "AT76", "AT45", "AT46", "DH8D", "DH8C", "DH8B", "SF34", "JS41", "D328", "F50")
+_map("E190", "E170", "E175", "E75L", "E75S", "E190", "E195", "E290", "E295", "CRJ2", "CRJ7", "CRJ9", "CRJX",
+     "BCS1", "BCS3", "E145", "E135", "F70", "F100", "RJ85", "RJ1H", "SU95", "AR85", "AR1H")
+_map("A20N", "A318", "A319", "A320", "A19N", "A20N")
+_map("B738", "B736", "B737", "B738", "B739", "B37M", "B38M", "B39M", "B3XM", "B752", "B753", "MD82", "MD83", "MD88", "MD90", "B712", "C919")
+_map("A21N", "A321", "A21N")
+_map("B789", "B788", "B789", "B78X", "A332", "A333", "A338", "A339", "B762", "B763", "B764", "A306", "A310", "IL96")
+_map("A359", "A359", "A35K", "A342", "A343", "A345", "A346")
+_map("B77W", "B772", "B773", "B77W", "B77L", "B778", "B779")
+_map("A388", "A388", "B744", "B748", "B74S", "A124")
+# Business jets and turboprops (private): light, mid-size, large, ultra-long-range
+_map("PC12", "PC12", "TBM7", "TBM8", "TBM9", "BE20", "BE30", "BE35", "B350", "P180", "PC6T", "C208")
+_map("C56X", "C25A", "C25B", "C25C", "C25M", "C501", "C510", "C525", "C550", "C560", "C56X", "C650", "C680", "C68A",
+     "C700", "C750", "E50P", "E55P", "E545", "E550", "LJ35", "LJ40", "LJ45", "LJ60", "LJ70", "LJ75", "PC24", "HDJT",
+     "BE40", "PRM1", "H25B", "H25C", "CL30", "CL35", "G150", "G200", "G280", "ASTR", "SF50")
+_map("GLF6", "CL60", "GLF4", "GLF5", "GLF6", "GL5T", "GLEX", "F2TH", "F900", "FA7X", "FA8X", "FA6X", "GA5C", "GA6C", "E135L", "E35L")
+_map("GL7T", "GL7T", "GA7C", "GA8C")
+PRIVATE_TYPES = {"PC12", "C56X", "GLF6", "GL7T"}
+
+# Airline codes (first three letters of the callsign) of cargo operators
+CARGO_AIRLINES = {"FDX", "UPS", "GTI", "CLX", "BCS", "DHK", "DHX", "DAE", "ABW", "CKS", "CAO", "CKK", "CSS", "AHK",
+                  "BOX", "GEC", "LCO", "MPH", "NCA", "PAC", "QTR_C", "SQC", "TAY", "WGN", "ABX", "ATN", "KYE",
+                  "CPA_C", "ICV", "MSX", "CYZ", "RCH_C", "SWN", "EAT", "BDA", "CMB", "LAE", "TPA", "QAF"}
+CARGO_TYPES = {"B789": "B763F", "B77W": "B77L", "A388": "B744F", "B738": "B763F", "A21N": "B763F", "A20N": "B763F"}
 
 
 def get_token():
@@ -34,27 +80,123 @@ def get_token():
     return r.json()["access_token"]
 
 
-def main():
-    headers = {}
+def get_states():
+    headers = dict(UA)
     if os.environ.get("OPENSKY_CLIENT_ID"):
         headers["Authorization"] = f"Bearer {get_token()}"
     else:
-        print("No credentials: anonymous request with reduced rate limits", file=sys.stderr)
-    r = requests.get(STATES_URL, headers=headers, timeout=60)
+        print("No OpenSky credentials: anonymous request with reduced limits", file=sys.stderr)
+    r = requests.get(STATES_URL, headers=headers, timeout=90)
+    if r.status_code == 429:
+        sys.exit(f"OpenSky rate limit reached; retry in {r.headers.get('X-Rate-Limit-Retry-After-Seconds')} s")
     r.raise_for_status()
-    data = r.json()
-    # State vector fields: 0 icao24, 1 callsign, 2 origin_country, 5 lon, 6 lat,
-    # 8 on_ground, 9 velocity (m/s), 10 true_track (deg)
-    aircraft = [
-        {"icao24": s[0], "callsign": (s[1] or "").strip(), "country": s[2],
-         "lon": s[5], "lat": s[6], "speed_ms": s[9], "heading": s[10]}
-        for s in data.get("states") or []
-        if s[5] is not None and s[6] is not None and not s[8]
-    ]
-    with open(OUT, "w") as f:
-        json.dump({"sample": False, "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(data["time"])),
-                   "aircraft": aircraft}, f, separators=(",", ":"))
-    print(f"Saved {len(aircraft)} airborne aircraft to {OUT}")
+    return r.json()
+
+
+def load_cache():
+    try:
+        with open(CACHE) as f:
+            c = json.load(f)
+    except (OSError, ValueError):
+        c = {}
+    cutoff = time.time() - CACHE_DAYS * 86400
+    return {k: v for k, v in c.items() if v.get("t", 0) > cutoff}
+
+
+def lookup(icao24, callsign):
+    """Type, registration and route for one aircraft from adsbdb (values may be None).
+    The registered owner's name is deliberately not kept: showing a named owner next to a live
+    position would amount to tracking a person, and many private jets belong to individuals."""
+    empty = {"type": None, "from": None, "to": None, "reg": None, "maker": None, "model": None, "regCountry": None}
+    r = requests.get(ADSBDB.format(icao24=icao24, callsign=callsign or "none"), headers=UA, timeout=20)
+    if r.status_code == 404:
+        return empty
+    r.raise_for_status()
+    resp = (r.json() or {}).get("response") or {}
+    if not isinstance(resp, dict):
+        return empty
+    ac = resp.get("aircraft") or {}
+    route = resp.get("flightroute") or {}
+    org, dst = route.get("origin") or {}, route.get("destination") or {}
+    return {"type": ac.get("icao_type"), "from": org.get("iata_code"), "to": dst.get("iata_code"),
+            "reg": ac.get("registration"), "maker": ac.get("manufacturer"), "model": ac.get("type"),
+            "regCountry": ac.get("registered_owner_country_name")}
+
+
+def gc_km(a, b):
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 2 * 6371 * math.asin(min(1, math.sqrt(h)))
+
+
+def main():
+    with open(os.path.join(ROOT, "site", "data", "airports.js")) as f:
+        txt = f.read()
+    start = txt.index("const D = ") + len("const D = ")
+    airports = {a[0]: (a[3], a[4]) for a in json.loads(txt[start:txt.index("};", start) + 1])["airports"]}
+
+    data = get_states()
+    # State vector fields: 0 icao24, 1 callsign, 2 origin_country, 5 lon, 6 lat, 8 on_ground,
+    # 9 velocity (m/s), 10 true_track (degrees clockwise from north)
+    live = [s for s in (data.get("states") or []) if s[5] is not None and s[6] is not None and not s[8] and s[9]]
+    print(f"OpenSky: {len(live)} airborne aircraft")
+
+    cache = load_cache()
+    new = 0
+    flights = []
+    # Aircraft already in the cache first, so each run builds on what it knows
+    live.sort(key=lambda s: 0 if s[0] in cache else 1)
+    for s in live:
+        if len(flights) >= MAX_FLIGHTS:
+            break
+        icao24, callsign = s[0], (s[1] or "").strip()
+        key = icao24
+        info = cache.get(key)
+        if info is None or info.get("callsign") != callsign:
+            if new >= MAX_NEW_LOOKUPS:
+                continue
+            try:
+                info = lookup(icao24, callsign)
+            except requests.RequestException as e:
+                print(f"adsbdb lookup failed for {icao24}: {e}", file=sys.stderr)
+                continue
+            info.update(callsign=callsign, t=time.time())
+            cache[key] = info
+            new += 1
+            time.sleep(LOOKUP_GAP_S)
+        model = TYPE_MAP.get(info.get("type") or "")
+        if not model:
+            continue    # light aircraft, helicopters, military, unknown
+        cat = "private" if model in PRIVATE_TYPES else "airline"
+        if cat == "airline" and callsign[:3] in CARGO_AIRLINES:
+            cat, model = "cargo", CARGO_TYPES.get(model, "B763F")
+        f = {"id": icao24, "callsign": callsign or icao24.upper(), "cat": cat, "type": model,
+             "lat": round(s[6], 4), "lon": round(s[5], 4), "heading": round(s[10] or 0, 1),
+             "kmh": round(s[9] * 3.6)}
+        # What is shown about the aircraft itself (registration, exact model, country of registration)
+        for k in ("reg", "maker", "model", "regCountry"):
+            if info.get(k):
+                f[k] = info[k]
+        a, b = airports.get(info.get("from")), airports.get(info.get("to"))
+        if a and b and info["from"] != info["to"]:
+            # Keep the route only if the plane is plausibly on it (not far off the great circle)
+            pos = (s[6], s[5])
+            total, done, left = gc_km(a, b), gc_km(a, pos), gc_km(pos, b)
+            if done + left < total * 1.25 + 150:
+                f.update({"from": info["from"], "to": info["to"]})
+        flights.append(f)
+
+    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+    with open(CACHE, "w") as fh:
+        json.dump(cache, fh, separators=(",", ":"))
+    if len(flights) < 50:
+        sys.exit(f"Only {len(flights)} usable flights; keeping the previous data")
+    with open(OUT, "w") as fh:
+        json.dump({"sample": False, "source": "OpenSky Network, with types and routes from adsbdb.com",
+                   "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(data["time"])),
+                   "flights": flights}, fh, separators=(",", ":"))
+    routed = sum(1 for f in flights if "from" in f)
+    print(f"Saved {len(flights)} flights ({routed} with routes); {new} new lookups, cache {len(cache)}")
 
 
 if __name__ == "__main__":
