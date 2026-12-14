@@ -87,11 +87,42 @@ function drawBase() {
   drawAirports();
 }
 
-/* Airport labels. Busier airports get priority; a label is only drawn if it does not
-   overlap one already placed, so more appear as you zoom in. Zoomed out they show the
-   flag and code; zoomed in they show the full name. */
 const traffic = new Map();
 let AIRPORT_LIST = [];
+/* Measures label text at its base size (width, and the top and height of its box relative to the
+   text baseline), so placement uses the real box rather than a guess. The cache is cleared when
+   fonts finish loading, because sizes change once the real font arrives. */
+const labelBox = (() => {
+  const cache = new Map(); let el = null;
+  document.fonts && document.fonts.ready.then(() => { cache.clear(); drawAirports(); });
+  return text => {
+    if (cache.has(text)) return cache.get(text);
+    if (!el) el = gAirports.append('text').attr('class', 'aplabel').attr('visibility', 'hidden');
+    const bb = el.text(text).node().getBBox();
+    const m = { w: bb.width, top: bb.y, h: bb.height };
+    cache.set(text, m); return m;
+  };
+})();
+// Places to try for a label around its dot, in standard cartographic order: right, upper right,
+// lower right, left, upper left, lower left, above, below. GAP is the space between dot and label.
+const GAP = 5;
+const LABEL_SPOTS = [
+  { h: 'right', v: 'mid' }, { h: 'right', v: 'above' }, { h: 'right', v: 'below' },
+  { h: 'left', v: 'mid' }, { h: 'left', v: 'above' }, { h: 'left', v: 'below' },
+  { h: 'centre', v: 'above' }, { h: 'centre', v: 'below' }
+];
+// Box (relative to the dot) and text position for a label of size m at a spot
+function spotLayout(spot, m) {
+  const side = spot.v === 'mid' ? GAP : GAP - 2;
+  const x0 = spot.h === 'right' ? side : spot.h === 'left' ? -side - m.w : -m.w / 2;
+  const y0 = spot.v === 'mid' ? -m.h / 2 : spot.v === 'above' ? -(GAP - 1) - m.h : GAP - 1;
+  return { box: [x0, y0, x0 + m.w, y0 + m.h], x: x0, y: y0 - m.top };
+}
+/* Airport labels. Airports are handled busiest first. Each label tries the eight spots above and
+   takes the first that stays on screen and overlaps no label already placed and no dot of a busier
+   airport. First every airport gets a short flag-and-code label where there is room; then, zoomed
+   in, labels are upgraded to the full name where it fits. A label is only left out when there is
+   no room anywhere around its dot. */
 function drawAirports() {
   if (!flights.length) return;
   const zl = zoomLevel();
@@ -99,25 +130,50 @@ function drawAirports() {
   const full = zl >= 5;
   // Labels keep their size on the world view and grow as you zoom in (up to 1.8x at about 10x zoom)
   const ls = Math.min(1.8, 1 + 0.24 * Math.log2(Math.max(1, zl)));
-  const placed = [], out = [];
+  const out = [];
   for (const a of AIRPORT_LIST) {
     const ll = [a.lon, a.lat];
     if (!visible(ll)) continue;
     const p = projection(ll); if (!p) continue;
     const [sx, sy] = t.apply(p);                       // where it is on screen (viewBox units)
-    if (sx < -50 || sx > W + 50 || sy < -20 || sy > H + 20) continue;
-    const text = full ? `${a.flag} ${a.label}` : `${a.flag} ${a.iata}`;
-    const w = (7 + text.length * 6) * ls, h = 12 * ls;
-    const box = [sx + 5 * ls, sy - h, sx + 5 * ls + w, sy + 2 * ls];
-    const fits = !placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
-    if (fits) placed.push(box);
-    out.push({ a, p, text, label: fits });
+    if (sx < -50 || sx > W + 50 || sy < -30 || sy > H + 30) continue;
+    const short = `${a.flag} ${a.iata}`;
+    out.push({ a, p, sx, sy, texts: full ? [`${a.flag} ${a.label}`, short] : [short] });
+  }
+  // Obstacles: placed labels, plus the dots of airports already handled
+  const taken = [];
+  const clash = b => taken.some(o => o && b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  const tryPlace = (d, text) => {
+    const m = labelBox(text);
+    for (const spot of LABEL_SPOTS) {
+      const L = spotLayout(spot, m), [x0, y0, x1, y1] = L.box;
+      // 1 unit of margin all round: the outline stroke reaches a little past the text box
+      const b = [d.sx + (x0 - 1) * ls, d.sy + (y0 - 1) * ls, d.sx + (x1 + 1) * ls, d.sy + (y1 + 1) * ls];
+      if (b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > H - 2) continue;   // keep on screen
+      if (!clash(b)) return { L, b, text };
+    }
+    return null;
+  };
+  // Pass 1: every airport, busiest first, gets a short flag-and-code label wherever there is room
+  for (const d of out) {
+    const got = tryPlace(d, d.texts[d.texts.length - 1]);
+    d.spot = got && got.L; d.text = got && got.text;
+    d.slot = got ? taken.push(got.b) - 1 : -1;
+    taken.push([d.sx - 3, d.sy - 3, d.sx + 3, d.sy + 3]);   // this airport's dot
+  }
+  // Pass 2 (zoomed in): upgrade labels to the full name, busiest first, where the name fits
+  if (full) for (const d of out) {
+    if (d.slot < 0) continue;
+    const old = taken[d.slot]; taken[d.slot] = null;
+    const got = tryPlace(d, d.texts[0]);
+    if (got) { d.spot = got.L; d.text = got.text; taken[d.slot] = got.b; } else taken[d.slot] = old;
   }
   const at = d => `translate(${d.p[0]},${d.p[1]}) scale(${1 / k})`;
   gAirportDots.selectAll('circle.apdot').data(out, d => d.a.iata).join('circle').attr('class', 'apdot')
     .attr('transform', at).attr('r', d => (traffic.get(d.a.iata) || 0) > 15 ? 2.6 : 2);
-  gAirports.selectAll('text.aplabel').data(out.filter(d => d.label), d => d.a.iata).join('text').attr('class', 'aplabel')
-    .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${ls / k})`).attr('x', 5).attr('y', -3).text(d => d.text);
+  gAirports.selectAll('text.aplabel:not([visibility])').data(out.filter(d => d.spot), d => d.a.iata).join('text').attr('class', 'aplabel')
+    .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${ls / k})`)
+    .attr('x', d => d.spot.x).attr('y', d => d.spot.y).text(d => d.text);
 }
 
 // On the globe, a point is hidden when it is on the far side
