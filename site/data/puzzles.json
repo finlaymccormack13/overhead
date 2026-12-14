@@ -28,7 +28,7 @@
    "from": "SOU",
    "to": "LIS",
    "size": "xl",
-   "lesson": "Even on the lowest estimate, each passenger on this cruise emits {flyTimes} times as much CO₂ as flying the same trip, and the flight figure already counts contrail warming."
+   "lesson": "Even on the lowest estimate, each passenger on this cruise emits {flyTimes} times as much CO₂ as flying the same trip, even though the flight figure includes the extra warming from planes' vapour trails (contrails), which cruise ships don't make."
   },
   {
    "from": "FAB",

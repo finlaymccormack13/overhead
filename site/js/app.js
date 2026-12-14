@@ -179,6 +179,16 @@ function drawAllDots() {
   }
   gAllDots.attr('d', d);
 }
+/* Each airport gets its own fixed random number (from its code, so it is the same every visit).
+   It shifts the zoom at which that airport's label fades in, and staggers its fade, so labels
+   come and go a few at a time instead of all at once. */
+function labelRand(code) {
+  let h = 2166136261;
+  for (let i = 0; i < code.length; i++) { h ^= code.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 10007) / 10007;
+}
+// Labels start fading in at about 3x zoom, each somewhere between 2.3x and 3.9x
+const labelFadeStart = code => 3 * Math.pow(2, (labelRand(code) - 0.5) * 0.75);
 function drawAirports() {
   if (!flights.length) return;
   drawAllDots();
@@ -217,7 +227,9 @@ function drawAirports() {
     // Full names: airports with flights from 5x zoom, well-connected airports (50+ routes) from 8x,
     // the rest from 30x
     const busy = isBusy, named = full && (busy || (a.routes >= 50 && zl >= 8) || zl >= 30);
-    out.push({ a, p, sx, sy, busy, texts: zl < 3 ? [] : named ? [`${a.flag} ${a.label}`, short] : [short] });
+        // Opacity from zoom: 0 at this airport's own start zoom, full by 1.4x that
+    const z0 = labelFadeStart(a.iata), fade = Math.max(0, Math.min(1, Math.log2(zl / z0) / 0.5));
+    out.push({ a, p, sx, sy, busy, fade, texts: fade <= 0 ? [] : named ? [`${a.flag} ${a.label}`, short] : [short] });
   }
   // Obstacles: placed labels, plus the dots of airports already handled
   const taken = [];
@@ -251,9 +263,26 @@ function drawAirports() {
   gAirportDots.selectAll('circle.apdot').data(out, d => d.a.iata).join('circle')
     .attr('class', d => d.busy ? 'apdot' : 'apdot quiet')
     .attr('transform', at).attr('r', d => (traffic.get(d.a.iata) || 0) > 15 ? 2.6 : d.busy ? 2 : 1.6);
-  gAirports.selectAll('text.aplabel:not([visibility])').data(out.filter(d => d.spot), d => d.a.iata).join('text').attr('class', d => d.busy ? 'aplabel' : 'aplabel quiet')
+  /* Labels fade rather than snap. A label is keyed by airport and wording, so when it switches
+     to the full name the old one fades out as the new one fades in. Leaving labels fade out and are then removed; CSS does the easing, with a
+     per-airport random delay. */
+  let entering = false;
+  gAirports.selectAll('text.aplabel:not([visibility]):not(.gone)')
+    .data(out.filter(d => d.spot), d => `${d.a.iata}|${d.text}`)
+    .join(
+      enter => { entering = true; return enter.append('text').attr('class', 'aplabel').style('opacity', 0)
+        .style('transition-delay', d => `${Math.round(labelRand(d.a.iata) * 300)}ms`); },
+      update => update,
+      exit => exit.classed('gone', true).style('opacity', 0)
+        .each(function () { setTimeout(() => this.remove(), 750); })
+    )
+    .classed('quiet', d => !d.busy)
     .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${ls / k})`)
-    .attr('x', d => d.spot.x).attr('y', d => d.spot.y).text(d => d.text);
+    .attr('x', d => d.spot.x).attr('y', d => d.spot.y).text(d => d.text)
+    .each(function (d) { this.__fade = d.fade; });
+  // New labels need their starting opacity of 0 applied before the target, or there is nothing to fade from
+  const apply = () => gAirports.selectAll('text.aplabel:not([visibility]):not(.gone)').style('opacity', function () { return this.__fade; });
+  if (entering) requestAnimationFrame(apply); else apply();
 }
 
 // On the globe, a point is hidden when it is on the far side
@@ -439,7 +468,7 @@ function renderShipPanel(el, f, c) {
       <dt>Flying the same trip</dt><dd>${fmt(fly.share, 2)} tonnes</dd>
       <dt>Like driving a car for</dt><dd>${carTime(c.shareCarYears)}</dd>
     </dl>
-    <p>Per passenger, that is at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, even though the flight figure includes contrail warming and the ship's does not.</p>
+    <p>Per passenger, that is at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which roughly doubles their impact. Count only CO₂ for both and the cruise is about ${fmt(1.7 * c.share / fly.share, 1)}×.</p>
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Sample ship, not live data.</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
