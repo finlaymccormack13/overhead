@@ -149,7 +149,7 @@ input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius
   100%{transform:translateY(0) rotateX(0)}}
 @keyframes tilekids{0%,50%{opacity:0}50.1%,100%{opacity:1}}
 canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50}
-#game-map{width:100%;height:auto;display:block;margin-top:12px;border-radius:12px;background:#24422d}
+#game-map{width:100%;height:auto;display:block;margin-top:12px;border-radius:12px;background:#24422d;cursor:grab}#game-map:active{cursor:grabbing}
 #game-map .sea{fill:#1f3a27}#game-map .gland{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5}
 #game-map .garrow{fill:none;stroke:#e8a3c9;stroke-width:2.5;stroke-linecap:round}#game-map .ghead{fill:#e8a3c9}
 #game-map .groute{fill:none;stroke:#dcfce4;stroke-width:1;stroke-dasharray:4 3}
@@ -192,7 +192,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
         <div class="guesses" id="guesses"></div>
         <div class="reveal" id="reveal" hidden></div>
         <svg id="game-map" viewBox="0 0 600 340" role="img" aria-label="Map of your guesses"></svg>
-        <p class="small">Green is right, and stays locked in. Yellow means within 1,000 km, or one size away. The arrows on the map point from each guess towards the answer, and a longer arrow means further away. Six guesses.</p>
+        <p class="small">Green is right, and stays locked in. Yellow means within 1,000 km, or one size away. The arrows on the map point from each guess towards the answer, and a longer arrow means further away. Scroll or pinch the map to zoom, and drag to move it. Six guesses.</p>
       </div>
     </div>
   </div>

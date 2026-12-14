@@ -69,18 +69,21 @@ const graticule = d3.geoGraticule10();
    it looks blocky, so the 1:50m outline (and country borders) is fetched the first time
    that happens and used from then on. */
 let detail = null, detailLoading = false, drawnDetail = false;
+// Fetch the detailed coastline once, the first time either map is zoomed in, then redraw
+function loadDetail(then) {
+  if (detail || detailLoading) return;
+  detailLoading = true;
+  fetch('vendor/countries-50m.json').then(r => r.json()).then(topo => {
+    detail = { land: topojson.feature(topo, topo.objects.land), borders: topojson.mesh(topo, topo.objects.countries, (a, b) => a !== b) };
+    then(); if (gameMapArgs) drawGameMap(...gameMapArgs);
+  });
+}
 function zoomLevel() { return mode === 'globe' ? projection.scale() / globeBase : k; }
 function drawBase() {
   gSphere.attr('d', path({ type: 'Sphere' }));
   gGrat.attr('d', mode === 'globe' ? path(graticule) : null);
   const zl = zoomLevel();
-  if (zl > 3 && !detail && !detailLoading) {
-    detailLoading = true;
-    fetch('vendor/countries-50m.json').then(r => r.json()).then(topo => {
-      detail = { land: topojson.feature(topo, topo.objects.land), borders: topojson.mesh(topo, topo.objects.countries, (a, b) => a !== b) };
-      drawBase();
-    });
-  }
+  if (zl > 3) loadDetail(drawBase);
   const useDetail = !!(detail && zl > 3);
   if (world) gLand.attr('d', path(useDetail ? detail.land : world));
   gBorders.attr('d', useDetail ? path(detail.borders) : null);
@@ -546,6 +549,7 @@ function startPuzzle(idx, daily) {
   $('#puzzle-meta').textContent = daily ? `Daily puzzle · a new one every day · sample puzzles` : `Practice puzzle · not counted in your stats`;
   $('#clue-from').textContent = label(a);
   $('#clue-co2').textContent = fmt(game.co2.total, 1);
+  resetGameZoom();
   $('#reveal').hidden = true; $('#g-msg').textContent = ''; $('#g-dest').value = ''; $('#g-type').value = ''; destChosen = null;
   renderGuesses();
 }
@@ -672,6 +676,7 @@ function renderGuesses() {
   const settle = anim >= 0 ? FLIP_STAGGER + FLIP_MS : 0;   // let the tiles land before the result shows
   if (over) setTimeout(() => renderReveal(won), settle);
   setTimeout(() => worldP.then(land => {
+    if (anim >= 0) resetGameZoom();   // a new guess refits the view
     drawGameMap(land, over);
     // On a phone the map sits above the game: after a guess, bring it back into view so the
     // new arrow is seen. Only when the map is off screen, and only after a fresh guess.
@@ -685,7 +690,19 @@ function renderGuesses() {
 
 // Game map: the origin, each guess, and an arrow from each wrong guess heading along
 // the shortest route towards the answer. The answer itself appears only when the game ends.
+/* The guess map can be zoomed and panned (Equal Earth only). Instead of scaling the picture,
+   each zoom step redraws the map with a larger projection, so dots, arrows and labels stay the
+   same size. On touch screens one finger still scrolls the page; two fingers zoom, and once
+   zoomed in one finger pans. */
+let gameT = d3.zoomIdentity, gameMapArgs = null;
+const gameZoom = d3.zoom().scaleExtent([1, 24]).translateExtent([[0, 0], [600, 340]])
+  .filter(e => !e.button && (e.type !== 'touchstart' || e.touches.length > 1 || gameT.k > 1))
+  .on('zoom', e => { gameT = e.transform; if (gameMapArgs) drawGameMap(...gameMapArgs); });
+d3.select('#game-map').call(gameZoom).on('dblclick.zoom', null);
+function resetGameZoom() { gameT = d3.zoomIdentity; d3.select('#game-map').call(gameZoom.transform, d3.zoomIdentity); }
+
 function drawGameMap(land, over) {
+  gameMapArgs = [land, over];
   const GW = 600, GH = 340, svgG = d3.select('#game-map');
   const guesses = game.guesses.map(([d]) => M.airportByCode[d]);
   const pts = [game.a, ...guesses, ...(over ? [game.b] : [])].map(a => [a.lon, a.lat]);
@@ -695,9 +712,14 @@ function drawGameMap(land, over) {
     [Math.max(-180, d3.min(lons) - 20), Math.max(-75, d3.min(lats) - 15)],
     [Math.min(180, d3.max(lons) + 20), Math.min(80, d3.max(lats) + 15)]] };
   const proj = d3.geoEqualEarth().fitExtent([[16, 16], [GW - 16, GH - 16]], box);
+  // Apply the user's zoom and pan on top of the fitted view
+  const [tx, ty] = proj.translate();
+  proj.scale(proj.scale() * gameT.k).translate([gameT.x + tx * gameT.k, gameT.y + ty * gameT.k]);
   const gp = d3.geoPath(proj);
   const P = a => proj([a.lon, a.lat]);
-  const parts = [`<path class="sea" d="${gp({ type: 'Sphere' })}"/><path class="gland" d="${gp(land)}"/>`];
+  if (gameT.k > 2) loadDetail(() => {});
+  const coast = gameT.k > 2 && detail ? detail.land : land;   // detailed coastline when zoomed in
+  const parts = [`<path class="sea" d="${gp({ type: 'Sphere' })}"/><path class="gland" d="${gp(coast)}"/>`];
   if (over) parts.push(`<path class="groute" d="${gp({ type: 'LineString', coordinates: [[game.a.lon, game.a.lat], [game.b.lon, game.b.lat]] })}"/>`);
   game.guesses.forEach(([d], i) => {
     const g = M.airportByCode[d], j = judge(d, game.guesses[i][1]);
