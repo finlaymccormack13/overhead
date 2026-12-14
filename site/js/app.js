@@ -3,7 +3,7 @@ const M = window.MODEL;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
-const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff6f59', cruise: '#ffd166' };
+const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166' };
 const CAT_NAME = { airline: 'Airliner', cargo: 'Cargo', private: 'Private jet', cruise: 'Cruise ship' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -1087,7 +1087,7 @@ ${asks.length ? 'I would like to ask you to:\n' + asks.map(a => '• ' + a).join
 
 Yours sincerely,
 ${v('l-name') || '[your name]'}
-${v('l-place') || '[your postcode or town]'}`;
+${v('l-place') || '[your postcode]'}`;
 }
 
 function renderLetter() {
@@ -1101,8 +1101,47 @@ $('#copy-letter').onclick = async () => {
   try {
     await navigator.clipboard.writeText(letterText());
     const n = store.get('overhead-copies', 0) + 1; store.set('overhead-copies', n);
-    $('#copy-msg').textContent = 'Copied. Paste it into writetothem.com or an email to your MP.';
+    $('#copy-msg').textContent = 'Copied. Paste it into WriteToThem.';
   } catch { $('#copy-msg').textContent = 'Copy blocked here: select the letter text and copy it.'; }
 };
 renderLetter();
+
+/* Postcode → constituency → MP, filled straight into the boxes. postcodes.io gives the
+   constituency for a postcode; the UK Parliament Members API gives who currently holds it.
+   If either can't be reached, the boxes stay editable and the parliament.uk link is beside them. */
+const POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+let lookupFor = '';
+async function findMP() {
+  const pc = $('#l-place').value.trim().toUpperCase();
+  const status = $('#mp-status');
+  if (!POSTCODE.test(pc)) { status.textContent = 'Enter a full UK postcode, like EH8 9YL.'; return; }
+  if (pc === lookupFor) return;
+  // Tidy it into the usual form (capitals, one space before the last three characters)
+  $('#l-place').value = pc.replace(/\s+/g, '').replace(/(.{3})$/, ' $1'); renderLetter();
+  lookupFor = pc; status.textContent = 'Looking up your constituency…';
+  $('#wtt').href = 'https://www.writetothem.com/?pc=' + encodeURIComponent(pc.replace(/\s+/g, ''));
+  try {
+    const r = await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc));
+    if (r.status === 404) { status.textContent = 'That postcode was not found. Check it and try again.'; lookupFor = ''; return; }
+    const res = (await r.json()).result;
+    const con = res && (res.parliamentary_constituency_2024 || res.parliamentary_constituency);
+    if (!con) throw new Error('no constituency');
+    $('#l-con').value = con; renderLetter();
+    status.textContent = `Constituency: ${con}. Finding your MP…`;
+    try {
+      const m = await (await fetch('https://members-api.parliament.uk/api/Location/Constituency/Search?take=20&searchText=' + encodeURIComponent(con))).json();
+      const hit = (m.items || []).map(i => i.value).find(c => c.name.toLowerCase() === con.toLowerCase());
+      const mp = hit && hit.currentRepresentation && hit.currentRepresentation.member && hit.currentRepresentation.member.value;
+      if (!mp) { status.textContent = `Constituency: ${con}. There is no sitting MP listed right now (for example during an election). Use the parliament.uk link.`; return; }
+      $('#l-mp').value = mp.nameDisplayAs; renderLetter();
+      const party = mp.latestParty && mp.latestParty.name;
+      status.textContent = `Your MP is ${mp.nameDisplayAs}${party ? ` (${party})` : ''}, MP for ${con}.`;
+    } catch { status.textContent = `Constituency: ${con}. Couldn't reach Parliament's list of MPs: use the parliament.uk link next to the MP box.`; }
+  } catch { lookupFor = ''; status.textContent = "Couldn't look that up just now. Fill in the boxes yourself, or use the parliament.uk link next to the MP box."; }
+}
+$('#find-mp').onclick = findMP;
+$('#l-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findMP(); } });
+// Looks up on its own once a complete postcode has been typed
+let pcTimer;
+$('#l-place').addEventListener('input', () => { clearTimeout(pcTimer); if (POSTCODE.test($('#l-place').value.trim())) pcTimer = setTimeout(findMP, 500); });
 }
