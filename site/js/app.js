@@ -725,7 +725,8 @@ $('#guess-form').addEventListener('submit', e => {
   if (game.key) store.set(game.key, game.guesses);
   $('#g-dest').value = ''; destChosen = null;
   renderGuesses();
-  if (!destIn.disabled) destIn.focus();
+  // Ready for the next guess on a computer; on a phone this would pop the keyboard over the tiles
+  if (!destIn.disabled && matchMedia('(pointer: fine)').matches) destIn.focus();
 });
 
 /* ---------- MP letter ---------- */
