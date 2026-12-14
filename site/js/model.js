@@ -123,11 +123,11 @@
   const flagOf = iso => [...iso].map(ch => String.fromCodePoint(0x1F1E6 + ch.charCodeAt(0) - 65)).join('');
   for (const a of AIRPORTS) {
     const r = byData.get(a.iata);
-    if (r) { a.iso = r[5]; a.region = r[6]; a.rank = r[7]; }
+    if (r) { a.iso = r[5]; a.region = r[6]; a.rank = r[7]; a.routes = r[8]; }
   }
   const curated = new Set(AIRPORTS.map(a => a.iata));
-  for (const [iata, city, name, lat, lon, iso, region, rank] of DATA.airports) {
-    if (!curated.has(iata)) AIRPORTS.push({ iata, city, name, lat, lon, iso, region, rank });
+  for (const [iata, city, name, lat, lon, iso, region, rank, routes] of DATA.airports) {
+    if (!curated.has(iata)) AIRPORTS.push({ iata, city, name, lat, lon, iso, region, rank, routes });
   }
   // Extra search words for some countries (abbreviations and common names)
   const COUNTRY_ALIASES = {
@@ -143,6 +143,7 @@
     a.label = (n === c || !n ? c : n.startsWith(c) || n.includes(c) ? n : `${c}, ${n}`) + ` (${a.iata})`;
     a.search = [a.iata, c, n, a.country, COUNTRY_ALIASES[a.country] || '', DATA.regions[a.region] || ''].join(' ');
     a.rank = a.rank ?? 3;
+    a.routes = a.routes ?? 0;
   }
 
   // Average passengers on a private flight that carries anyone: 4.7 (Transport & Environment,

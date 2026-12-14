@@ -89,6 +89,7 @@ function drawBase() {
 
 const traffic = new Map();
 let AIRPORT_LIST = [];
+const TOP_PER_COUNTRY = new Set();
 /* Measures label text at its base size (width, and the top and height of its box relative to the
    text baseline), so placement uses the real box rather than a guess. The cache is cleared when
    fonts finish loading, because sizes change once the real font arrives. */
@@ -131,21 +132,34 @@ function drawAirports() {
   // Labels keep their size on the world view and grow as you zoom in (up to 1.8x at about 10x zoom)
   const ls = Math.min(1.8, 1 + 0.24 * Math.log2(Math.max(1, zl)));
   const out = [];
-  /* Level of detail: airports with flights always show; other airports appear as you zoom in,
-     biggest first, so the world view is not a solid mass of dots. Rank: 3 = large with scheduled
-     flights, 2 = large or medium with scheduled flights, 1 = medium or small with scheduled
-     flights, 0 = small. */
-  const minRank = zl < 2 ? 9 : zl < 4 ? 3 : zl < 8 ? 2 : zl < 16 ? 1 : 0;
+  /* Which other airports to show. Airports with flights on the map always show. The rest are
+     ranked by how many scheduled routes they have (OpenFlights) and thinned out by area: the map
+     is divided into cells about 64 units across on screen and each cell shows only its best
+     connected airport. Zooming in shrinks the cells, so smaller airports appear only in the area
+     you are looking at. The cells are fixed to the map, not the screen, and only change size at
+     each doubling of zoom, so panning does not shuffle which airports are shown. Airports with
+     no scheduled routes (private and small airfields) only appear from 12x zoom. Every country's
+     two best-connected airports always show, whatever the zoom. */
+  const CELL = 64;
+  const zq = Math.pow(2, Math.floor(Math.log2(Math.max(1, zl))));
+  const minRoutes = zl < 1.5 ? Infinity : zl < 12 ? 1 : 0;
+  const cells = new Set();
   for (const a of AIRPORT_LIST) {
-    if (!traffic.has(a.iata) && a.rank < minRank) continue;
+    const isBusy = traffic.has(a.iata), isTop = TOP_PER_COUNTRY.has(a.iata);
+    if (!isBusy && !isTop && a.routes < minRoutes) continue;
     const ll = [a.lon, a.lat];
     if (!visible(ll)) continue;
     const p = projection(ll); if (!p) continue;
     const [sx, sy] = t.apply(p);                       // where it is on screen (viewBox units)
     if (sx < -50 || sx > W + 50 || sy < -30 || sy > H + 30) continue;
+    const cell = mode === 'globe' ? `${Math.floor(sx / CELL)},${Math.floor(sy / CELL)}`
+      : `${Math.floor(p[0] * zq / CELL)},${Math.floor(p[1] * zq / CELL)}`;
+    if (!isBusy && !isTop && cells.has(cell)) continue;
+    cells.add(cell);
     const short = `${a.flag} ${a.iata}`;
-    // Full names: airports with flights from 5x zoom, larger airports from 8x, small ones from 30x
-    const busy = traffic.has(a.iata), named = full && (busy || (a.rank >= 2 && zl >= 8) || zl >= 30);
+    // Full names: airports with flights from 5x zoom, well-connected airports (50+ routes) from 8x,
+    // the rest from 30x
+    const busy = isBusy, named = full && (busy || (a.routes >= 50 && zl >= 8) || zl >= 30);
     out.push({ a, p, sx, sy, busy, texts: named ? [`${a.flag} ${a.label}`, short] : [short] });
   }
   // Obstacles: placed labels, plus the dots of airports already handled
@@ -437,8 +451,15 @@ Promise.all([worldP, fetch('data/flights.json').then(r => r.json())])
     flights.forEach(f => { traffic.set(f.from, (traffic.get(f.from) || 0) + 1); traffic.set(f.to, (traffic.get(f.to) || 0) + 1); });
     // Airports with flights on the map first (busiest first), then every other airport by size
     const busy = M.AIRPORTS.filter(a => traffic.has(a.iata)).sort((x, y) => traffic.get(y.iata) - traffic.get(x.iata));
-    const rest = M.AIRPORTS.filter(a => !traffic.has(a.iata)).sort((x, y) => y.rank - x.rank);
-    AIRPORT_LIST = busy.concat(rest);
+    const rest = M.AIRPORTS.filter(a => !traffic.has(a.iata)).sort((x, y) => y.routes - x.routes || y.rank - x.rank);
+    // Every country's two best-connected airports always show, even on the world view
+    const perCountry = {};
+    for (const a of busy.concat(rest)) {
+      const n = perCountry[a.iso] = (perCountry[a.iso] || 0) + 1;
+      if (n <= 2) TOP_PER_COUNTRY.add(a.iata);
+    }
+    const top = rest.filter(a => TOP_PER_COUNTRY.has(a.iata)), others = rest.filter(a => !TOP_PER_COUNTRY.has(a.iata));
+    AIRPORT_LIST = busy.concat(top, others);
     setProjection(store.get('overhead-proj', 'ee'));
     renderSummary(); renderPanel();
     requestAnimationFrame(tick);
