@@ -496,6 +496,7 @@ destIn.addEventListener('blur', () => { destMatches = []; destActive = -1; rende
 $('#g-type').innerHTML = '<option value="">Choose a size</option>' +
   M.SIZES.map(z => `<option value="${z.id}">${esc(z.name)} · ${esc(z.desc)}</option>`).join('');
 const COMPASS_ABBR = ['N', 'N.E.', 'E', 'S.E.', 'S', 'S.W.', 'W', 'N.W.'];
+const DIR_WORDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 let game;
 
 let PUZZLES = [], todayIdx = 0;
@@ -534,7 +535,9 @@ function judge(destCode, sizeId) {
   const typeCls = gap === 0 ? 'ok' : Math.abs(gap) === 1 ? 'mid' : 'bad';
   const dir = Math.round(M.mapBearing(g, game.b) / 45) % 8;   // plain map direction
   const size = gap === 0 ? 'Correct' : gap > 0 ? 'answer is bigger ↑' : 'answer is smaller ↓';
-  const destNote = destCls === 'ok' ? 'Correct' : `${fmt(dist, 0)} km away` + (g.country === game.b.country ? ' · right country' : '');
+  // A small arrow (no compass letters) pointing the plain map direction from the guess to the answer
+  const arrow = `<svg class="dirarrow" viewBox="-10 -10 20 20" role="img" aria-label="towards the ${DIR_WORDS[dir]}"><g transform="rotate(${dir * 45})"><path d="M0,7V-4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M0,-9L-5,-2H5Z" fill="currentColor"/></g></svg>`;
+  const destNote = destCls === 'ok' ? 'Correct' : `${arrow}${fmt(dist, 0)} km away` + (g.country === game.b.country ? ' · right country' : '');
   return { g, z, dist, destCls, typeCls, dir, size, destNote };
 }
 // Once a part is guessed right it is locked in, so the player only changes what is still wrong.
@@ -631,7 +634,16 @@ function renderGuesses() {
   }
   const settle = anim >= 0 ? FLIP_STAGGER + FLIP_MS : 0;   // let the tiles land before the result shows
   if (over) setTimeout(() => renderReveal(won), settle);
-  setTimeout(() => worldP.then(land => drawGameMap(land, over)), settle);
+  setTimeout(() => worldP.then(land => {
+    drawGameMap(land, over);
+    // On a phone the map sits above the game: after a guess, bring it back into view so the
+    // new arrow is seen. Only when the map is off screen, and only after a fresh guess.
+    if (anim >= 0 && matchMedia('(max-width: 820px)').matches) {
+      const r = $('#game-map').getBoundingClientRect();
+      if (r.top < 0 || r.bottom > innerHeight)
+        $('#game-map').scrollIntoView({ behavior: reduceMotionGame ? 'auto' : 'smooth', block: 'start' });
+    }
+  }), settle);
 }
 
 // Game map: the origin, each guess, and an arrow from each wrong guess heading along
