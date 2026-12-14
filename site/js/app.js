@@ -152,11 +152,7 @@ function spotLayout(spot, m) {
   const y0 = spot.v === 'mid' ? -m.h / 2 : spot.v === 'above' ? -(GAP - 1) - m.h : GAP - 1;
   return { box: [x0, y0, x0 + m.w, y0 + m.h], x: x0, y: y0 - m.top };
 }
-/* Airport labels. Airports are handled busiest first. Each label tries the eight spots above and
-   takes the first that stays on screen and overlaps no label already placed and no dot of a busier
-   airport. First every airport gets a short flag-and-code label where there is room; then, zoomed
-   in, labels are upgraded to the full name where it fits. A label is only left out when there is
-   no room anywhere around its dot. */
+/* Airport labels: eight possible spots around each dot (see the placement notes in drawAirports). */
 /* A faint dot for every one of the 9,663 airports, at every zoom, so places with airports never
    look empty. Drawn as one path of zero-length strokes with round ends and a stroke width that
    does not scale with zoom, so on the flat maps it is built once per projection and zooming
@@ -180,14 +176,16 @@ function drawAllDots() {
   gAllDots.attr('d', d);
 }
 /* Each airport gets its own fixed random number (from its code, so it is the same every visit).
-   It shifts the zoom at which that airport's label fades in, and staggers its fade, so labels
+   It shifts the zoom at which that airport's label switches on, and staggers its fade, so labels
    come and go a few at a time instead of all at once. */
 function labelRand(code) {
   let h = 2166136261;
   for (let i = 0; i < code.length; i++) { h ^= code.charCodeAt(i); h = Math.imul(h, 16777619); }
   return ((h >>> 0) % 10007) / 10007;
 }
-// Labels start fading in at about 3x zoom, each somewhere between 2.3x and 3.9x
+// Labels switch on at about 3x zoom, each somewhere between 2.3x and 3.9x
+let labelSide = new Map();    // every airport's last side of the dot, kept even while its label is hidden
+let labelState = new Map();   // labels on screen after the last draw: airport → { side of the dot, full name or not }
 const labelFadeStart = code => 3 * Math.pow(2, (labelRand(code) - 0.5) * 0.75);
 function drawAirports() {
   if (!flights.length) return;
@@ -227,38 +225,65 @@ function drawAirports() {
     // Full names: airports with flights from 5x zoom, well-connected airports (50+ routes) from 8x,
     // the rest from 30x
     const busy = isBusy, named = full && (busy || (a.routes >= 50 && zl >= 8) || zl >= 30);
-        // Opacity from zoom: 0 at this airport's own start zoom, full by 1.4x that
-    const z0 = labelFadeStart(a.iata), fade = Math.max(0, Math.min(1, Math.log2(zl / z0) / 0.5));
+        // Each label is simply on or off: on from this airport's own start zoom (CSS fades it in and out)
+    const z0 = labelFadeStart(a.iata), fade = zl >= z0 ? 1 : 0;
     out.push({ a, p, sx, sy, busy, fade, texts: fade <= 0 ? [] : named ? [`${a.flag} ${a.label}`, short] : [short] });
   }
-  // Obstacles: placed labels, plus the dots of airports already handled
-  const taken = [];
-  const clash = b => taken.some(o => o && b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-  const tryPlace = (d, text) => {
-    const m = labelBox(text);
-    for (const spot of LABEL_SPOTS) {
-      const L = spotLayout(spot, m), [x0, y0, x1, y1] = L.box;
-      // 1 unit of margin all round: the outline stroke reaches a little past the text box
-      const b = [d.sx + (x0 - 1) * ls, d.sy + (y0 - 1) * ls, d.sx + (x1 + 1) * ls, d.sy + (y1 + 1) * ls];
-      if (b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > H - 2) continue;   // keep on screen
-      if (!clash(b)) return { L, b, text };
+  /* Placement. Labels are rigid: once a label is on screen it keeps its side of the dot and its
+     wording for as long as it stays visible, and it is placed before any new label, so new labels
+     can never push it off or move it. Overlap is tolerated rather than avoided at all costs
+     (people can zoom in): a new label may cover up to a quarter of another, and a label already
+     on screen only goes if it would be more than half hidden. New labels still never cover
+     another airport's dot. */
+  const boxAt = (d, si, text) => {
+    const L = spotLayout(LABEL_SPOTS[si], labelBox(text)), [x0, y0, x1, y1] = L.box;
+    // 1 unit of margin all round: the outline stroke reaches a little past the text box
+    return { L, si, text, b: [d.sx + (x0 - 1) * ls, d.sy + (y0 - 1) * ls, d.sx + (x1 + 1) * ls, d.sy + (y1 + 1) * ls] };
+  };
+  const onScreen = b => b[0] >= 2 && b[2] <= W - 2 && b[1] >= 2 && b[3] <= H - 2;
+  const taken = [], dots = [];
+  const overlap = (b, o) => Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1]));
+  const area = b => (b[2] - b[0]) * (b[3] - b[1]);
+  const fits = (b, limit, skip = -1) => taken.every((o, i) => i === skip || !o || overlap(b, o) <= limit * Math.min(area(b), area(o)));
+  const coversDot = (b, self) => dots.some(([x, y, id]) => id !== self && x > b[0] && x < b[2] && y > b[1] && y < b[3]);
+  const placeNew = (d, text) => {
+    // An airport that has had a label before only ever uses that same side
+    const prev = labelSide.get(d.a.iata);
+    for (const si of prev == null ? LABEL_SPOTS.keys() : [prev]) {
+      const c = boxAt(d, si, text);
+      if (onScreen(c.b) && fits(c.b, 0.25) && !coversDot(c.b, d.a.iata)) return c;
     }
     return null;
   };
-  // Pass 1: every airport, busiest first, gets a short flag-and-code label wherever there is room
-  for (const d of out) {
-    const got = d.texts.length ? tryPlace(d, d.texts[d.texts.length - 1]) : null;
-    d.spot = got && got.L; d.text = got && got.text;
-    d.slot = got ? taken.push(got.b) - 1 : -1;
-    taken.push([d.sx - 3, d.sy - 3, d.sx + 3, d.sy + 3]);   // this airport's dot
+  // Labels already on screen first (busiest first among them), then new ones, busiest first
+  const order = out.map((d, i) => [labelState.has(d.a.iata) ? 0 : 1, i, d]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
+  for (const d of order) {
+    d.got = null; d.slot = -1;
+    if (d.texts.length) {
+      const st = labelState.get(d.a.iata), short = d.texts[d.texts.length - 1];
+      if (st) {
+        // Same side as before, and the full name if it had it and it is still shown at this zoom
+        const want = st.full && d.texts.length > 1 ? d.texts[0] : short;
+        // It never jumps to another side: near the edge of the map it is simply cut off by the
+        // frame, and if it is crowded out (zooming out) it fades away
+        for (const text of want === short ? [short] : [want, short]) {
+          const c = boxAt(d, st.si, text);
+          if (fits(c.b, 0.5)) { d.got = c; break; }
+        }
+      } else d.got = placeNew(d, short);
+      if (d.got) d.slot = taken.push(d.got.b) - 1;
+    }
+    dots.push([d.sx, d.sy, d.a.iata]);
   }
-  // Pass 2 (zoomed in): upgrade labels to the full name, busiest first, where the name fits
-  if (full) for (const d of out) {
-    if (d.slot < 0) continue;
-    const old = taken[d.slot]; taken[d.slot] = null;
-    const got = tryPlace(d, d.texts[0]);
-    if (got) { d.spot = got.L; d.text = got.text; taken[d.slot] = got.b; } else taken[d.slot] = old;
+  // Zoomed in: a short label becomes the full name where the name fits on the same side
+  if (full) for (const d of order) {
+    if (!d.got || d.texts.length < 2 || d.got.text === d.texts[0]) continue;
+    const c = boxAt(d, d.got.si, d.texts[0]);
+    if (onScreen(c.b) && fits(c.b, 0.25, d.slot) && !coversDot(c.b, d.a.iata)) { d.got = c; taken[d.slot] = c.b; }
   }
+  for (const d of out) { d.spot = d.got && d.got.L; d.text = d.got && d.got.text; }
+  labelState = new Map(out.filter(d => d.got).map(d => [d.a.iata, { si: d.got.si, full: d.texts.length > 1 && d.got.text === d.texts[0] }]));
+  for (const [id, st] of labelState) labelSide.set(id, st.si);
   const at = d => `translate(${d.p[0]},${d.p[1]}) scale(${1 / k})`;
   gAirportDots.selectAll('circle.apdot').data(out, d => d.a.iata).join('circle')
     .attr('class', d => d.busy ? 'apdot' : 'apdot quiet')
@@ -801,8 +826,13 @@ function judge(destCode, sizeId) {
   const size = gap === 0 ? 'Correct' : gap > 0 ? 'answer is bigger ↑' : 'answer is smaller ↓';
   // A small arrow (no compass letters) pointing the plain map direction from the guess to the answer
   const arrow = `<svg class="dirarrow" viewBox="-10 -10 20 20" role="img" aria-label="towards the ${DIR_WORDS[dir]}"><g transform="rotate(${dir * 45})"><path d="M0,7V-4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M0,-9L-5,-2H5Z" fill="currentColor"/></g></svg>`;
-  const destNote = destCls === 'ok' ? 'Correct' : `${arrow}${fmt(dist, 0)} km away` + (g.country === game.b.country ? ' · right country' : '');
-  return { g, z, dist, destCls, typeCls, dir, size, destNote };
+  // Country clue, shown on the flag: green for the right country, yellow for one that shares a land border with it
+  const sameCountry = g.iso === game.b.iso;
+  const nextDoor = !sameCountry && ((window.NEIGHBOURS || {})[game.b.iso] || []).includes(g.iso);
+  const flagCls = sameCountry ? 'ok' : nextDoor ? 'mid' : 'none';
+  const destNote = destCls === 'ok' ? 'Correct' : `${arrow}${fmt(dist, 0)} km away`;
+  const flagNote = sameCountry ? 'right country' : nextDoor ? 'neighbouring country' : 'wrong country';
+  return { g, z, dist, destCls, typeCls, dir, size, destNote, flagCls, flagNote };
 }
 // Once a part is guessed right it is locked in, so the player only changes what is still wrong.
 const destSolved = () => game.guesses.some(([d]) => d === game.p.to);
@@ -873,7 +903,7 @@ function renderGuesses() {
   const rows = game.guesses.map(([d, ty], i) => {
     const j = judge(d, ty), f = i === anim;
     const fx = n => f ? ` flip" style="animation-delay:${n * FLIP_STAGGER}ms` : '';
-    return `<div class="row"><div class="cell dest ${j.destCls}${fx(0)}"><div>${esc(label(j.g))}<span>${j.destNote}</span></div></div>
+    return `<div class="row"><div class="cell dest ${j.destCls}${fx(0)}"><div class="flagbox f-${j.flagCls}" title="${j.flagNote}"><span aria-hidden="true">${j.g.flag}</span><span class="vh">${esc(j.g.country)}, ${j.flagNote}</span></div><div class="destbody">${esc(j.g.label || j.g.city)}<span>${j.destNote}</span></div></div>
       <div class="cell ${j.typeCls}${fx(1)}"><div>${esc(j.z.name)}<span>${j.size}</span></div></div></div>`;
   });
   for (let i = game.guesses.length; i < MAX_GUESSES; i++) rows.push('<div class="row"><div class="cell empty"></div><div class="cell empty"></div></div>');

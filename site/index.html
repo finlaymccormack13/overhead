@@ -128,6 +128,15 @@ input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius
 .row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .cell{border-radius:8px;padding:10px 12px;font-weight:600;color:#10201b;line-height:1.3}
 .cell span{display:block;font-weight:500;font-size:14px}
+.cell.dest{display:flex;align-items:stretch;padding:0;overflow:hidden}
+.destbody{padding:10px 12px;min-width:0;align-self:center}
+/* The flag sits in its own section on the left of the destination tile: green when the guess is
+   in the right country, yellow when it shares a land border, otherwise darkened */
+.flagbox{flex:0 0 50px;display:grid;place-items:center;font:26px/1 var(--mono);border-right:2px solid rgba(16,32,27,.4)}
+.flagbox span{font-size:26px;font-weight:400}
+.flagbox.f-ok{background:var(--ok)}.flagbox.f-mid{background:var(--mid)}.flagbox.f-none{background:rgba(16,32,27,.28)}
+.flagbox.f-ok,.flagbox.f-mid{box-shadow:inset 0 0 0 3px rgba(16,32,27,.25)}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .dirarrow{width:15px;height:15px;vertical-align:-3px;margin-right:5px}
 .lock{font-size:12px;font-weight:700;color:var(--ok);margin-left:6px}
 .clue input.locked,.clue select.locked{background:color-mix(in srgb,var(--ok) 22%,transparent);border-color:var(--ok);opacity:1;font-weight:600}
@@ -156,7 +165,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 #game-map .groute{fill:none;stroke:#dcfce4;stroke-width:1;stroke-dasharray:4 3}
 #game-map circle{stroke:#1f3a27;stroke-width:2}.gorigin{fill:#dcfce4}.gdir{fill:#e8a3c9;font:700 11px var(--mono);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#1f3a27;stroke-width:3px;stroke-linejoin:round}.gbad{fill:var(--coral)}.gmid{fill:var(--mid)}.gok,.ganswer{fill:var(--ok)}
 #game-map .glabel{fill:#fff;font:600 12px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px}
-.cell.dest{display:flex;align-items:center;justify-content:space-between;gap:8px}
+
 .combo{position:relative}
 .opts{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;max-height:280px;overflow-y:auto;box-shadow:0 8px 24px #0004}
 .opts li{min-height:44px;padding:8px 10px;border-radius:6px;cursor:pointer;display:flex;flex-direction:column;justify-content:center}
@@ -311,6 +320,7 @@ ol li{margin-bottom:6px}
 <script src="vendor/topojson-client.min.js"></script>
 <script src="data/airports.js"></script>
 <script src="data/cruises.js"></script>
+<script src="data/neighbours.js"></script>
 <script src="js/model.js"></script>
 <script src="js/app.js"></script>
 </body>
