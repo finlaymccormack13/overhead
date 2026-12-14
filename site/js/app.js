@@ -22,8 +22,13 @@ window.addEventListener('hashchange', route);
 route();
 
 /* ---------- Map ---------- */
-const W = 960, H = 500;
-const svg = d3.select('#map');
+/* Map frame in viewBox units. Phones and tablets get a narrower, much taller frame: the map
+   fills most of the screen height, and planes and labels come out larger relative to it. */
+const MOBILE = matchMedia('(max-width: 820px), (pointer: coarse)').matches;
+const W = MOBILE ? 600 : 960;
+const H = MOBILE ? Math.round(W * Math.max(1, Math.min(1.7, innerHeight * 0.72 / Math.max(280, Math.min(innerWidth, 820) - 40)))) : 500;
+const PLANE_SIZE = MOBILE ? 2.6 : 2;
+const svg = d3.select('#map').attr('viewBox', `0 0 ${W} ${H}`);
 const root = svg.append('g');
 const defs = svg.append('defs');
 defs.html(`<filter id="glow-sel" x="-1" y="-1" width="3" height="3"><feMorphology in="SourceAlpha" operator="dilate" radius="0.4" result="d"/><feGaussianBlur in="d" stdDeviation="1.1" result="b"/><feFlood flood-color="#4ade80"/><feComposite in2="b" operator="in" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="globe-shade" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#2c5a3a"/><stop offset="1" stop-color="#132a1b"/></radialGradient>`);
@@ -40,7 +45,17 @@ const gAirports = root.append('g').attr('class', 'airports');   // labels sit ab
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
 const shown = { airline: true, cargo: true, private: true, cruise: true };
 
-let mode = 'ee', globeBase = 240, spinning = false;
+let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
+// The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
+function homeView() {
+  if (mode === 'globe' || minK === 1) return d3.zoomIdentity;
+  const c = projection([10, 48]), [x0, y0, x1, y1] = mapBox;
+  // Centre on Europe, then slide so no edge of the frame shows past the edge of the map
+  let tx = W / 2 - minK * c[0], ty = H / 2 - minK * c[1];
+  tx = Math.min(-minK * x0, Math.max(W - minK * x1, tx));
+  ty = Math.min(-minK * y0, Math.max(H - minK * y1, ty));
+  return d3.zoomIdentity.translate(tx, ty).scale(minK);
+}
 const GLOBE_START = [10, -35];  // rotation that centres the globe on Europe and the Atlantic
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function setProjection(name) {
@@ -49,7 +64,7 @@ function setProjection(name) {
     projection = d3.geoOrthographic().fitExtent([[10, 10], [W - 10, H - 10]], { type: 'Sphere' }).rotate(GLOBE_START);
     globeBase = projection.scale();
   } else if (name === 'merc') {
-    projection = d3.geoMercator().scale(W / (2 * Math.PI)).translate([W / 2, H * 0.6]).clipExtent([[0, 0], [W, H]]);
+    projection = d3.geoMercator().scale(W / (2 * Math.PI)).translate([W / 2, H > W * 0.6 ? H / 2 + W * 0.07 : H * 0.6]).clipExtent([[0, 0], [W, H]]);
   } else {
     projection = d3.geoEqualEarth().fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' });
   }
@@ -57,8 +72,20 @@ function setProjection(name) {
   [['#p-ee', 'ee'], ['#p-merc', 'merc'], ['#p-globe', 'globe']].forEach(([id, n]) => $(id).setAttribute('aria-pressed', name === n));
   gSphere.attr('fill', name === 'globe' ? 'url(#globe-shade)' : null);
   // Globe: dragging rotates and scrolling zooms the globe itself; flat maps pan and zoom the picture
-  zoom.translateExtent(name === 'globe' ? [[-Infinity, -Infinity], [Infinity, Infinity]] : [[0, 0], [W, H]]);
-  prevT = d3.zoomIdentity; k = 1; root.attr('transform', null); svg.call(zoom.transform, d3.zoomIdentity);
+  // Flat maps: you can pan only as far as the edge of the world, and never zoom out past the
+  // point where the map fills the frame (on a tall phone frame that starts zoomed in, on Europe)
+  if (name === 'globe') { zoom.translateExtent([[-Infinity, -Infinity], [Infinity, Infinity]]).scaleExtent([1, 80]); minK = 1; }
+  else {
+    const b = path.bounds({ type: 'Sphere' });
+    let x0 = Math.max(0, b[0][0]), y0 = Math.max(0, b[0][1]), x1 = Math.min(W, b[1][0]), y1 = Math.min(H, b[1][1]);
+    // Mercator stretches without limit towards the poles: stop at 84°N and 75°S
+    if (name === 'merc') { y0 = Math.max(y0, projection([0, 84])[1]); y1 = Math.min(y1, projection([0, -75])[1]); }
+    mapBox = [x0, y0, x1, y1];
+    const need = Math.max(W / (x1 - x0), H / (y1 - y0));
+    minK = need < 1.1 ? 1 : need;
+    zoom.translateExtent(minK === 1 ? [[0, 0], [W, H]] : [[x0, y0], [x1, y1]]).scaleExtent([minK, 80 * minK]);
+  }
+  prevT = d3.zoomIdentity; k = minK; root.attr('transform', null); svg.call(zoom.transform, homeView());
   spinning = name === 'globe' && !reduceMotion; if (spinning) requestAnimationFrame(spin);
   $('#mercnote').hidden = name !== 'merc';
   store.set('overhead-proj', name);
@@ -81,7 +108,7 @@ function loadDetail(then) {
   });
 }
 function zoomLevel() { return mode === 'globe' ? projection.scale() / globeBase : k; }
-function drawBase() {
+function drawBase(skipLabels) {
   gSphere.attr('d', path({ type: 'Sphere' }));
   gGrat.attr('d', mode === 'globe' ? path(graticule) : null);
   const zl = zoomLevel();
@@ -90,7 +117,7 @@ function drawBase() {
   if (world) gLand.attr('d', path(useDetail ? detail.land : world));
   gBorders.attr('d', useDetail ? path(detail.borders) : null);
   drawnDetail = useDetail;
-  drawAirports();
+  if (!skipLabels) drawAirports();
 }
 
 const traffic = new Map();
@@ -257,12 +284,19 @@ function drawPlanes() {
     .attr('aria-label', f => `${CAT_NAME[f.cat]} ${f.callsign}, ${f.from} to ${f.to}`)
     .on('keydown', (e, f) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(f); } })
     .on('focus', (e, f) => setHover(f)).on('blur', () => setHover(null));
+  // Planes off the edge of the frame are hidden and skipped, which matters when zoomed in on a phone
+  const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
   gPlanes.selectAll('path.plane').each(function (f) {
-    const p = position(f);
+    let p = position(f);
+    if (p) { const sx = t.applyX(p.x), sy = t.applyY(p.y); if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) p = null; }
     f._p = p;  // remembered for picking with the cursor
-    const s = (f === selected ? 2.8 : 2) * (f.cat === 'cruise' ? 0.8 : 1) * (f === hovered && f !== selected ? 1.35 : 1) / k;  // planes all the same size; ships a little smaller
-    d3.select(this).attr('display', p ? null : 'none').classed('hover', f === hovered && f !== selected).classed('sel', f === selected)
-      .attr('transform', p ? `translate(${p.x},${p.y}) rotate(${p.deg}) scale(${s})` : null);
+    if (!p) { if (!f._hidden) { this.setAttribute('display', 'none'); f._hidden = true; } return; }
+    if (f._hidden) { this.removeAttribute('display'); f._hidden = false; }
+    const hov = f === hovered && f !== selected, sel = f === selected;
+    const s = PLANE_SIZE * (sel ? 1.4 : 1) * (f.cat === 'cruise' ? 0.8 : 1) * (hov ? 1.35 : 1) / k;  // planes all the same size; ships a little smaller
+    if (f._hov !== hov) { this.classList.toggle('hover', hov); f._hov = hov; }
+    if (f._sel !== sel) { this.classList.toggle('sel', sel); f._sel = sel; }
+    this.setAttribute('transform', `translate(${p.x.toFixed(2)},${p.y.toFixed(2)}) rotate(${p.deg.toFixed(1)}) scale(${s.toFixed(4)})`);
   });
 }
 
@@ -494,14 +528,34 @@ const zoom = d3.zoom().scaleExtent([1, 80]).translateExtent([[0, 0], [W, H]])
           projection.rotate([r[0] + (now[0] - anchor[0]), Math.max(-85, Math.min(85, r[1] + (now[1] - anchor[1])))]);
         }
       }
-      prevT = t; drawBase();
+      prevT = t; needBase = true;
     } else {
       k = t.k; root.attr('transform', t);
       // Flat maps only redraw the coastline when crossing the detail threshold
-      if ((k > 3) !== drawnDetail && (k <= 3 || detail) || (k > 3 && !detail)) drawBase(); else drawAirports();
+      if ((k > 3) !== drawnDetail && (k <= 3 || detail) || (k > 3 && !detail)) needBase = true;
     }
+    gesturing = !!e.sourceEvent;
+    scheduleRedraw();
+  })
+  .on('end', () => { gesturing = false; scheduleRedraw(); });
+
+/* Zoom and drag events can arrive several times per screen frame; the map is redrawn at most
+   once per frame. On phones the airport labels (the costliest part to lay out) are left as
+   they are while a finger is moving, and placed again as soon as it lifts. */
+let needBase = false, redrawQueued = false, gesturing = false;
+function scheduleRedraw() {
+  if (redrawQueued) return;
+  redrawQueued = true;
+  requestAnimationFrame(() => {
+    redrawQueued = false;
+    const labelsNow = !(MOBILE && gesturing);
+    // On the globe the labels would be left behind as it turns, so they are hidden mid-gesture
+    gAirports.attr('display', !labelsNow && mode === 'globe' ? 'none' : null);
+    if (needBase) { needBase = false; drawBase(!labelsNow); }
+    else if (labelsNow) drawAirports();
     drawPlanes(); drawRoute(); drawHoverLabel();
   });
+}
 svg.call(zoom);
 
 /* Smooth wheel zoom, as in map and strategy games. Each wheel step moves a target zoom level;
@@ -536,7 +590,7 @@ function spin(now) {
 }
 $('#reset').onclick = () => {
   if (mode === 'globe') { projection.rotate(GLOBE_START); prevT = d3.zoomIdentity; svg.call(zoom.transform, d3.zoomIdentity); drawBase(); drawPlanes(); drawRoute(); }
-  else svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+  else svg.transition().duration(400).call(zoom.transform, homeView());
 };
 $('#p-globe').onclick = () => setProjection('globe');
 $('#p-ee').onclick = () => setProjection('ee');
