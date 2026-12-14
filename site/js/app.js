@@ -133,7 +133,12 @@ function spotLayout(spot, m) {
    does not scale with zoom, so on the flat maps it is built once per projection and zooming
    costs nothing. On the globe it is rebuilt as the globe turns, to hide the far side. */
 let allDotsFor = null;
+// Phones and tablets skip the 9,663 faint dots: on a small screen they crowd the map and
+// redrawing them on the globe makes dragging stutter. Re-checked if the window size changes.
+const mobileMap = matchMedia('(max-width: 820px), (pointer: coarse)');
+mobileMap.addEventListener('change', () => { allDotsFor = null; drawAllDots(); });
 function drawAllDots() {
+  if (mobileMap.matches) { if (allDotsFor !== 'off') gAllDots.attr('d', null); allDotsFor = 'off'; return; }
   if (mode !== 'globe' && allDotsFor === projection) return;
   allDotsFor = projection;
   let d = '';
