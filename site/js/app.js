@@ -695,8 +695,9 @@ function renderGuesses() {
    same size. On touch screens one finger still scrolls the page; two fingers zoom, and once
    zoomed in one finger pans. */
 let gameT = d3.zoomIdentity, gameMapArgs = null;
-const gameZoom = d3.zoom().scaleExtent([1, 24]).translateExtent([[0, 0], [600, 340]])
-  .filter(e => !e.button && (e.type !== 'touchstart' || e.touches.length > 1 || gameT.k > 1))
+// Allow panning well beyond the fitted view, so the map can be dragged at any zoom
+const gameZoom = d3.zoom().scaleExtent([1, 24]).translateExtent([[-1800, -1000], [2400, 1340]])
+  .filter(e => !e.button && (e.type !== 'touchstart' || e.touches.length > 1 || gameT.k > 1.01))
   .on('zoom', e => { gameT = e.transform; if (gameMapArgs) drawGameMap(...gameMapArgs); });
 d3.select('#game-map').call(gameZoom).on('dblclick.zoom', null);
 function resetGameZoom() { gameT = d3.zoomIdentity; d3.select('#game-map').call(gameZoom.transform, d3.zoomIdentity); }
