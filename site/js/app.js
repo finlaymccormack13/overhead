@@ -148,7 +148,8 @@ function drawAirports() {
   const zl = zoomLevel();
   const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
   const full = zl >= 5;
-  // Labels keep their size on the world view and grow as you zoom in (up to 1.8x at about 10x zoom)
+  // No airport names until 3x zoom (the world view would be too busy); then labels grow as you
+  // zoom in (up to 1.8x at about 10x zoom)
   const ls = Math.min(1.8, 1 + 0.24 * Math.log2(Math.max(1, zl)));
   const out = [];
   /* Which other airports to show. Airports with flights on the map always show. The rest are
@@ -179,7 +180,7 @@ function drawAirports() {
     // Full names: airports with flights from 5x zoom, well-connected airports (50+ routes) from 8x,
     // the rest from 30x
     const busy = isBusy, named = full && (busy || (a.routes >= 50 && zl >= 8) || zl >= 30);
-    out.push({ a, p, sx, sy, busy, texts: named ? [`${a.flag} ${a.label}`, short] : [short] });
+    out.push({ a, p, sx, sy, busy, texts: zl < 3 ? [] : named ? [`${a.flag} ${a.label}`, short] : [short] });
   }
   // Obstacles: placed labels, plus the dots of airports already handled
   const taken = [];
@@ -197,7 +198,7 @@ function drawAirports() {
   };
   // Pass 1: every airport, busiest first, gets a short flag-and-code label wherever there is room
   for (const d of out) {
-    const got = tryPlace(d, d.texts[d.texts.length - 1]);
+    const got = d.texts.length ? tryPlace(d, d.texts[d.texts.length - 1]) : null;
     d.spot = got && got.L; d.text = got && got.text;
     d.slot = got ? taken.push(got.b) - 1 : -1;
     taken.push([d.sx - 3, d.sy - 3, d.sx + 3, d.sy + 3]);   // this airport's dot
