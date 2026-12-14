@@ -128,7 +128,10 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 #map .route{fill:none;stroke:var(--lime);stroke-width:.8;stroke-dasharray:3 2.5;stroke-opacity:.85}
 #map .end{fill:var(--lime)}
 #map .endlabel{fill:var(--lime);font:600 11px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px}
-.panel{background:var(--g2);border-radius:12px;padding:18px}
+.panel{background:var(--g2);border-radius:12px;padding:18px;position:relative}
+.panel.closed{display:none}
+.panel-x{position:absolute;top:8px;right:8px;min-height:34px;width:34px;padding:0;border-radius:50%;background:transparent;border:1px solid #4a7a57;color:var(--lime);font-size:20px;line-height:1}
+.panel-x:hover{background:#ffffff14}.panel h3{padding-right:36px}
 .panel h3{color:#fff}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0;font-size:15px}
 .kv dt{color:#b7d3be}.kv dd{margin:0;text-align:end;font-weight:600}
@@ -143,7 +146,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   <div class="hero"><div class="wrap">
     <p class="kicker">Overhead</p>
     <h1>“There’s nothing anyone can do, but someone should do something.”</h1>
-    <p class="lede">That sentence is climate apathy. Most of us care, and most of us have quietly decided it is out of our hands. This page is about why that feeling makes sense, why it is wrong, and what one person can actually do: in how you travel and shop, and above all in getting the people with power to act.</p>
+    <p class="lede">That sentence is climate apathy. Most of us care, and most of us have quietly decided it is out of our hands. This page is about why that feeling makes sense, why it is wrong, and what one person can <em class="emph">actually</em> do: in how you travel and shop, and above all in getting the people with power to act.</p>
   </div></div>
 
   <div class="wrap story">
@@ -207,8 +210,8 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
           <button data-i="0" aria-pressed="true">Next day</button><button data-i="1" aria-pressed="false">1 to 2 days later</button><button data-i="2" aria-pressed="false">3 to 4 days later</button>
         </div>
         <div class="vans" id="ship-vans" aria-hidden="true"></div>
-        <p class="bigline"><b id="ship-pct">100</b> <span>emissions for the same deliveries, next day = 100</span></p>
-        <p class="small">Research at the <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">MIT Center for Transportation and Logistics</a> found that delaying a delivery by one to two days can cut its CO₂ by 36%, and by three to four days by 56%. Each van is a share of the emissions.</p>
+        <p class="bigline"><b id="ship-pct">0%</b> <span id="ship-says">less CO₂ than next-day delivery</span></p>
+        <p class="small">Each van stands for 4% of the CO₂ from delivering the same parcels next day. Research at the <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">MIT Center for Transportation and Logistics</a> found that waiting one to two days longer can cut a delivery’s CO₂ by 36%, and three to four days by 56%.</p>
       </div>
     </article>
 
@@ -283,6 +286,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 #view-start .hero{background:var(--g);color:var(--lime);padding:clamp(28px,6vw,72px) 0 clamp(24px,4vw,48px)}
 #view-start .kicker{color:var(--coral);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:0 0 10px;font-size:14px}
 #view-start .hero h1{font-size:clamp(30px,5vw,60px);max-width:20ch;color:#fff}
+#view-start .lede .emph{font-style:normal;color:var(--coral);font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:4px}
 #view-start .lede{max-width:62ch;font-size:clamp(16px,1.6vw,19px);margin:14px 0 0}
 .story{padding-block:clamp(24px,4vw,48px)}
 .sec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start;padding:clamp(22px,4vw,44px) 0;border-bottom:1px solid var(--line)}
@@ -324,19 +328,18 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   <div class="wrap">
     <h1 id="finding">Loading flights…</h1>
     <div class="bar">
-      <div class="seg" role="group" aria-label="Map projection">
-        <button id="p-ee" aria-pressed="true">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="false">3D globe</button>
+      <div class="seg" role="group" aria-label="Map projection" hidden>
+        <button id="p-ee" aria-pressed="false">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="true">3D globe</button>
       </div>
       <button class="chip" data-cat="airline" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Airliners</button>
       <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
       <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private jets</button>
       <button class="chip" data-cat="cruise" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise ships</button>
-      <button class="chip" id="reset" aria-pressed="true">Reset view</button>
     </div>
     <div class="mapgrid">
       <div>
         <svg id="map" viewBox="0 0 960 500" role="img" aria-label="World map of sample flights"></svg>
-        <p class="small" style="color:#b7d3be;margin:8px 0 0">Sample flights move at 20 times real speed. Drag to pan (or turn the globe), scroll or pinch to zoom, tap a plane for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
+        <p class="small" style="color:#b7d3be;margin:8px 0 0">Sample flights move at 20 times real speed, ships at 400 times. Drag to turn the globe, scroll or pinch to zoom, tap a plane or ship for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
       </div>
       <aside class="panel" id="panel" aria-live="polite"></aside>
     </div>
