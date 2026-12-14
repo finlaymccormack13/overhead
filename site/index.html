@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overhead prototype</title>
 <meta name="claude:search" content="A prototype climate outreach website with a live-style world map of flights and their estimated CO2, switchable between Equal Earth and Mercator projections. It also has a daily Wordle-style guessing game about flight emissions and a builder for a personalised letter to an MP. Mint and forest-green flight-tracker look with coral highlights for private jets.">
-<link rel="stylesheet" href="css/flags.css">
+<link rel="stylesheet" href="css/flags.css?v=__V__">
 <script>
 // ?embed=cruise shows just the live map with cruise ships only, for the frame on the Start page
 if (/[?&]embed=cruise\b/.test(location.search)) document.documentElement.classList.add('embed');
@@ -56,7 +56,7 @@ nav a{padding:10px 14px;border-radius:999px;text-decoration:none;font-weight:600
 nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .proto{background:var(--g2);color:var(--lime);font-size:13px;padding:6px 0}
 </style>
-<!-- Splash on arrival: the line people tell themselves, then the turn. Shown once per visit (per tab);
+<!-- Splash on arrival: the line people tell themselves, then the turn. Shown on every page load;
      tap, click or any key skips it. -->
 <div id="splash" role="presentation" hidden>
   <p class="s1">There’s nothing we can do…</p>
@@ -74,9 +74,8 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 <script>
 (function () {
   // Inline so it covers the page before anything else draws
-  var el = document.getElementById('splash'), seen = false;
-  try { seen = sessionStorage.getItem('overhead-splash') === '1'; sessionStorage.setItem('overhead-splash', '1'); } catch (e) {}
-  if (seen || document.documentElement.classList.contains('embed')) return;
+  var el = document.getElementById('splash');
+  if (document.documentElement.classList.contains('embed')) return;
   el.hidden = false;
   var done = function () {
     if (el.classList.contains('out')) return;
@@ -570,12 +569,14 @@ ol li{margin-bottom:6px}
 
 <footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be">Overhead is a working title. A student project; not representative of the University of Edinburgh. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
 
+<!-- ?v=__V__ is replaced with the commit on each deploy, so browsers never mix an old script with a new page -->
+<script>window.SITE_V = "__V__";</script>
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
-<script src="data/airports.js"></script>
-<script src="data/cruises.js"></script>
-<script src="data/neighbours.js"></script>
-<script src="js/model.js"></script>
-<script src="js/app.js"></script>
+<script src="data/airports.js?v=__V__"></script>
+<script src="data/cruises.js?v=__V__"></script>
+<script src="data/neighbours.js?v=__V__"></script>
+<script src="js/model.js?v=__V__"></script>
+<script src="js/app.js?v=__V__"></script>
 </body>
 </html>

@@ -35,6 +35,8 @@ jobs:
         env:
           OPENSKY_CLIENT_ID: ${{ secrets.OPENSKY_CLIENT_ID }}
           OPENSKY_CLIENT_SECRET: ${{ secrets.OPENSKY_CLIENT_SECRET }}
+      # Stamp this deploy's commit into the file addresses so browsers fetch the new files
+      - run: sed -i "s/__V__/${GITHUB_SHA::7}/g" site/index.html
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
   deploy:

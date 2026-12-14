@@ -686,7 +686,7 @@ function alongLine(line) {
   };
 }
 const worldP = fetch('vendor/countries-110m.json').then(r => r.json()).then(topo => topojson.feature(topo, topo.objects.land));
-Promise.all([worldP, fetch('data/flights.json').then(r => r.json())])
+Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.json())])
   .then(([land, data]) => {
     world = land;
     flights = data.flights.map(f => {
@@ -806,7 +806,7 @@ function practice() {
   startPuzzle(i, false);
   $('#view-play').scrollIntoView({ behavior: 'smooth' });
 }
-fetch('data/puzzles.json').then(r => r.json()).then(({ start, puzzles }) => {
+fetch('data/puzzles.json?v=' + window.SITE_V).then(r => r.json()).then(({ start, puzzles }) => {
   PUZZLES = puzzles;
   const day = Math.floor((new Date(todayStr()) - new Date(start)) / 864e5);
   todayIdx = ((day % puzzles.length) + puzzles.length) % puzzles.length;
