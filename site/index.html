@@ -129,7 +129,9 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
 .mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
 @media(max-width:900px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
-#map{width:100%;height:auto;display:block;background:#24422d;border-radius:12px;touch-action:none;cursor:grab}
+#map{width:100%;height:auto;display:block;background:transparent;border-radius:12px;touch-action:none;cursor:grab;position:relative}
+.mapwrap{position:relative;border-radius:12px;overflow:hidden;background:#24422d}
+.mapbase{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #map .land{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5;vector-effect:non-scaling-stroke}
 #map .borders{fill:none;stroke:#5f8f6b;stroke-width:.6;stroke-dasharray:2 2;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .alldots{fill:none;stroke:#dcfce4;stroke-opacity:.38;stroke-width:2.2px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}

@@ -74,10 +74,12 @@ const gLand = root.append('path').attr('class', 'land');
 const gBorders = root.append('path').attr('class', 'borders');
 const gAllDots = root.append('path').attr('class', 'alldots').attr('aria-hidden', 'true');
 const gAirportDots = root.append('g');
+// Layers, bottom to top: the map (canvas), airports and their names, the selected route,
+// emissions, ships, then planes. Names sit under the traffic so ships and planes are never hidden.
+const gAirports = root.append('g').attr('class', 'airports');
 const gRoute = root.append('g');
 const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true');   // CO2 puffs from the selected plane
 const gPlanes = root.append('g');
-const gAirports = root.append('g').attr('class', 'airports');   // labels sit above planes so they stay readable
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
 const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true } : { airline: true, cargo: true, private: true, cruise: true };
 
@@ -173,8 +175,6 @@ function inView(ll, vc, pad = 0) {
 function zoomLevel() { return mode === 'globe' ? projection.scale() / globeBase : k; }
 let gesturing = false;   // a drag or zoom is under way
 function drawBase(skipLabels) {
-  gSphere.attr('d', path({ type: 'Sphere' }));
-  gGrat.attr('d', mode === 'globe' ? path(graticule) : null);
   const zl = zoomLevel();
   if (zl > 3) loadDetail(drawBase);
   const useDetail = !!(detail && zl > 3);
@@ -187,11 +187,86 @@ function drawBase(skipLabels) {
     projection.clipAngle(Math.min(90, (vc.r + 0.06) * 180 / Math.PI)).precision(gesturing ? 2 : 0.5);
   }
   const near = parts => parts.filter(p => !vc || d3.geoDistance(p.c, vc.c) < vc.r + p.r + 0.01).map(p => p.coords);
-  if (world) gLand.attr('d', path(useDetail ? (vc ? { type: 'MultiPolygon', coordinates: near(detail.landParts) } : detail.land) : world));
-  gBorders.attr('d', useDetail ? path(vc ? { type: 'MultiLineString', coordinates: near(detail.borderParts) } : detail.borders) : null);
+  // What the canvas draws (on the globe, only the pieces near the window)
+  baseGeo = {
+    land: world ? (useDetail ? (vc ? { type: 'MultiPolygon', coordinates: near(detail.landParts) } : detail.land) : world) : null,
+    borders: useDetail ? (vc ? { type: 'MultiLineString', coordinates: near(detail.borderParts) } : detail.borders) : null,
+    detail: useDetail
+  };
   drawnDetail = useDetail;
+  drawCanvas();
   if (!skipLabels) drawAirports();
 }
+
+/* ---------- The base map is painted on a canvas ----------
+   Land, borders, the sea, the grid and the faint airport dots are drawn on one <canvas> behind
+   the SVG. A canvas is a single picture the browser repaints in one go, where the same shapes in
+   SVG are thousands of separate elements it has to track and repaint on every frame of a drag.
+   Planes, labels and routes stay in the SVG on top, so they can still be clicked, tabbed to and
+   read by screen readers. The canvas is drawn in the same animation frame as the SVG, so the
+   two never drift apart. */
+let baseGeo = null;
+const baseCanvas = document.createElement('canvas');
+baseCanvas.className = 'mapbase'; baseCanvas.setAttribute('aria-hidden', 'true');
+{ const node = svg.node(), wrap = document.createElement('div'); wrap.className = 'mapwrap'; node.before(wrap); wrap.append(baseCanvas, node); }
+const bctx = baseCanvas.getContext('2d');
+const BASE = { bg: '#24422d', sea: '#1f3a27', land: '#3f6b4b', coast: '#5f8f6b', grat: 'rgba(220,252,228,.12)', dot: 'rgba(220,252,228,.38)' };
+// Flat maps: each shape is turned into a Path2D once per projection, then just redrawn at the
+// current zoom; the airport dots are projected once and only culled to the window each frame
+let flatCache = null;
+function flatShapes() {
+  const key = projection, det = baseGeo && baseGeo.detail;
+  if (flatCache && flatCache.key === key && flatCache.det === det) return flatCache;
+  const P = g => g ? new Path2D(path(g) || '') : null;
+  flatCache = { key, det, sphere: P({ type: 'Sphere' }), land: P(baseGeo && baseGeo.land), borders: P(baseGeo && baseGeo.borders),
+    dots: M.AIRPORTS.map(a => projection([a.lon, a.lat])).filter(Boolean) };
+  return flatCache;
+}
+const showDots = () => !EMBED && !mobileMap.matches;
+function drawCanvas() {
+  const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
+  if (!w || !h || !projection) return;   // the map is hidden: drawn when it is shown
+  const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  if (baseCanvas.width !== cw || baseCanvas.height !== ch) { baseCanvas.width = cw; baseCanvas.height = ch; }
+  const s = cw / W, t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(node);
+  const unit = s * t.k, px = dpr / unit;   // one screen pixel, in map units
+  const c = bctx;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
+  c.fillStyle = BASE.bg; c.fillRect(0, 0, cw, ch);
+  c.setTransform(unit, 0, 0, unit, s * t.x, s * t.y);
+  c.lineJoin = 'round';
+  let dots;
+  if (mode === 'globe') {
+    const gp = d3.geoPath(projection, c), [tx, ty] = projection.translate(), R = projection.scale();
+    // The globe's shading, as the old SVG gradient: centred 38% across and 32% down, 70% wide
+    const grad = c.createRadialGradient(tx - R + 0.76 * R, ty - R + 0.64 * R, 0, tx - R + 0.76 * R, ty - R + 0.64 * R, 1.4 * R);
+    grad.addColorStop(0, '#2c5a3a'); grad.addColorStop(1, '#132a1b');
+    c.beginPath(); gp({ type: 'Sphere' }); c.fillStyle = grad; c.fill();
+    c.beginPath(); gp(graticule); c.strokeStyle = BASE.grat; c.lineWidth = 0.5 / t.k; c.stroke();
+    if (baseGeo && baseGeo.land) { c.beginPath(); gp(baseGeo.land); c.fillStyle = BASE.land; c.fill(); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(); }
+    if (baseGeo && baseGeo.borders) { c.beginPath(); gp(baseGeo.borders); c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(); c.setLineDash([]); }
+    if (showDots()) {
+      const onScreen = viewTest(viewCircle()); dots = [];
+      for (const a of M.AIRPORTS) if (onScreen(a)) { const p = projection([a.lon, a.lat]); if (p) dots.push(p); }
+    }
+  } else {
+    const f = flatShapes();
+    c.fillStyle = BASE.sea; c.fill(f.sphere);
+    if (f.land) { c.fillStyle = BASE.land; c.fill(f.land); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(f.land); }
+    if (f.borders) { c.strokeStyle = BASE.coast; c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(f.borders); c.setLineDash([]); }
+    if (showDots()) {
+      // Only the dots inside the window
+      const x0 = -t.x / t.k - 5 * px, y0 = -t.y / t.k - 5 * px, x1 = x0 + W / t.k + 10 * px, y1 = y0 + H / t.k + 10 * px;
+      dots = f.dots.filter(p => p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1);
+    }
+  }
+  if (dots && dots.length) {
+    const r = 1.1 * px; c.beginPath();
+    for (const p of dots) { c.moveTo(p[0] + r, p[1]); c.arc(p[0], p[1], r, 0, 2 * Math.PI); }
+    c.fillStyle = BASE.dot; c.fill();
+  }
+}
+new ResizeObserver(() => drawCanvas()).observe(svg.node());
 
 const traffic = new Map();
 let AIRPORT_LIST = [], PLAN_ORDER = [];
@@ -223,21 +298,8 @@ let allDotsFor = null;
 // Phones and tablets skip the 9,663 faint dots: on a small screen they crowd the map and
 // redrawing them on the globe makes dragging stutter. Re-checked if the window size changes.
 const mobileMap = matchMedia('(max-width: 820px), (pointer: coarse)');
-mobileMap.addEventListener('change', () => { allDotsFor = null; drawAllDots(); });
-function drawAllDots() {
-  if (EMBED === 'cruise') { gAllDots.attr('d', null); return; }
-  if (mobileMap.matches) { if (allDotsFor !== 'off') gAllDots.attr('d', null); allDotsFor = 'off'; return; }
-  if (mode !== 'globe' && allDotsFor === projection) return;
-  allDotsFor = projection;
-  const onScreen = viewTest(viewCircle());
-  let d = '';
-  for (const a of M.AIRPORTS) {
-    if (!onScreen(a)) continue;
-    const p = projection([a.lon, a.lat]); if (!p) continue;
-    d += `M${p[0].toFixed(1)},${p[1].toFixed(1)}h0`;
-  }
-  gAllDots.attr('d', d);
-}
+mobileMap.addEventListener('change', () => drawCanvas());
+function drawAllDots() {}   // the faint dots are now painted on the canvas (see drawCanvas)
 /* Each airport gets its own fixed random number (from its code, so it is the same every visit).
    It shifts the zoom at which that airport's label switches on, and staggers its fade, so labels
    come and go a few at a time instead of all at once. */
@@ -500,6 +562,7 @@ function drawPlanes() {
     .attr('aria-label', f => `${CAT_NAME[f.cat]} ${f.callsign}${f.b ? `, ${f.from} to ${f.to}` : ''}`)
     .on('keydown', (e, f) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(f); } })
     .on('focus', (e, f) => setHover(f)).on('blur', () => setHover(null));
+  if (!sel.enter().empty()) gPlanes.selectAll('path.plane').sort((a, b) => (a.cat === 'cruise' ? 0 : 1) - (b.cat === 'cruise' ? 0 : 1));
   // Planes off the edge of the frame are hidden and skipped, which matters when zoomed in on a phone
   const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
   gPlanes.selectAll('path.plane').each(function (f) {
@@ -827,7 +890,7 @@ function scheduleRedraw() {
     // On the globe the labels would be left behind as it turns, so they are hidden mid-gesture
     gAirports.attr('display', !labelsNow && mode === 'globe' ? 'none' : null);
     if (needBase) { needBase = false; drawBase(!labelsNow); }
-    else if (labelsNow) drawAirports();
+    else { if (mode !== 'globe') drawCanvas(); if (labelsNow) drawAirports(); }
     drawPlanes(); drawRoute(); drawHoverLabel();
   });
 }
@@ -1468,7 +1531,7 @@ $('#guess-form').addEventListener('submit', e => {
   if (!destIn.disabled && matchMedia('(pointer: fine)').matches) destIn.focus();
 });
 
-onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); });
+onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); drawPlanes(); });
 
 /* ---------- Start page tools ---------- */
 // 1. Perception gap: guess how many people would give 1% of their income
