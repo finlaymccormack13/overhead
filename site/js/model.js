@@ -1,7 +1,8 @@
 /* Shared data and the CO2 model. Used by the map, the game and the data scripts.
    CO2 figures use the UK government's 2026 conversion factors where they exist, and a
-   conservative "at least" estimate where they do not (private jets). Airliner and freighter
-   fuel burns below are only used to show fuel per km and are still PLACEHOLDERS. */
+   conservative "at least" estimate where they do not (private jets). Factors checked against the
+   government's 2026 flat file (version 1.2) on 15 December 2026. Airliner and freighter fuel burns
+   below are unsourced estimates and are not shown anywhere on the site. */
 (function (root) {
   // kg of CO2 per kg of jet fuel burned (ICAO uses 3.16)
   const CO2_PER_KG_FUEL = 3.16;
@@ -9,14 +10,12 @@
   const FUEL_KG_PER_LITRE = 0.8;
   const litresPerKm = code => typeByCode[code].burn / FUEL_KG_PER_LITRE;
 
-  // Passenger load factors (PLACEHOLDER: replace with ICAO/IATA figures)
-  const AIRLINE_LOAD_FACTOR = 0.82;
-  // Share of a freighter's maximum payload typically carried (PLACEHOLDER)
+  // Share of seats filled, worldwide, full year 2025 (IATA)
+  const AIRLINE_LOAD_FACTOR = 0.836;
+  // Share of a freighter's maximum payload typically carried: an assumption, stated as one on the site.
+  // It affects only a cargo flight's total, not its figure per tonne
   const CARGO_LOAD_FACTOR = 0.7;
 
-  // Comparison figure for the public: tonnes of CO2 from driving an average
-  // UK car for a year (PLACEHOLDER: replace with a DESNZ / DfT derived figure)
-  const CAR_TONNES_PER_YEAR = 1.6;
   /* Official UK government conversion factors 2026 (DESNZ, "Greenhouse gas reporting:
      conversion factors 2026"). Average passenger, including radiative forcing (the extra
      warming from contrails and other non-CO2 effects), kg CO2e per passenger-km. They already
@@ -24,9 +23,12 @@
      Short-haul and long-haul are split at 3,700 km. */
   const GOV = {
     pax:   { domestic: 0.22928, short: 0.12786, long: 0.15282, intl: 0.14253 },
-    // Air freight, kg CO2e per tonne-km, with radiative forcing. There is no domestic value here,
-    // so UK domestic freight uses the short-haul figure, which is lower ("at least").
-    cargo: { short: 1.27835, long: 0.89939, intl: 0.89939 },
+    // Air freight, kg CO2e per tonne-km, with radiative forcing
+    cargo: { domestic: 4.60397, short: 1.27835, long: 0.89939, intl: 0.89939 },
+    // Average container ship, kg CO2e per tonne-km
+    sea: 0.01612,
+    // Average car, fuel unknown, kg CO2e per km
+    car: 0.16591,
     rail: 0.03092
   };
   function haul(a, b, km) {
@@ -154,6 +156,40 @@
   TYPES.forEach(t => { if (t.gph) t.burn = t.gph * KG_PER_US_GALLON / t.cruiseKmh; });
   const typeByCode = Object.fromEntries(TYPES.map(t => [t.code, t]));
 
+  /* Live aircraft are drawn and grouped as the nearest of the types above, but their totals use
+     their own size, by ICAO type code (the "icao" field in flights.json):
+     SEATS: typical seats (manufacturers' standard layouts; airlines vary). Only a flight's total
+       depends on it, not the figure per passenger.
+     PAYLOAD: a freighter's maximum payload in tonnes. Likewise only the total.
+     JETS: business jets' average US gallons per hour (Conklin & de Decker, via
+       privatejetcardcomparisons.com) and fastest cruise speed in km/h, which gives the lowest fuel
+       per km. Where a code covers several models the thriftiest is used, and a jet that source
+       doesn't list gets a thriftier comparable one's figure, so "at least" holds. */
+  const SEATS = { AT45: 48, AT46: 48, AT72: 70, AT75: 70, DH8B: 37, DH8C: 50, DH8D: 78, SF34: 34, JS41: 29, D328: 32, F50: 50,
+    E135: 37, E145: 50, E170: 76, E175: 76, E75L: 76, E75S: 76, E195: 118, E290: 106, E295: 136, CRJ2: 50, CRJ7: 70, CRJ9: 76, CRJX: 100,
+    BCS1: 110, BCS3: 140, F70: 80, F100: 100, RJ85: 95, RJ1H: 100, SU95: 98, A318: 107, A319: 134, A19N: 140, A320: 165,
+    B733: 130, B734: 150, B736: 110, B737: 135, B738: 175, B739: 180, B37M: 150, B38M: 178, B39M: 193, B3XM: 204, B752: 195, B753: 230,
+    MD82: 150, MD83: 150, MD88: 150, MD90: 155, B712: 115, C919: 160, A321: 200,
+    B788: 245, B78X: 330, A332: 250, A333: 295, A338: 257, A339: 287, B762: 200, B763: 225, B764: 240, A306: 266, A310: 220, IL96: 260,
+    A35K: 360, A342: 260, A343: 290, A345: 300, A346: 340, B772: 330, B773: 390, B77L: 310, B778: 390, B779: 420, B744: 400, B748: 410, B74S: 276 };
+  const PAYLOAD = { AT45: 5, AT46: 5, AT72: 8.5, AT75: 8.5, AT76: 8.5, B733: 16, B734: 18, B737: 18, B738: 23, B752: 33, B753: 33, A320: 21, A321: 27,
+    B762: 42, B763: 52, A306: 48, A310: 39, A332: 65, A333: 61, MD11: 90, B77L: 102, B77W: 100, B744: 113, B748: 134 };
+  const JETS = { SF50: [81, 576], C510: [90, 630], E50P: [113, 750], HDJT: [118, 782], C525: [134, 720], C25M: [134, 748], PRM1: [134, 835], C25A: [141, 774],
+    C25B: [148, 770], BE40: [151, 870], C501: [160, 662], C550: [170, 746], E55P: [183, 859], PC24: [191, 815], LJ40: [198, 860], LJ70: [198, 860],
+    C650: [198, 874], LJ75: [199, 860], C560: [205, 795], LJ45: [205, 860], C25C: [209, 835], LJ60: [219, 863], ASTR: [228, 880], G150: [228, 880],
+    LJ35: [229, 860], E545: [248, 863], E550: [256, 863], G200: [278, 900], C680: [281, 848], F2TH: [284, 893], G280: [286, 900], H25B: [291, 863], H25C: [291, 863],
+    CL30: [295, 870], CL35: [297, 870], C68A: [315, 826], C700: [316, 895], CL60: [329, 882], F900: [335, 893], FA8X: [335, 953], FA6X: [335, 956],
+    E35L: [380, 850], FA7X: [385, 953], C750: [386, 978], GLF5: [438, 941], GA5C: [455, 956], GA6C: [455, 956], GL5T: [472, 950], GA7C: [498, 982], GA8C: [498, 982],
+    GLEX: [512, 950], GLF4: [517, 935] };
+  // The aircraft whose size is used for a flight: its own where known, or the type it is drawn as
+  function specOf(typeCode, icao) {
+    const t = typeByCode[typeCode];
+    if (t.cat === 'airline' && SEATS[icao]) return { ...t, seats: SEATS[icao] };
+    if (t.cat === 'cargo' && PAYLOAD[icao]) return { ...t, payload: PAYLOAD[icao] };
+    if (t.cat === 'private' && JETS[icao]) { const [gph, v] = JETS[icao]; return { ...t, gph, cruiseKmh: v, burn: gph * KG_PER_US_GALLON / v }; }
+    return t;
+  }
+
   // Size classes used by the game, smallest first. Grouped by how big the aircraft is,
   // not by who flies it, so a cargo 747 and an A380 are both "Huge".
   const SIZES = [
@@ -206,8 +242,8 @@
      Same sources as journeyCO2, applied to the aircraft's speed over the ground: airliners and
      cargo use the government's international factors (no UK link known); private jets use fuel
      burn, with no contrail warming, shared between 4.7 passengers ("at least"). */
-  function hourlyCO2(typeCode, kmh) {
-    const t = typeByCode[typeCode];
+  function hourlyCO2(typeCode, kmh, icao) {
+    const t = specOf(typeCode, icao);
     let share, total, unit = 'passenger', atLeast = false, basis;
     if (t.cat === 'airline') {
       share = GOV.pax.intl * kmh / 1000; total = share * t.seats * AIRLINE_LOAD_FACTOR;
@@ -219,10 +255,10 @@
       total = t.burn * kmh * CO2_PER_KG_FUEL / 1000; share = total / Math.min(PRIVATE_JET_PAX, t.seats); atLeast = true;
       basis = `Private jets rarely publish their route, so this is per hour of flying. Conservative estimate: CO₂ from fuel only, with no contrail warming (${t.gph} US gallons per hour), shared between ${PRIVATE_JET_PAX} passengers`;
     }
-    return { total, share, unit, atLeast, basis, perHour: true, carYears: total / CAR_TONNES_PER_YEAR, shareCarYears: share / CAR_TONNES_PER_YEAR };
+    return { total, share, unit, atLeast, basis, perHour: true };
   }
-  function journeyCO2(typeCode, km, a, b) {
-    const t = typeByCode[typeCode], h = haul(a, b, km);
+  function journeyCO2(typeCode, km, a, b, icao) {
+    const t = specOf(typeCode, icao), h = haul(a, b, km);
     let share, total, unit = 'passenger', atLeast = false, basis;
     if (t.cat === 'airline') {
       const f = GOV.pax[h];
@@ -230,26 +266,25 @@
       total = share * t.seats * AIRLINE_LOAD_FACTOR;
       basis = `UK government factor for ${HAUL_NAME[h]} flights: ${f} kg of CO₂ per passenger-km, counting the extra warming from contrails as CO₂`;
     } else if (t.cat === 'cargo') {
-      const f = GOV.cargo[h === 'domestic' ? 'short' : h];
+      const f = GOV.cargo[h];
       share = f * km / 1000; unit = 'tonne of cargo';
       total = share * t.payload * CARGO_LOAD_FACTOR;
-      atLeast = h === 'domestic';
-      basis = `UK government air freight factor (${HAUL_NAME[h === 'domestic' ? 'short' : h]}): ${f} kg of CO₂ per tonne-km, counting the extra warming from contrails as CO₂`;
+      basis = `UK government air freight factor (${HAUL_NAME[h]}): ${f} kg of CO₂ per tonne-km, counting the extra warming from contrails as CO₂`;
     } else {
       total = (t.lto + t.burn * km) * CO2_PER_KG_FUEL / 1000;
       share = total / Math.min(PRIVATE_JET_PAX, t.seats);
       atLeast = true;
       basis = `No government figure for private jets. Conservative estimate: CO₂ from fuel only, with no contrail warming (${t.gph} US gallons per hour at top cruise speed), shared between ${PRIVATE_JET_PAX} passengers, the average on private flights that carry anyone; 41% fly empty, which is not counted`;
     }
-    return { total, share, unit, atLeast, basis, haul: h, carYears: total / CAR_TONNES_PER_YEAR, shareCarYears: share / CAR_TONNES_PER_YEAR };
+    return { total, share, unit, atLeast, basis, haul: h };
   }
 
   /* Cruise ships. No live ship data yet, so these are conservative "at least" estimates from
      published, verified EU emissions data (EU MRV): 317 g of CO2 per passenger per nautical mile,
-     the 2023 figure for Anthem of the Seas, one of the more efficient large cruise ships (reported
-     by the ICCT). It is applied to every ship with every berth full, so real figures are higher:
-     for example Norwegian Epic (4,100 passengers) emits about 2 tonnes per nautical mile, against
-     the 1.3 tonnes this method gives it (Which?, from 2023 MRV data). CO2 only: unlike the flight
+     the 2023 figure for Anthem of the Seas, a large modern ship burning heavy fuel oil (reported
+     by the ICCT). It is applied to every ship with every berth full. That is on the low side:
+     Norwegian Epic (4,100 passengers) emits about 2 tonnes per nautical mile, or 490 g each, and
+     Disney Dream (2,500) nearly 1.5 tonnes, or 590 g each (Which?, from 2023 MRV data). CO2 only: unlike the flight
      figures, no extra warming is added. */
   const CRUISE_G_PER_PAX_NM = 317;
   const CRUISE_SIZES = [
@@ -265,15 +300,14 @@
   function cruiseCO2ForPax(pax, km) {
     const nm = km / 1.852, share = CRUISE_G_PER_PAX_NM * nm / 1e6;
     return { total: share * pax, share, atLeast: true,
-      basis: `Estimated from verified EU emissions data: at least ${CRUISE_G_PER_PAX_NM} g of CO₂ per passenger per nautical mile (the figure for Anthem of the Seas, one of the more efficient large ships), with all ${pax.toLocaleString('en-GB')} passengers on board` };
+      basis: `Estimated from verified EU emissions data: at least ${CRUISE_G_PER_PAX_NM} g of CO₂ per passenger per nautical mile (the figure for Anthem of the Seas, a large modern ship), with all ${pax.toLocaleString('en-GB')} passengers on board` };
   }
   function cruiseCO2(sizeId, km) {
     const z = cruiseSizeById[sizeId], nm = km / 1.852;
     const share = CRUISE_G_PER_PAX_NM * nm / 1e6;             // tonnes per passenger
     const total = share * z.berths;
     return { total, share, unit: 'passenger', atLeast: true,
-      basis: `No live ship data, so a conservative estimate from verified EU emissions data: at least ${CRUISE_G_PER_PAX_NM} g of CO₂ per passenger per nautical mile (the figure for Anthem of the Seas, one of the more efficient large ships) with every one of about ${z.berths.toLocaleString('en-GB')} berths full`,
-      carYears: total / CAR_TONNES_PER_YEAR, shareCarYears: share / CAR_TONNES_PER_YEAR };
+      basis: `No live ship data, so a conservative estimate from verified EU emissions data: at least ${CRUISE_G_PER_PAX_NM} g of CO₂ per passenger per nautical mile (the figure for Anthem of the Seas, a large modern ship) with every one of about ${z.berths.toLocaleString('en-GB')} berths full` };
   }
 
   // Cruise ports, from data/cruises.js, shaped like airports so the map and game can use them
@@ -299,7 +333,7 @@
     return CDATA.routes[`${from}-${to}`] ? r : { km: r.km, line: [...r.line].reverse() };
   };
 
-  const MODEL = { CO2_PER_KG_FUEL, FUEL_KG_PER_LITRE, litresPerKm, AIRLINE_LOAD_FACTOR, CARGO_LOAD_FACTOR, CAR_TONNES_PER_YEAR,
-    GOV, haul, hourlyCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, cruiseCO2ForPax, PORTS, GUESS_PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
+  const MODEL = { CO2_PER_KG_FUEL, FUEL_KG_PER_LITRE, litresPerKm, AIRLINE_LOAD_FACTOR, CARGO_LOAD_FACTOR,
+    GOV, haul, hourlyCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, cruiseCO2ForPax, PORTS, GUESS_PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, SEATS, PAYLOAD, JETS, specOf, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
   if (typeof module !== 'undefined') module.exports = MODEL; else root.MODEL = MODEL;
 })(this);

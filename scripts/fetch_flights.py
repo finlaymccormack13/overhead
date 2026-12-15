@@ -54,25 +54,30 @@ _map("AT76", "AT72", "AT75", "AT76", "AT45", "AT46", "DH8D", "DH8C", "DH8B", "SF
 _map("E190", "E170", "E175", "E75L", "E75S", "E190", "E195", "E290", "E295", "CRJ2", "CRJ7", "CRJ9", "CRJX",
      "BCS1", "BCS3", "E145", "E135", "F70", "F100", "RJ85", "RJ1H", "SU95", "AR85", "AR1H")
 _map("A20N", "A318", "A319", "A320", "A19N", "A20N")
-_map("B738", "B736", "B737", "B738", "B739", "B37M", "B38M", "B39M", "B3XM", "B752", "B753", "MD82", "MD83", "MD88", "MD90", "B712", "C919")
+_map("B738", "B736", "B737", "B738", "B739", "B37M", "B38M", "B39M", "B3XM", "B752", "B753", "MD82", "MD83", "MD88", "MD90", "B712", "C919", "B733", "B734")
 _map("A21N", "A321", "A21N")
 _map("B789", "B788", "B789", "B78X", "A332", "A333", "A338", "A339", "B762", "B763", "B764", "A306", "A310", "IL96")
 _map("A359", "A359", "A35K", "A342", "A343", "A345", "A346")
-_map("B77W", "B772", "B773", "B77W", "B77L", "B778", "B779")
-_map("A388", "A388", "B744", "B748", "B74S", "A124")
+_map("B77W", "B772", "B773", "B77W", "B77L", "B778", "B779", "MD11")
+_map("A388", "A388", "B744", "B748", "B74S")
 # Business jets and turboprops (private): light, mid-size, large, ultra-long-range
-_map("PC12", "PC12", "TBM7", "TBM8", "TBM9", "BE20", "BE30", "BE35", "B350", "P180", "PC6T", "C208")
+_map("PC12", "PC12", "TBM7", "TBM8", "TBM9", "BE20", "BE30", "B350", "P180", "PC6T")
 _map("C56X", "C25A", "C25B", "C25C", "C25M", "C501", "C510", "C525", "C550", "C560", "C56X", "C650", "C680", "C68A",
      "C700", "C750", "E50P", "E55P", "E545", "E550", "LJ35", "LJ40", "LJ45", "LJ60", "LJ70", "LJ75", "PC24", "HDJT",
      "BE40", "PRM1", "H25B", "H25C", "CL30", "CL35", "G150", "G200", "G280", "ASTR", "SF50")
 _map("GLF6", "CL60", "GLF4", "GLF5", "GLF6", "GL5T", "GLEX", "F2TH", "F900", "FA7X", "FA8X", "FA6X", "GA5C", "GA6C", "E135L", "E35L")
 _map("GL7T", "GL7T", "GA7C", "GA8C")
 PRIVATE_TYPES = {"PC12", "C56X", "GLF6", "GL7T"}
+# "Private jets" on the map means jets. Propeller planes (PC-12, King Air, TBM and so on) are mostly
+# air ambulances, commuter, survey and military flights, so they are shown as "other" (not drawn)
+NOT_JETS = {"PC12"}
+# Callsigns of military and government flights, whatever the aircraft
+STATE_FLIGHTS = {"PAT", "RCH", "CNV", "QAF"}
 
 # Airline codes (first three letters of the callsign) of cargo operators
 CARGO_AIRLINES = {"FDX", "UPS", "GTI", "CLX", "BCS", "DHK", "DHX", "DAE", "ABW", "CKS", "CAO", "CKK", "CSS", "AHK",
                   "BOX", "GEC", "LCO", "MPH", "NCA", "PAC", "QTR_C", "SQC", "TAY", "WGN", "ABX", "ATN", "KYE",
-                  "CPA_C", "ICV", "MSX", "CYZ", "RCH_C", "SWN", "EAT", "BDA", "CMB", "LAE", "TPA", "QAF"}
+                  "CPA_C", "ICV", "MSX", "CYZ", "RCH_C", "SWN", "BDA", "LAE", "TPA", "CJT", "MNB", "AJT", "NPT", "ABR", "YZR", "HYT"}
 CARGO_TYPES = {"B789": "B763F", "B77W": "B77L", "A388": "B744F", "B738": "B763F", "A21N": "B763F", "A20N": "B763F"}
 
 
@@ -299,7 +304,7 @@ def main():
         if info is None:
             return {**base, "cat": "other"}     # not looked up yet: shown, with no emissions estimate
         model = TYPE_MAP.get(info.get("type") or "")
-        if not model:
+        if not model or model in NOT_JETS or callsign[:3] in STATE_FLIGHTS:
             # Light aircraft, helicopters, military and other types the site has no emissions model for
             f = {**base, "cat": "other"}
             for k in ("maker", "model", "regCountry"):
@@ -309,7 +314,7 @@ def main():
         cat = "private" if model in PRIVATE_TYPES else "airline"
         if cat == "airline" and callsign[:3] in CARGO_AIRLINES:
             cat, model = "cargo", CARGO_TYPES.get(model, "B763F")
-        f = {"id": icao24, "callsign": callsign or icao24.upper(), "cat": cat, "type": model,
+        f = {"id": icao24, "callsign": callsign or icao24.upper(), "cat": cat, "type": model, "icao": info["type"],
              "lat": round(s[6], 4), "lon": round(s[5], 4), "heading": round(s[10] or 0, 1),
              "kmh": round(s[9] * 3.6)}
         # What is shown about the aircraft itself (registration, exact model, country of registration)

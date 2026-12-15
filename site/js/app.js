@@ -3,6 +3,8 @@ const M = window.MODEL;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
+// A figure described as "at least" is rounded down, never up
+const atLeastFmt = (n, d = 1) => fmt(Math.floor(n * 10 ** d + 1e-9) / 10 ** d, d);
 const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', ships: '#5fd3c4', other: '#8aa894' };
 const CAT_NAME = { airline: 'Passenger plane', cargo: 'Cargo plane', private: 'Private plane', cruise: 'Cruise ship', other: 'Unidentified aircraft' };
 const store = {
@@ -1026,7 +1028,7 @@ function renderPanelInner() {
   // with an airline seat on the same route: that is the point about private jets
   const pj = f.cat === 'private';
   const head = pj
-    ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.share / airline.share, 0)}×</div><div>the CO₂ per passenger of an airline seat on the same route</div>`
+    ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${atLeastFmt(c.share / airline.share, 0)}×</div><div>the CO₂ per passenger of an airline seat on the same route</div>`
     : `<div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this journey</div>`;
   el.innerHTML = `
     <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
@@ -1035,7 +1037,7 @@ function renderPanelInner() {
     <dl class="kv">${pj ? `<dt>CO₂ for the journey</dt><dd>${tonnes(c.total, undefined, c.atLeast)}</dd><dt>Airline seat, same route</dt><dd>${tonnes(airline.share, 2)}</dd>` : ''}
       <dt>Aircraft</dt><dd>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : t.name)}</dd>${f.reg ? `<dt>Registration</dt><dd>${esc(f.reg)}${f.regCountry ? ` (${esc(f.regCountry)})` : ''}</dd>` : ''}
       <dt>Distance</dt><dd>${fmt(f.km, 0)} km</dd>
-      <dt>Fuel burn</dt><dd>${fmt(M.litresPerKm(f.type), 1)} L/km</dd>
+      ${pj ? `<dt>Fuel burn</dt><dd>${fmt(M.specOf(f.type, f.icao).burn / M.FUEL_KG_PER_LITRE, 1)} L/km</dd>` : ''}
       <dt>Per ${esc(c.unit)}</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
     </dl>${treesBlock(c.total, c.atLeast)}
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. ${TREE_NOTE}</p>
@@ -1053,7 +1055,7 @@ function renderOpenPanel(el, f, c, t) {
     <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
     <h3>Route not published</h3>
     ${f.cat === 'private'
-      ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.share / air.share, 0)}×</div><div>the CO₂ per passenger of an airline seat flying for the same hour</div>`
+      ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${atLeastFmt(c.share / air.share, 0)}×</div><div>the CO₂ per passenger of an airline seat flying for the same hour</div>`
       : `<div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total, 2)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ for every hour it flies</div>`}
     <dl class="kv">${f.cat === 'private' ? `<dt>CO₂ per hour of flying</dt><dd>${tonnes(c.total, 2, c.atLeast)}</dd><dt>Airline seat, same hour</dt><dd>${tonnes(air.share, 2)}</dd>` : ''}
       <dt>Aircraft</dt><dd>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : t.name)}</dd>
@@ -1064,7 +1066,7 @@ function renderOpenPanel(el, f, c, t) {
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>`;
 }
 // A CO2 amount whose number and unit never break apart ("0.08 tonnes" stays together)
-const tonnes = (v, d, atLeast) => `${atLeast ? 'at least ' : ''}<span style="white-space:nowrap">${fmt(v, d)} tonnes</span>`;
+const tonnes = (v, d, atLeast) => `${atLeast ? 'at least ' : ''}<span style="white-space:nowrap">${(atLeast ? atLeastFmt : fmt)(v, d)} tonnes</span>`;
 /* Trees needed to absorb a mass of CO2 in a year, as oak silhouettes. A typical mature tree takes
    up around 22 kg of CO2 a year (CPRE, the countryside charity); real trees range widely with
    species and age. Every icon stands for the same 100 trees on every plane and ship, so panels can
@@ -1081,7 +1083,7 @@ function treesBlock(tonnes, atLeast) {
   const capped = all > MAX_TREE_ICONS, whole = capped ? MAX_TREE_ICONS : Math.floor(all), part = capped ? 0 : all - whole;
   const icons = OAK.repeat(whole) + (part > 0.03 ? `<span style="display:inline-block;width:${Math.max(2, Math.round(18 * part))}px;overflow:hidden">${OAK}</span>` : '')
     + (capped ? `<span class="small" style="display:block;color:#a9cbbf">…and ${Math.round(all - MAX_TREE_ICONS).toLocaleString('en-GB')} more icons</span>` : '');
-  const shown = n >= 100 ? Math.round(n / 10 ** (String(Math.round(n)).length - 2)) * 10 ** (String(Math.round(n)).length - 2) : Math.round(n);
+  const shown = n >= 100 ? (atLeast ? Math.floor : Math.round)(n / 10 ** (String(Math.round(n)).length - 2)) * 10 ** (String(Math.round(n)).length - 2) : Math.round(n);
   return `<p class="treeline">${atLeast ? 'At least ' : ''}<b>${shown.toLocaleString('en-GB')}</b> mature trees would take a year to absorb this.</p>
     <div class="trees" role="img" aria-label="${shown.toLocaleString('en-GB')} trees">${icons}</div>
     <p class="small" style="color:#a9cbbf;margin:0">Each tree icon stands for 100 trees, on every plane and ship, so you can compare them.</p>`;
@@ -1112,14 +1114,14 @@ function renderShipPanel(el, f, c) {
   el.innerHTML = `
     <div class="small" style="color:#a9cbbf">Cruise ship · ${esc(z.name.toLowerCase())}, about ${z.berths.toLocaleString('en-GB')} passengers</div>
     <h3>${esc(f.a.city)} → ${esc(f.b.city)}</h3>
-    <div class="big"><span style="font-size:.45em">at least </span>${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this voyage</div>
+    <div class="big"><span style="font-size:.45em">at least </span>${atLeastFmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this voyage</div>
     <dl class="kv">
       <dt>Distance by sea</dt><dd>${fmt(f.km, 0)} km</dd>
       <dt>Per passenger</dt><dd>${tonnes(c.share, 2, true)}</dd>
       <dt>Flying the same trip</dt><dd>${tonnes(fly.share, 2)}</dd>
 
     </dl>${treesBlock(c.total, true)}
-    <p>Per passenger, that is at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which roughly doubles their impact. Count only CO₂ for both and the cruise is about ${fmt(1.7 * c.share / fly.share, 1)}×.</p>
+    <p>Per passenger, that is at least <b style="color:var(--gold)">${atLeastFmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which adds about 70% to their impact. Count only CO₂ for both and the cruise is about ${fmt(1.69 * c.share / fly.share, 1)}×.</p>
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
@@ -1135,7 +1137,7 @@ function renderRealShipPanel(el, f, c) {
     <div class="small" style="color:#a9cbbf">Cruise ship · ${esc(v.line)} · ${f.pax.toLocaleString('en-GB')} passengers</div>
     <h3>${esc(v.name)}</h3>
     <p style="margin:.2em 0 .6em">${now}</p>
-    ${crCO2 ? `<div class="big"><span style="font-size:.45em">at least </span>${fmt(crCO2.total, 0)}<span style="font-size:.45em"> tonnes</span></div>
+    ${crCO2 ? `<div class="big"><span style="font-size:.45em">at least </span>${atLeastFmt(crCO2.total, 0)}<span style="font-size:.45em"> tonnes</span></div>
       <div>CO₂ for this cruise${cr.title ? `: ${esc(cr.title)}` : ''} (${esc(cr.start.slice(8))}/${esc(cr.start.slice(5, 7))} to ${esc(cr.end.slice(8))}/${esc(cr.end.slice(5, 7))})</div>` : ''}
     <dl class="kv">
       ${cr ? `<dt>Cruise distance by sea</dt><dd>${fmt(cr.km, 0)} km</dd><dt>Per passenger, whole cruise</dt><dd>${tonnes(crCO2.share, 2, true)}</dd>` : ''}
@@ -1143,7 +1145,7 @@ function renderRealShipPanel(el, f, c) {
       <dt>This leg, per passenger</dt><dd>${tonnes(c.share, 2, true)}</dd>
       <dt>Flying the same leg</dt><dd>${tonnes(fly.share, 2)}</dd>
     </dl>${treesBlock(crCO2 ? crCO2.total : c.total, true)}
-    <p>On this leg, each passenger emits at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> as much as flying it, even though the flight figure includes the extra warming from planes' vapour trails (contrails), which ships don't make.</p>
+    <p>On this leg, each passenger emits at least <b style="color:var(--gold)">${atLeastFmt(c.share / fly.share, 1)}×</b> as much as flying it, even though the flight figure includes the extra warming from planes' vapour trails (contrails), which ships don't make.</p>
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Position estimated from the ship's published itinerary (cruisetimetables.com), not tracked live; times are converted from local port time approximately. <a href="${esc(v.paxSource)}" target="_blank" rel="noopener" style="color:inherit">Passenger capacity source</a>.</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
@@ -1163,7 +1165,7 @@ function renderSummary() {
     ratio = op.length ? d3.mean(op, f => f.open ? f.co2.share / f.kmh : f.co2.share / f.km) / (M.GOV.pax.intl / 1000) : NaN;
   }
   const total = d3.sum(vis, f => f.co2.total);
-  $('#finding').textContent = isFinite(ratio) ? `Private-jet passengers on this map emit at least ${fmt(ratio, 0)} times more per km than airline passengers.` : 'Flights overhead right now, and what they emit.';
+  $('#finding').textContent = isFinite(ratio) ? `Private-jet passengers on this map emit at least ${atLeastFmt(ratio, 0)} times as much per km as airline passengers.` : 'Flights overhead right now, and what they emit.';
   const figs = [
     ['Aircraft in the air on the map', aircraft.length.toLocaleString('en-GB')],
     ['of identified flights are private jets', `${fmt(all.filter(f => f.cat === 'private').length / all.length * 100, 0)}%`, true],
@@ -1429,7 +1431,7 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
         const km = M.distanceKm(a, b), kmh = f.kmh || M.typeByCode[f.type].kmh;
         let progress = f.progress;
         if (f.lat != null) { const done = M.distanceKm(a, { lat: f.lat, lon: f.lon }); progress = done / Math.max(1, done + M.distanceKm({ lat: f.lat, lon: f.lon }, b)); }
-        return { ...f, a, b, km, kmh, progress: Math.min(0.999, progress + kmh * ageH / km), co2: M.journeyCO2(f.type, km, a, b),
+        return { ...f, a, b, km, kmh, progress: Math.min(0.999, progress + kmh * ageH / km), co2: M.journeyCO2(f.type, km, a, b, f.icao),
           interp: d3.geoInterpolate([a.lon, a.lat], [b.lon, b.lat]) };
       }
       if (f.lat == null) return null;
@@ -1437,7 +1439,7 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
       const span = 3000, start = [f.lon, f.lat], kmh = f.kmh || M.typeByCode[f.type].kmh;
       const interp = t => headingPoint(start, f.heading || 0, t * span);
       return { ...f, a: null, b: null, km: span, kmh, progress: Math.min(0.999, kmh * ageH / span), open: true,
-        co2: M.hourlyCO2(f.type, kmh), interp };
+        co2: M.hourlyCO2(f.type, kmh, f.icao), interp };
     }).filter(Boolean);
     const loaded = Date.parse(data.generated) || Date.now();
     flights.forEach(f => { if (f.est != null) f._lost = loaded; });
@@ -1820,8 +1822,8 @@ function playApproach(km, hit, ship, destOnly) {
 /* After each guess, one more fact about the journey appears above the game, each a little more
    telling than the last: what its CO2 means in trees, in driving, per person, how long it took,
    and finally how far it went. They are not labelled as hints; they are the point of the game. */
-const CAR_KG_PER_KM = 0.17;
-const SEA_KG_PER_TKM = 0.0161;   // container ship, average (UK government conversion factors 2023)   // average UK petrol or diesel car (UK government conversion factors: 0.165 petrol, 0.170 diesel)
+const CAR_KG_PER_KM = M.GOV.car;       // average car
+const SEA_KG_PER_TKM = M.GOV.sea;      // average container ship (both UK government 2026 factors)
 function gameFacts() {
   const c = game.co2, cruise = isCruise(), t = c.total;
   const trees = t * 1000 / TREE_KG_PER_YEAR, carKm = t * 1000 / CAR_KG_PER_KM;
@@ -1830,11 +1832,11 @@ function gameFacts() {
   const cargo = c.unit === 'tonne of cargo', per = 'per passenger';
   return [
     [`${fmt(trees, 0)} trees`, `would take a year to absorb ${cruise ? 'this voyage' : 'this flight'}'s CO₂.`, 'A mature tree absorbs about 22 kg of CO₂ a year (CPRE).'],
-    [`${fmt(carKm, 0)} km`, `of driving an average car gives off the same CO₂${carKm > 40075 ? `: ${fmt(carKm / 40075, 1)} times round the Earth` : ''}.`, 'About 0.17 kg of CO₂ per km (UK government conversion factors).'],
+    [`${fmt(carKm, 0)} km`, `of driving an average car gives off the same CO₂${carKm > 40075 ? `: ${fmt(carKm / 40075, 1)} times round the Earth` : ''}.`, 'About 0.166 kg of CO₂ per km (UK government conversion factors).'],
     cargo
       // Cargo: the same goods by container ship instead. Sea routes follow the coasts, so the voyage
-      // is taken as a third longer than the flight; 0.0161 kg CO2e per tonne-km is the UK government's
-      // average for a container ship (conversion factors 2023)
+      // is taken as a third longer than the flight; 0.01612 kg CO2e per tonne-km is the UK government's
+      // average for a container ship (conversion factors 2026)
       ? (() => {
           const goods = t / c.share, sea = goods * game.km * 1.33 * SEA_KG_PER_TKM / 1000;
           return [`${fmt(sea, sea < 1 ? 2 : 1)} tonnes by sea`, `if its ${fmt(goods, 0)} tonnes of cargo went by container ship instead: ${fmt(t / sea, 0)} times less CO₂, saving ${fmt(t - sea, t - sea < 10 ? 1 : 0)} tonnes.`, 'Container ship: about 0.016 kg of CO₂ per tonne per km (UK government conversion factors); the sea route is taken as a third longer than the flight.'];
@@ -1859,8 +1861,30 @@ function renderFacts(over) {
 /* The approach strip at the top of the game: with each guess the plane comes one step further
    down the glide path towards the runway. A win lands it and it rolls out along the runway; running
    out of guesses sends it round again, climbing away. Cruise puzzles use a ship sailing in to a quay. */
+let glideFor = null, glideTimer = null;
 function renderGlide(over, won) {
   const craft = $('#gl-craft'); if (!craft) return;
+  /* A new puzzle: the plane flies off to the right (taking off again if it had landed), then
+     comes back in from the far left for the new one. Anything that redraws the strip meanwhile
+     waits for it: the last state asked for is drawn when the plane returns. */
+  const puzzle = (game.daily ? 'd' : 'p') + game.idx + '-' + game.p.from + game.p.to;
+  if (glideTimer && puzzle === glideFor) { glideTimer.next = () => renderGlide(over, won); return; }
+  if (glideFor !== null && puzzle !== glideFor && !reduceMotionGame) {
+    const wasPlane = !$('#gl-plane').hasAttribute('hidden');
+    if (glideTimer) clearTimeout(glideTimer.id);
+    glideFor = puzzle;
+    const wait = { next: () => renderGlide(over, won) }; glideTimer = wait;
+    $('.glide').classList.remove('still'); $('#gl-note').textContent = '';
+    if (wasPlane) { craft.style.transition = 'transform 1.1s cubic-bezier(.5,0,.8,.6)'; craft.style.transform = 'translate(650px,18px) rotate(-9deg)'; }
+    wait.id = setTimeout(() => {
+      craft.style.transition = 'none'; craft.style.transform = 'translate(-40px,18px) rotate(0deg)';
+      craft.getBoundingClientRect();   // apply the jump before the next move is animated
+      craft.style.transition = '';
+      glideTimer = null; wait.next();
+    }, wasPlane ? 1150 : 0);
+    return;
+  }
+  glideFor = puzzle;
   const ship = isCruise(), n = game.guesses.length;
   $('#gl-plane').toggleAttribute('hidden', ship); $('#gl-ship').toggleAttribute('hidden', !ship);
   $('#gl-ground').toggleAttribute('hidden', ship); $('#gl-water').toggleAttribute('hidden', !ship);
@@ -2037,11 +2061,11 @@ function lessonText() {
   if (p.lesson.includes('{flyTimes}')) {
     // Cruise against flying the same trip: per passenger, government flight figures
     const fly = M.journeyCO2('A20N', M.distanceKm(game.a, game.b), game.a, game.b);
-    return p.lesson.replace('{flyTimes}', fmt(game.co2.share / fly.share, 1));
+    return p.lesson.replace('{flyTimes}', atLeastFmt(game.co2.share / fly.share, 1));
   }
   if (p.lesson.includes('{jetTimes}')) {
     const seat = M.journeyCO2('A20N', game.km, game.a, game.b);   // an airline seat on the same route
-    return p.lesson.replace('{jetTimes}', fmt(game.co2.share / seat.share, 0));
+    return p.lesson.replace('{jetTimes}', atLeastFmt(game.co2.share / seat.share, 0));
   }
   if (!p.train) return p.lesson;
   const n = x => x < 10 ? fmt(x, 1) : fmt(x, 0);
@@ -2060,10 +2084,10 @@ function renderReveal(won) {
     ? `<div><span class="small">The ship</span><b>${esc(cz.name)} cruise ship</b><span class="small">about ${cz.berths.toLocaleString('en-GB')} passengers</span></div>
       <div><span class="small">Distance by sea</span><b>${fmt(km, 0)} km</b><span class="small">${fmt(km / 1.852, 0)} nautical miles</span></div>`
     : `<div><span class="small">The aircraft</span><b>${esc(t.name)}</b><span class="small">${esc(z.name)} · ${esc(CAT_NAME[t.cat].toLowerCase())}</span></div>
-      <div><span class="small">Fuel burned</span><b>${fmt(M.LITRES_PER_MILE(t.code), 1)} litres per mile</b><span class="small">${fmt(M.litresPerKm(t.code), 1)} L/km of kerosene</span></div>`;
+      <div><span class="small">Distance flown</span><b>${fmt(km, 0)} km</b><span class="small">${fmt(km / 1.609344, 0)} miles</span></div>`;
   el.innerHTML = `<h3>${won ? 'Got it.' : 'Not this time.'} ${esc(a.city)} → ${esc(b.city)}</h3>
     <div class="plane-reveal">${boxes}</div>
-    <p>${fmt(km, 0)} km. ${co2.atLeast ? 'At least ' : ''}${fmt(co2.total, 1)} tonnes of CO₂ emitted in total, ${co2.atLeast ? 'at least' : 'about'} ${fmt(co2.share, 2)} tonnes per ${esc(co2.unit)}.</p>
+    <p>${fmt(km, 0)} km. ${co2.atLeast ? 'At least ' : ''}${(co2.atLeast ? atLeastFmt : fmt)(co2.total, 1)} tonnes of CO₂ emitted in total, ${co2.atLeast ? 'at least' : 'about'} ${(co2.atLeast ? atLeastFmt : fmt)(co2.share, 2)} tonnes per ${esc(co2.unit)}.</p>
     <p class="small">${esc(co2.basis)}.</p>
     <p><b>${esc(lessonText())}</b></p>${p.train ? `<p class="small">UK government figures, per passenger: flight ${fmt(km, 0)} km × ${M.GOV.pax.domestic} kg = ${fmt(co2.share * 1000, 0)} kg of CO₂; train (${esc(p.train.route)}) ${fmt(p.train.km, 0)} km × ${M.GOV.rail} kg = ${fmt(trainKg(), 0)} kg of CO₂.</p>` : ''}
     <p class="small">Played ${stats.played} · won ${stats.won} · streak ${stats.streak}</p>
@@ -2130,13 +2154,15 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
   const MODES = [
     ['Walk or cycle', () => 0, km => km <= 30],
     ['Train', () => 0.03092], ['Coach', () => 0.03948], ['Local bus', () => 0.10151, km => km <= 120],
-    ['Car', pp => 0.16591 / pp], ['Plane', () => 0.22928, km => km >= 150]
+    ['Car', pp => 0.16591 / pp], ['Plane', () => 0.22928, km => km >= 150, true]
   ];
   const km = $('#trip-km'), pp = $('#trip-pp'), out = $('#trip-bars');
   const draw = () => {
     const d = +km.value, n = +pp.value;
     $('#trip-kmv').textContent = d + ' km'; $('#trip-ppv').textContent = n;
-    const rows = MODES.filter(([, , ok]) => !ok || ok(d)).map(([name, f]) => [name + (name === 'Car' ? ` (${n})` : ''), f(n) * d]);
+    // For a named trip the plane goes airport to airport in a straight line, shorter than by land
+    const named = [...$('#trip-tool').querySelectorAll('[data-km]')].find(b => +b.dataset.km === d && b.dataset.fly);
+    const rows = MODES.filter(([, , ok]) => !ok || ok(d)).map(([name, f, , air]) => [name + (name === 'Car' ? ` (${n})` : ''), f(n) * (air && named ? +named.dataset.fly : d)]);
     const max = Math.max(...rows.map(r => r[1])), min = Math.min(...rows.map(r => r[1]));
     out.innerHTML = rows.map(([name, v]) => `<div class="${v === max ? 'worst' : v === min ? 'best' : ''}"><span>${name}</span><i style="width:${max ? Math.max(0.4, 100 * v / max) : 0}%"></i><b>${v === 0 ? '0' : v < 10 ? v.toFixed(1) : Math.round(v)} kg</b></div>`).join('')
       + (d > 30 ? '<p class="small" style="margin:4px 0 0">Walking and cycling hidden beyond 30 km; local buses beyond 120 km; flights under 150 km.</p>' : '');
@@ -2167,7 +2193,7 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
       tool.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.d === i)));
       const veg = DIETS[4][1] * 365, mine = yr[i][1], diff = mine - veg;
       $('#diet-line').innerHTML = diff > 1
-        ? `Going vegetarian would save about <b>${Math.round(diff).toLocaleString('en-GB')} kg</b> a year: as much CO₂ as driving an average car ${Math.round(diff / 0.166).toLocaleString('en-GB')} km, or what ${Math.round(diff / 22).toLocaleString('en-GB')} trees absorb in a year.`
+        ? `Going vegetarian would save about <b>${Math.round(diff).toLocaleString('en-GB')} kg</b> a year: as much CO₂ as driving an average car ${Math.round(diff / CAR_KG_PER_KM).toLocaleString('en-GB')} km, or what ${Math.round(diff / 22).toLocaleString('en-GB')} trees absorb in a year.`
         : i === 5 ? `A vegan diet emits about <b>${Math.round(veg - mine).toLocaleString('en-GB')} kg</b> a year less than a vegetarian one.` : `This is the vegetarian diet: <b>${Math.round(mine).toLocaleString('en-GB')} kg</b> a year.`;
     };
     tool.querySelectorAll('[data-d]').forEach(b => b.onclick = () => draw(+b.dataset.d));
@@ -2200,7 +2226,7 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
     vans.forEach((v, j) => v.classList.toggle('gone', j >= keep));
     $('#ship-trees').textContent = Math.round(TREES * LEVEL[i] / 100 / 1e6) + ' million';
     $('#ship-maths').textContent = '4.6 billion parcels × 0.4 kg CO₂ each' + (i ? ` × ${LEVEL[i]}% (${100 - LEVEL[i]}% less for waiting)` : '') + ' ÷ 22 kg absorbed per tree per year';
-    $('#ship-if').textContent = ['if every parcel went next day', 'if every parcel took 1 to 2 days longer', 'if every parcel took 3 to 4 days longer'][i];
+    $('#ship-if').textContent = ['if every parcel went next day', 'if every delivery could take 1 to 2 days longer', 'if every delivery could take 3 to 4 days longer'][i];
     $('#ship-pct').textContent = i ? (100 - LEVEL[i]) + '%' : 'Most';
     $('#ship-says').textContent = i ? 'less CO₂ than next-day delivery' : 'CO₂: next day is the most polluting choice';
     $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
