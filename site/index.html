@@ -338,6 +338,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .dots{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:14px 0;max-width:340px}
 .dots i{aspect-ratio:1;border-radius:50%;background:#55705d;transition:background .5s,transform .5s}
 .legend{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:4px;font-size:14px}.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.informed{border:0;padding:0;margin:12px 0 0}.informed legend{padding:0;margin-bottom:8px}.informed .seg{border:0}.informed .seg label{cursor:pointer;min-height:38px;display:flex;align-items:center;font-size:14px;padding:0 12px;border:1px solid #4a7a57;border-radius:10px;color:var(--lime)}.informed input{position:absolute;opacity:0;pointer-events:none}.informed .seg label span{display:block}.informed .seg label:has(input:checked){background:var(--lime,#dcfce4);color:#1f3a27}.informed .seg label:has(input:focus-visible){outline:2px solid var(--coral)}
 .tool-map{padding:10px}.tool-map iframe{width:100%;height:clamp(420px,62vh,640px);transition:height .25s;border:0;border-radius:10px;display:block;background:var(--g)}
 .tool-map .small{margin:8px 4px 2px}
 .ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.btnlink.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
@@ -559,6 +560,13 @@ ol li{margin-bottom:6px}
     <form class="review" id="review-form">
       <h2>Leave us a review</h2>
       <p>Did the site change how you think about flying, or about what you can do? Tell us, good or bad.</p>
+      <fieldset class="informed">
+        <legend>Do you feel more informed since visiting?</legend>
+        <div class="seg small-seg" role="group">
+          <label><input type="radio" name="informed" value="Yes definitely"><span>Yes, definitely</span></label><label><input type="radio" name="informed" value="Somewhat"><span>Somewhat</span></label><label><input type="radio" name="informed" value="No Definitely Not"><span>Definitely not</span></label>
+        </div>
+      </fieldset>
+      <p style="margin:14px 0 2px">Rate the site</p>
       <fieldset class="stars" aria-label="Rating out of 5">
         <legend class="vh">Rating out of 5</legend>
         <input type="radio" name="rate" id="r5" value="5"><label for="r5" title="5 stars">★</label>
@@ -614,7 +622,7 @@ ol li{margin-bottom:6px}
       <tr><td><b>How you heard about the site</b>, if you answer: one category such as "a friend" or "Instagram".</td>
         <td>To learn which outreach works. Legitimate interests; answering is optional.</td>
         <td>Counted anonymously by GoatCounter, as above.</td><td>As above.</td></tr>
-      <tr><td><b>Reviews</b> you choose to send: a star rating, an optional comment and how you heard about the site.</td>
+      <tr><td><b>Reviews</b> you choose to send: whether you feel more informed, a star rating, an optional comment and how you heard about the site.</td>
         <td>To evaluate the project; comments may be quoted without names in the project report. Your consent, by sending it.</td>
         <td>A Google Form owned by Finlay (Google may store it outside the UK).</td><td>Deleted by 31 August 2027.</td></tr>
       <tr><td><b>Emails</b> you send to the contact address.</td>

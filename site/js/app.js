@@ -1507,14 +1507,15 @@ if (CFG.CONTACT_EMAIL) $('#contact-mail').innerHTML = `Email <a href="mailto:${e
 // form post from another site; the reply can't be read, so a sent request counts as delivered.
 $('#review-form').addEventListener('submit', async e => {
   e.preventDefault();
-  const msg = $('#review-msg'), rate = ($('#review-form input[name=rate]:checked') || {}).value, text = $('#review-text').value.trim();
-  if (!rate && !text) { msg.textContent = 'Pick a star rating or write something first.'; return; }
+  const msg = $('#review-msg'), rate = ($('#review-form input[name=rate]:checked') || {}).value, text = $('#review-text').value.trim(), informed = ($('#review-form input[name=informed]:checked') || {}).value;
+  if (!rate && !text && !informed) { msg.textContent = 'Answer a question or write something first.'; return; }
   const F = CFG.REVIEW_FORM || {};
   if (!F.action) {
     msg.innerHTML = CFG.CONTACT_EMAIL ? `Reviews open soon. Until then, <a href="mailto:${esc(CFG.CONTACT_EMAIL)}?subject=${encodeURIComponent('Overhead review')}&body=${encodeURIComponent((rate ? rate + '/5\n' : '') + text)}">email it to us</a>.` : 'Reviews open soon.';
     return;
   }
   const body = new FormData();
+  if (informed && F.informed) body.append(F.informed, informed);
   if (rate && F.rating) body.append(F.rating, rate);
   if (text && F.comment) body.append(F.comment, text);
   if (F.heard) body.append(F.heard, store.get('overhead-heard', '') || 'not answered');
