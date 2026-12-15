@@ -1966,8 +1966,12 @@ function renderGuesses() {
    same size. On touch screens the map takes touches itself (as the live map does): one finger
    pans and two fingers pinch to zoom. Letting a first finger scroll the page and waiting for a
    second one didn't work, because by then the browser has already claimed the gesture. */
-let gameT = d3.zoomIdentity, gameMapArgs = null, gameBase = null;
-/* Panning east or west turns the world (it wraps round, with no edge); panning north or south
+let gameT = d3.zoomIdentity, gameMapArgs = null, gameBase = null, gameTurn = 0, gameProj = null, gamePtr = null;
+/* Panning east or west turns the world (it wraps round, with no edge); zooming turns it too, so
+   that the place under the pointer stays there. The projection's centre line always stays in the
+   middle of the frame: Equal Earth ends in a curved edge half a world either side of it, and when
+   zooming used to slide it out of the frame, that edge cut off whatever lay beyond. gameTurn is how
+   far the world has been turned from the fitted view, in degrees. Panning north or south
    stops where the top of the Arctic or the bottom of Antarctica meets the frame. EE holds Equal
    Earth's half-height (pole to equator) and width per radian of longitude at the equator, at
    scale 1, used to turn pixels into degrees and to find the poles. */
@@ -1981,28 +1985,57 @@ function gameEquatorY(t) {
 const gameZoom = d3.zoom().scaleExtent([1, 24])
   .constrain(t => gameBase ? d3.zoomIdentity.translate(t.x, gameEquatorY(t) - gameBase.ty * t.k).scale(t.k) : t)
   .filter(e => !e.button)
-  .on('zoom', e => { gameT = e.transform; if (gameMapArgs) drawGameMap(...gameMapArgs); });
+  .on('start', e => { gamePtr = gamePointer(e); })
+  .on('zoom', e => {
+    const was = gameProj, from = gamePtr, to = gamePointer(e), zoomed = e.transform.k !== gameT.k;
+    gameT = e.transform; gamePtr = to;
+    if (was && to) {
+      // The place that was under the pointer is put back under it, by turning the world. A second
+      // finger landing or lifting moves the pointer (their midpoint) without moving the map
+      const p0 = e.sourceEvent.type === 'wheel' || !from || from.n !== to.n ? to : from;
+      const a = lonUnder(was, p0), b = lonUnder(gameProjection(), to);
+      if (a !== null && b !== null) gameTurn += b - a;
+      else if (!zoomed) gameTurn += (to[0] - p0[0]) / (gameBase.s0 * gameT.k * EE.perRad) * 180 / Math.PI;
+      gameTurn = ((gameTurn + 540) % 360 + 360) % 360 - 180;
+    }
+    if (gameMapArgs) drawGameMap(...gameMapArgs);
+  });
+// The pointer (or the midpoint of the fingers) in map units, with how many there are
+function gamePointer(e) {
+  if (!e.sourceEvent) return null;
+  const ps = d3.pointers(e.sourceEvent, d3.select('#game-map').node()); if (!ps.length) return null;
+  return Object.assign([d3.mean(ps, p => p[0]), d3.mean(ps, p => p[1])], { n: ps.length });
+}
+// The longitude drawn at a point, or null if the point is outside the world
+function lonUnder(proj, p) {
+  const ll = proj.invert(p); if (!ll || !isFinite(ll[0]) || !isFinite(ll[1])) return null;
+  const q = proj(ll); return q && Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.5 ? ll[0] : null;
+}
+// The fitted view (gameBase) with the visitor's zoom and pan on top
+const gameProjection = () => d3.geoEqualEarth().scale(gameBase.s0 * gameT.k)
+  .translate([GAME_W / 2, gameEquatorY(gameT)]).rotate([gameTurn - gameBase.lon, 0]);
 d3.select('#game-map').call(gameZoom).on('dblclick.zoom', null);
-function resetGameZoom() { gameT = d3.zoomIdentity; d3.select('#game-map').call(gameZoom.transform, d3.zoomIdentity); }
+function resetGameZoom() { gameT = d3.zoomIdentity; gameTurn = 0; gamePtr = null; d3.select('#game-map').call(gameZoom.transform, d3.zoomIdentity); }
 
 function drawGameMap(land, over) {
   gameMapArgs = [land, over];
   const GW = 600, GH = 340, svgG = d3.select('#game-map');
   const guesses = game.guesses.map(([d]) => place(d));
   const pts = [game.a, ...guesses, ...(over ? [game.b] : [])].map(a => [a.lon, a.lat]);
-  // Fit the view to the points, padded by 20 degrees so a single airport is not zoomed in too far
-  const lons = pts.map(p => p[0]), lats = pts.map(p => p[1]);
-  const box = { type: 'MultiPoint', coordinates: [
-    [Math.max(-180, d3.min(lons) - 20), Math.max(-75, d3.min(lats) - 15)],
-    [Math.min(180, d3.max(lons) + 20), Math.min(80, d3.max(lats) + 15)]] };
-  const proj = d3.geoEqualEarth().fitExtent([[16, 16], [GW - 16, GH - 16]], box);
-  // Apply the user's zoom and pan on top of the fitted view: sideways movement turns the world
-  // (so it wraps), up and down moves it, kept between the poles
-  const [tx, ty] = proj.translate();
-  gameBase = { s0: proj.scale(), ty };
-  const s = proj.scale() * gameT.k;
-  proj.scale(s).translate([tx * gameT.k, gameEquatorY(gameT)])
-    .rotate([(gameT.x / (s * EE.perRad)) * 180 / Math.PI % 360, 0]);
+  /* Fit the view to the points, padded by 20 degrees so a single airport is not zoomed in too far.
+     The view is centred on the shortest stretch of longitude holding them all (found from the
+     widest empty gap between them), so points either side of the Pacific sit close together. */
+  const lons = pts.map(p => p[0]).sort(d3.ascending), lats = pts.map(p => p[1]);
+  let gap = -1, west = lons[0];
+  lons.forEach((l, i) => { const g = i ? l - lons[i - 1] : l + 360 - lons[lons.length - 1]; if (g > gap) { gap = g; west = l; } });
+  const half = Math.min(179.9, (360 - gap) / 2 + 20), lon = west + (360 - gap) / 2;
+  const south = Math.max(-75, d3.min(lats) - 15), north = Math.min(80, d3.max(lats) + 15);
+  // The corners, and the equator if it is in view, where the map is widest
+  const rows = south < 0 && north > 0 ? [south, 0, north] : [south, north];
+  const box = { type: 'MultiPoint', coordinates: rows.flatMap(la => [[lon - half, la], [lon + half, la]]) };
+  const fit = d3.geoEqualEarth().rotate([-lon, 0]).fitExtent([[16, 16], [GW - 16, GH - 16]], box);
+  gameBase = { s0: fit.scale(), ty: fit.translate()[1], lon };
+  const proj = gameProj = gameProjection();
   proj.clipExtent([[-4, -4], [GW + 4, GH + 4]]);   // nothing outside the frame is drawn
   const gp = d3.geoPath(proj);
   const P = a => proj([a.lon, a.lat]);
@@ -2034,7 +2067,9 @@ function drawGameMap(land, over) {
     const spots = [[x + 8, y - 7, 'start'], [x + 8, y + 16, 'start'], [x - 8, y - 7, 'end'], [x - 8, y + 16, 'end'], [x, y - 12, 'middle'], [x, y + 22, 'middle']];
     const boxOf = ([tx, ty, anc]) => { const x0 = anc === 'start' ? tx : anc === 'end' ? tx - w : tx - w / 2; return [x0 - 2, ty - h + 2, x0 + w + 2, ty + 4]; };
     const hit = b => placed.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-    const spot = spots.find(sp => !hit(boxOf(sp))) || spots[0];
+    // Best is clear of other labels and fully inside the frame; failing that, just inside, then just clear
+    const inside = b => b[0] >= 0 && b[2] <= GW && b[1] >= 0 && b[3] <= GH;
+    const spot = spots.find(sp => !hit(boxOf(sp)) && inside(boxOf(sp))) || spots.find(sp => inside(boxOf(sp))) || spots.find(sp => !hit(boxOf(sp))) || spots[0];
     placed.push(boxOf(spot));
     return `<circle class="${cls}" cx="${x}" cy="${y}" r="5"/><text class="glabel" x="${spot[0]}" y="${spot[1]}" text-anchor="${spot[2]}">${esc(text)}</text>`;
   };
