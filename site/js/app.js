@@ -15,16 +15,20 @@ const store = {
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Routing ---------- */
-const VIEWS = ['start', 'map', 'play', 'act', 'why', 'contact', 'privacy'];
+const VIEWS = ['start', 'map', 'play', 'act', 'about', 'contact', 'privacy'];
+const ALIAS = { why: 'about', sources: 'about' };   // #sources opens the About page at its list of sources; #why is its old address
 // ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
 const EMBED = new URLSearchParams(location.search).get('embed');
 let onShowMap = null;   // set once the map exists; redraws labels that could not be measured while hidden
-function route() {
-  const v = EMBED ? 'map' : VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'start';
+function route(e) {
+  const hash = location.hash.slice(1), to = ALIAS[hash] || hash, at = hash === 'sources' ? hash : to;
+  const v = EMBED ? 'map' : VIEWS.includes(to) ? to : 'start';
   document.querySelectorAll('[data-view]').forEach(s => { s.hidden = s.dataset.view !== v; });
-  document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + v ? 'page' : 'false'));
+  document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + (VIEWS.includes(to) ? at : v) ? 'page' : 'false'));
   if (v === 'map' && onShowMap) onShowMap();
-  if (!EMBED) track('/' + v, true);
+  if (!EMBED) track('/' + (hash === 'sources' ? hash : v), true);
+  // Each tab opens at its top, and Sources at its heading
+  if (e) hash === 'sources' ? $('#sources').scrollIntoView() : scrollTo(0, 0);
 }
 
 /* ---------- Infometrics ----------
@@ -1572,8 +1576,12 @@ function startPuzzle(idx, daily) {
   $('#reveal').hidden = true; $('#g-msg').textContent = ''; $('#g-dest').value = ''; $('#g-type').value = ''; destChosen = null;
   renderGuesses();
 }
+let recent = [];   // puzzles played lately
 function practice() {
-  let i; do { i = Math.floor(Math.random() * PUZZLES.length); } while (PUZZLES.length > 1 && i === game.idx);
+  // At random, but not today's daily puzzle (it would give it away) or any of the last forty
+  recent = recent.concat(game.idx).slice(-40);
+  const left = PUZZLES.map((_, n) => n).filter(n => n !== todayIdx && !recent.includes(n));
+  const i = left[Math.floor(Math.random() * left.length)];
   startPuzzle(i, false);
   $('#view-play').scrollIntoView({ behavior: 'smooth' });
 }
@@ -1793,14 +1801,27 @@ function playApproach(km, hit, ship, destOnly) {
     for (let x = -83; x < 80; x += 22) ctx.fillRect(x, -1, 12, 2);                                                         // centreline
     ctx.restore();
   };
+  // The sea under a ship: rows of short crests rolling to the left, each row a little out of step,
+  // fading out towards the edge like the water itself
+  const waves = t => {
+    ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    for (let row = 0; row < 13; row++) {
+      const y = 20 + row * 30, shift = (t * (0.018 + (row % 3) * 0.005) + row * 37) % 56, swell = 3 + 1.5 * Math.sin(t / 420 + row * 1.7);
+      for (let x = -56 - shift; x < S + 56; x += 56) {
+        const a = 0.5 * Math.max(0, 1 - Math.hypot(x + 14 - cx, y - cy) / 190); if (a < 0.02) continue;
+        ctx.strokeStyle = `rgba(190,232,240,${a})`; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 7, y - swell * 1.6, x + 14, y); ctx.quadraticCurveTo(x + 21, y + swell * 0.8, x + 28, y); ctx.stroke();
+      }
+    }
+  };
   const frame = now => {
     if (done) return;
     if (last === null) last = now;
     const t = now - last;
     ctx.clearRect(0, 0, S, S);
     // Ground: a soft disc of land around the destination
-    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 200); g.addColorStop(0, C.land); g.addColorStop(1, 'rgba(61,107,72,0)');
+    const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 200); g.addColorStop(0, ship ? '#23647a' : C.land); g.addColorStop(1, ship ? 'rgba(35,100,122,0)' : 'rgba(61,107,72,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+    if (ship) waves(t);
     const onApproach = hit && t > T_IN + T_ORBIT;
     if (hit && !ship) runway(Math.min(1, Math.max(0, (t - T_IN - T_ORBIT * 0.7) / 350)));
     // The orbit ring, and the destination
@@ -1892,7 +1913,7 @@ function renderGlide(over, won) {
   glideFor = puzzle;
   const ship = isCruise(), n = game.guesses.length;
   $('#gl-plane').toggleAttribute('hidden', ship); $('#gl-ship').toggleAttribute('hidden', !ship);
-  $('#gl-ground').toggleAttribute('hidden', ship); $('#gl-water').toggleAttribute('hidden', !ship);
+  $('#gl-ground').toggleAttribute('hidden', ship); $('#gl-water').toggleAttribute('hidden', !ship); $('#gl-waves').toggleAttribute('hidden', !ship);
   $('#gl-path').toggleAttribute('hidden', ship);
   /* How far along: how close the best guess so far is to the answer, on the same scale as the
      circling animation (0 for 20,000 km away, 1 for the right place). Without a guess it starts
@@ -2107,7 +2128,11 @@ function lessonText() {
     const seat = M.journeyCO2('A20N', game.km, game.a, game.b);   // an airline seat on the same route
     return p.lesson.replace('{jetTimes}', atLeastFmt(game.co2.share / seat.share, 0));
   }
-  if (!p.train) return p.lesson;
+  // The rest: the share of one passenger (or one tonne of goods), as a weight and as driving, and
+  // air freight against a container ship (its route a third longer than the flight)
+  const share = game.co2.share, words = { carKm: () => fmt(share * 1000 / CAR_KG_PER_KM, 0), kg: () => fmt(share * 1000, 0), returnKg: () => fmt(share * 2000, 0),
+    return: () => fmt(share * 2, 1), share: () => fmt(share, 1), seaTimes: () => fmt(share * 1000 / (game.km * 1.33 * SEA_KG_PER_TKM), 0) };
+  if (!p.train) return p.lesson.replace(/\{(\w+)\}/g, (m, k) => words[k] ? words[k]() : m);
   const n = x => x < 10 ? fmt(x, 1) : fmt(x, 0);
   return p.lesson.replace('{trainTimes}', n(game.co2.share * 1000 / trainKg()));
 }
@@ -2394,7 +2419,30 @@ $('#review-form').addEventListener('submit', async e => {
 }
 
 /* ---------- MP letter ---------- */
-const LF = ['l-place', 'l-msg', 'a-ffl', 'a-pj', 'a-cargo', 'a-cruise'];
+/* The policies the letter page asks about, in order. t: the policy; d: what it would do; f: a fact to
+   use, with its source. Facts checked on 15 December 2026, including what is already law, so nobody
+   asks their MP for something that has been done. Add one here and it joins the questions. */
+const SRC = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+const ISSUES = [
+  { id: 'ffl', g: 'Flying', t: 'A frequent flyer levy that multiplies with every flight', d: 'Your first return flight each year is free of it. After that it doubles each time: for example £25 on the second, £50 on the third, £100 on the fourth, £800 on the seventh.', f: `15% of people in the UK take 70% of the flights (${SRC('https://www.creds.ac.uk/publications/elite-status-global-inequalities-in-flying/', 'Possible')}).` },
+  { id: 'pj', g: 'Flying', t: 'A levy on private flights', d: 'A charge on every private jet flight, full or empty, big enough to match its pollution.', f: `A private jet carries 4.7 people on average when it carries anyone, and 41% fly empty (${SRC('https://www.transportenvironment.org/uploads/files/202209_private_jets_FINAL_with_addendum_2024-05-07-140647_xczq.pdf', 'Transport & Environment')}). A higher passenger tax will cover all private jets of 5.7 tonnes or more from ${SRC('https://www.gov.uk/government/publications/air-passenger-duty-and-private-jets', 'April 2027')}, so ask your MP to go further.` },
+  { id: 'fuel', g: 'Flying', t: 'Tax jet fuel as petrol is taxed', d: 'Drivers pay duty on every litre. Airlines would too.', f: `Aviation fuel incurs no duty and plane tickets carry no VAT, in the ${SRC('https://www.gov.uk/government/consultations/reform-of-air-passenger-duty-for-private-jets/outcome/reform-of-air-passenger-duty-for-private-jets-consultation-response', "Treasury's own words")}.` },
+  { id: 'short', g: 'Flying', t: 'A levy on flights where a train will do', d: 'A charge on short flights within Britain where there is a good rail route, spent on cheaper train tickets.', f: `A train emits about a seventh as much CO₂ per passenger as a UK domestic flight over the same distance (${SRC('https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026', 'UK government, 2026')}).` },
+  { id: 'plastic', g: 'Plastic', t: 'A levy on single-use plastic', d: 'A charge on throwaway packaging, bottles, cups and wrapping, so that the wasteful option stops being the cheapest.', f: `Charging for plastic bags cut their use at England's main supermarkets by 98%, from 7.6 billion a year to ${SRC('https://www.gov.uk/government/publications/carrier-bag-charge-summary-of-data-in-england/single-use-plastic-carrier-bags-charge-data-for-england-2025-to-2026', '126 million')}.` },
+  { id: 'refill', g: 'Plastic', t: 'Refills and loose food in every big supermarket', d: 'Large shops would have to sell fruit and vegetables loose, and offer refills of everyday goods.', f: `Only 9% of the world's plastic waste is recycled (${SRC('https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html', 'OECD')}). A 20p deposit on drinks bottles and cans starts in ${SRC('https://www.daera-ni.gov.uk/articles/extended-producer-responsibility-deposit-return-scheme', 'October 2027')}, but other packaging isn't covered by it.` },
+  { id: 'nextday', g: 'Deliveries', t: 'A levy on next-day delivery', d: 'A small charge on the fastest deliveries, with slower ones free of it. Medicines and other essentials would be exempt.', f: `Waiting one to two days longer can cut a delivery's CO₂ by 36%, and three to four days by 56%, says an MIT researcher (${SRC('https://www.pbs.org/newshour/nation/fast-shipping-has-environmental-impact-as-delivery-becomes-more-polluting', 'Associated Press')}).` },
+  { id: 'label', g: 'Deliveries', t: 'Show the CO₂ of each delivery option at checkout', d: 'Online shops would have to show it beside the price, with the slowest option chosen by default.', f: `The UK sent and received 4.6 billion parcels in 2025/26 (${SRC('https://www.ofcom.org.uk/post/market-performance/ofcom-reviews-consumer-protections-for-parcel-deliveries', 'Ofcom')}).` },
+  { id: 'cargo', g: 'Deliveries', t: 'A carbon price on goods flown in', d: 'Goods that arrive by air would pay for the extra pollution, unless they are urgent, such as medicines.', f: `On an international flight, moving a tonne of goods emits at least 55 times as much CO₂ as moving it the same distance by container ship (${SRC('https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026', 'UK government, 2026')}).` },
+  { id: 'cruise', g: 'Cruises', t: 'Make cruise ships pay for the whole voyage', d: 'A levy on cruises from UK ports that covers the trip abroad, and a rule to plug in to clean power when docked.', f: `Since July 2026 ships pay for emissions on trips between UK ports and while in port, but ${SRC('https://www.gov.uk/government/consultations/uk-ets-scope-expansion-maritime-sector', 'not for international voyages')}. Europe's 218 cruise ships emitted more sulphur oxides in 2022 than a billion cars (${SRC('https://transportenvironment.org/uploads/files/2023-Cruise-ship-study.pdf', 'Transport & Environment')}).` },
+  { id: 'fares', g: 'Getting around', t: 'Cheaper trains and buses', d: 'Fares low enough that public transport costs less than driving or flying, paid for by the levies above.', f: `Transport within the UK is the source of 31% of its greenhouse gas emissions (${SRC('https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release', 'UK government, 2025 figures')}).` },
+  { id: 'walk', g: 'Getting around', t: 'Safe walking and cycling routes in every town', d: 'Protected cycle lanes and pavements, starting with the way to school.', f: `An average car emits 0.166 kg of CO₂ for every kilometre (${SRC('https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026', 'UK government, 2026')}). Walking and cycling burn no fuel at all.` },
+  { id: 'homes', g: 'Homes', t: 'Insulate cold homes', d: 'Grants to insulate homes, starting with the people who struggle most to heat them. It cuts bills as well as emissions.', f: `Buildings and the products used in them are the source of 22% of the UK's greenhouse gas emissions, mostly from burning fuel in homes (${SRC('https://www.gov.uk/government/statistics/provisional-uk-greenhouse-gas-emissions-statistics-2025/2025-uk-greenhouse-gas-emissions-provisional-figures-statistical-release', 'UK government, 2025 figures')}).` },
+  { id: 'food', g: 'Food', t: 'A good plant-based meal on every public menu', d: 'Schools, hospitals and council canteens would offer one every day, beside the other choices.', f: `Vegans' diets have about a quarter of the greenhouse gas emissions of high meat-eaters' (${SRC('https://pmc.ncbi.nlm.nih.gov/articles/PMC10365988', 'Nature Food')}, 55,504 people in the UK).` },
+  { id: 'ads', g: 'Big polluters', t: 'End advertising for fossil fuels', d: 'A national ban on adverts for the most polluting products and companies, as there is for tobacco.', f: `Edinburgh and Sheffield have ended them on ${SRC('https://www.ox.ac.uk/news/2025-07-08-expert-comment-would-ban-fossil-fuel-advertising-usher-new-era-corporate', 'council-owned billboards')}. The government said in 2024 that it had ${SRC('https://www.parallelparliament.co.uk/petitions/700024/ban-fossil-fuel-advertising-and-sponsorship', 'no plans')} for a national ban.` },
+  { id: 'pays', g: 'Big polluters', t: 'Make fossil fuel companies pay for climate damage', d: 'A levy on the largest producers, spent on flood defences and on helping people with the cost of change.', f: `100 fossil fuel producers are linked to 71% of industrial greenhouse gas emissions since 1988 (${SRC('https://www.cdp.net/en/articles/media/new-report-shows-just-100-companies-are-source-of-over-70-of-emissions', 'CDP')}).` },
+  { id: 'young', g: 'Young people', t: 'Climate education, and support for climate anxiety', d: 'Every school would teach what can be done, not only what is going wrong, with support for pupils who are struggling.', f: `75% of 16 to 25-year-olds surveyed in ten countries said the future is frightening (${SRC('https://pubmed.ncbi.nlm.nih.gov/34895496/', 'The Lancet Planetary Health')}).` }
+];
+const LF = ['l-place', 'l-msg'];
 // The draft (postcode, chosen points, message) is only kept for this browser tab, so it survives a
 // reload but is wiped when the tab closes. It never leaves the device unless the visitor copies it.
 const draft = {
@@ -2403,6 +2451,8 @@ const draft = {
 };
 try { localStorage.removeItem('overhead-letter'); localStorage.removeItem('overhead-copies'); localStorage.removeItem('overhead-proj'); } catch {}   // from older versions
 const saved = draft.get();
+const votes = { a: {}, done: [], at: 0, ...(saved.votes || {}) };
+const yesIds = () => ISSUES.filter(q => votes.a[q.id] === 'y').map(q => q.id);
 LF.forEach(id => { const el = $('#' + id); if (el && id in saved) el.type === 'checkbox' ? el.checked = saved[id] : el.value = saved[id]; });
 
 /* WriteToThem's rules for campaigns: no pre-written text (identical messages are blocked), the
@@ -2421,27 +2471,27 @@ function wttLink() {
 const words = t => t.toLowerCase().replace(/[^a-z0-9%£ ]+/g, ' ').split(/\s+/).filter(Boolean);
 function copiedChunk(msg) {
   const m = ' ' + words(msg).join(' ') + ' ';
-  for (const el of document.querySelectorAll('.points label')) {
-    const w = words(el.textContent);
+  for (const q of ISSUES) {
+    const w = words(`${q.t} ${q.d} ${q.f.replace(/<[^>]+>/g, '')}`);
     for (let i = 0; i + 8 <= w.length; i++) if (m.includes(' ' + w.slice(i, i + 8).join(' ') + ' ')) return true;
   }
   return false;
 }
 function renderLetter() {
   const msg = $('#l-msg').value, n = words(msg).length, low = msg.toLowerCase();
-  const asked = ['a-ffl', 'a-pj', 'a-cargo', 'a-cruise'].filter(id => $('#' + id).checked);
+  const asked = yesIds(), left = asked.filter(id => !votes.done.includes(id)).length;
   const guide = [
     [/\b(live|living|constituen|grew up|my (town|village|city|area))/.test(low), 'Say that you live in the constituency, and where'],
     [n >= 40, 'Say why this matters to you: something you have seen, or worry about'],
-    [asked.length > 0 && /\b(levy|tax|price|pricing|cost|cruise|freight|jet|flyer|flier|frequent)/.test(low), asked.length ? 'Make the point' + (asked.length > 1 ? 's' : '') + ' you picked, in your own words' : 'Pick at least one point to make'],
+    [asked.length > 0 && !left, asked.length ? `Make your points in your own words, ticking each one off as you go${left ? ` (${left} left)` : ''}` : 'Answer the questions in step 2 to build your list of points'],
     [/\?|\b(where you stand|your view|respond|reply|let me know|tell me)\b/.test(low), 'Ask your MP a direct question, so they have to reply']
   ];
   $('#guide').innerHTML = guide.map(([ok, t]) => `<li class="${ok ? 'done' : ''}">${t}</li>`).join('');
   $('#msg-check').textContent = !n ? '' : copiedChunk(msg)
-    ? 'Some of this is word for word from the points above. Put it in your own words, or WriteToThem may block it as a copied message.'
+    ? 'Some of this is word for word from the list of policies. Put it in your own words, or WriteToThem may block it as a copied message.'
     : n < 40 ? `${n} words so far. A short paragraph or two is plenty.` : `${n} words. Looks good: copy it, then open WriteToThem.`;
   $('#wtt').href = wttLink();
-  const s = {}; LF.forEach(id => { const el = $('#' + id); s[id] = el.type === 'checkbox' ? el.checked : el.value; });
+  const s = { votes }; LF.forEach(id => { const el = $('#' + id); s[id] = el.type === 'checkbox' ? el.checked : el.value; });
   draft.set(s);
 }
 $('#letter-form').addEventListener('input', renderLetter);
@@ -2489,7 +2539,80 @@ async function findMP() {
     } catch { status.textContent = `Constituency: ${con}. WriteToThem will show you your MP.`; }
   } catch { lookupFor = ''; status.textContent = "Couldn't look that up just now, but WriteToThem will find your MP from your postcode."; }
 }
-renderLetter();
+/* Step 2 asks about each policy in turn, yes or no. The ones with a yes are then listed beside the
+   message box, to be ticked off as they are written about. votes.a holds the answers, votes.done the
+   ticked ones in the order they were ticked, and votes.at the question being asked (past the last
+   one, the list is shown). All of it is kept with the letter draft, in this browser tab only. */
+const svEl = $('#survey'), ptsEl = $('#pts');
+function renderSurvey(focus) {
+  const n = ISSUES.length, listing = votes.at >= n;
+  svEl.hidden = listing; $('#points').hidden = !listing;
+  $('#pts-title').textContent = listing ? 'Your points' : 'What should Parliament talk about?';
+  if (listing) { renderPoints(); if (focus) $('#pts-title').closest('.act').scrollIntoView({ block: 'start', behavior: reduceMotionGame ? 'auto' : 'smooth' }); return; }
+  const q = ISSUES[votes.at], yes = yesIds().length, a = votes.a[q.id];
+  svEl.innerHTML = `<div class="sv-top"><span>${esc(q.g)}</span><span>${votes.at + 1} of ${n}</span></div>
+    <div class="sv-bar"><i style="width:${100 * votes.at / n}%"></i></div>
+    <p class="sv-q">Should this be brought up in Parliament?</p>
+    <h4 tabindex="-1">${esc(q.t)}</h4><p>${esc(q.d)}</p><p class="fact">${q.f}</p>
+    <div class="sv-btns"><button type="button" data-a="y" aria-pressed="${a === 'y'}">Yes</button><button type="button" data-a="n" aria-pressed="${a === 'n'}">No</button></div>
+    <div class="sv-nav"><button type="button" class="ghostbtn" data-go="back"${votes.at ? '' : ' disabled style="visibility:hidden"'}>Back</button><button type="button" class="ghostbtn" data-go="end">${yes ? `Finish with ${yes} point${yes === 1 ? '' : 's'}` : 'Skip the questions'}</button></div>`;
+  if (focus) svEl.querySelector('h4').focus({ preventScroll: true });
+}
+svEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.a) {
+    const id = ISSUES[votes.at].id; votes.a[id] = b.dataset.a;
+    if (b.dataset.a === 'n') votes.done = votes.done.filter(x => x !== id);
+    votes.at++;
+    if (votes.at >= ISSUES.length) track('letter/questions-answered');   // that they were answered, never the answers
+  } else votes.at = b.dataset.go === 'back' ? votes.at - 1 : ISSUES.length;
+  renderSurvey(true); renderLetter();
+});
+$('#pts-change').onclick = () => { votes.at = 0; renderSurvey(true); renderLetter(); };
+
+// The list: points still to make first, in the order asked, then those ticked off
+function renderPoints() {
+  const yes = yesIds(), order = yes.filter(id => !votes.done.includes(id)).concat(votes.done.filter(id => yes.includes(id)));
+  $('#pts-how').textContent = !yes.length ? "You haven't said yes to anything yet. Change your answers, or write about something of your own."
+    : 'Put each of these in your own words in your message, then tick it off. WriteToThem blocks letters that copy the same sentences.' + (yes.length > 4 ? ` You have ${yes.length}: a short letter about the two or three that matter most to you works best, and you can always write again.` : '');
+  ptsEl.innerHTML = order.map(id => {
+    const q = ISSUES.find(x => x.id === id), d = votes.done.includes(id);
+    return `<li data-id="${id}"${d ? ' class="done"' : ''}><label><input type="checkbox"${d ? ' checked' : ''}><b>${esc(q.t)}</b></label><span class="fact">${q.f}</span></li>`;
+  }).join('');
+}
+/* Ticking a point off: it turns a solid bright green and shrinks to nothing towards its left edge,
+   which stays where it is; the points below close up; then it grows back out of the same edge at the
+   bottom of the list, darkening to its crossed-out colour. Unticking does the same on the way back up. */
+const PT_BRIGHT = '#3ddc84', PT_SHRINK = 380, PT_GROW = 460;
+async function movePoint(li, done) {
+  const id = li.dataset.id, box = li.querySelector('input');
+  votes.done = votes.done.filter(x => x !== id); if (done) votes.done.push(id);
+  renderLetter();
+  const place = () => {
+    li.classList.toggle('done', done);
+    // Done goes last; not done goes back to its place among the points still to make
+    const rank = x => ISSUES.findIndex(q => q.id === x.dataset.id);
+    const before = done ? null : [...ptsEl.children].find(x => x !== li && (x.classList.contains('done') || rank(x) > rank(li)));
+    ptsEl.insertBefore(li, before || null);
+  };
+  if (reduceMotionGame || !li.animate) { place(); box.focus({ preventScroll: true }); return; }
+  box.disabled = true;
+  const inner = [...li.children], colour = () => getComputedStyle(li).backgroundColor, from = colour();
+  inner.forEach(x => x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: PT_SHRINK * 0.3, fill: 'forwards' }));
+  const shrink = li.animate([{ transform: 'scaleX(1)', backgroundColor: from }, { transform: 'scaleX(1)', backgroundColor: PT_BRIGHT, offset: 0.3 }, { transform: 'scaleX(0)', backgroundColor: PT_BRIGHT }], { duration: PT_SHRINK, easing: 'ease-in', fill: 'forwards' });
+  await shrink.finished.catch(() => {});
+  if (!li.isConnected) return;   // the list was redrawn meanwhile
+  const was = new Map([...ptsEl.children].map(x => [x, x.offsetTop]));
+  place();
+  for (const x of ptsEl.children) { const dy = was.get(x) - x.offsetTop; if (x !== li && dy) x.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 260, easing: 'ease-out', composite: 'add' }); }
+  const to = (shrink.cancel(), colour());
+  const grow = li.animate([{ transform: 'scaleX(0)', backgroundColor: PT_BRIGHT }, { transform: 'scaleX(1)', backgroundColor: PT_BRIGHT, offset: 0.65 }, { transform: 'scaleX(1)', backgroundColor: to }], { duration: PT_GROW, delay: 240, easing: 'ease-out', fill: 'backwards' });
+  inner.forEach(x => { x.getAnimations().forEach(a => a.cancel()); x.animate([{ opacity: 0 }, { opacity: 0, offset: 0.65 }, { opacity: 1 }], { duration: PT_GROW, delay: 240, fill: 'backwards' }); });
+  await grow.finished.catch(() => {});
+  box.disabled = false; if (document.activeElement === document.body) box.focus({ preventScroll: true });
+}
+ptsEl.addEventListener('change', e => { const li = e.target.closest('li'); if (li) movePoint(li, e.target.checked); });
+renderSurvey(); renderLetter();
 $('#l-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findMP(); } });
 // Looks up on its own once a complete postcode has been typed
 let pcTimer;

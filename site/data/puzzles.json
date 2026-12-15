@@ -108,6 +108,1422 @@
    "to": "KTN",
    "size": "large",
    "lesson": "Alaska cruises sail some of the most fragile waters on Earth. Per passenger, even the lowest estimate is {flyTimes} times flying there."
+  },
+  {
+   "from": "SYD",
+   "to": "LAX",
+   "type": "B789",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "JFK",
+   "to": "SFO",
+   "type": "A21N",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "CPH",
+   "to": "TLL",
+   "size": "medium",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "FCO",
+   "to": "JFK",
+   "type": "A359",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "LBG",
+   "to": "LTN",
+   "type": "C56X",
+   "lesson": "Private jet or airliner, the distance is the same. Each person on this one emitted at least {jetTimes} times as much CO₂ as an airline passenger would."
+  },
+  {
+   "from": "SIN",
+   "to": "SYD",
+   "type": "B744F",
+   "lesson": "The same goods by container ship would emit about {seaTimes} times less CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "NBO",
+   "type": "B789",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "LHR",
+   "to": "SIN",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "SIN",
+   "to": "PKL",
+   "size": "xl",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "YYZ",
+   "to": "YVR",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "FRA",
+   "to": "JFK",
+   "type": "B789",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "GLA",
+   "to": "DXB",
+   "type": "A388",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "ATH",
+   "to": "JTR",
+   "type": "AT76",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "TEB",
+   "to": "BOS",
+   "type": "C56X",
+   "lesson": "Shared between a handful of people, this flight cost at least {jetTimes} times an airline seat's CO₂ per passenger."
+  },
+  {
+   "from": "LHR",
+   "to": "CPT",
+   "type": "A359",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "GLS",
+   "to": "CZM",
+   "size": "xl",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "PVG",
+   "to": "AMS",
+   "type": "B744F",
+   "lesson": "Air freight is the price of speed: about {seaTimes} times the CO₂ of sending the same goods by sea."
+  },
+  {
+   "from": "MAN",
+   "to": "JFK",
+   "type": "A21N",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "LHR",
+   "to": "CPH",
+   "type": "A20N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "CDG",
+   "to": "IST",
+   "type": "A21N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "BOS",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "TRS",
+   "to": "DBV",
+   "size": "medium",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "MAN",
+   "to": "SIN",
+   "type": "A359",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "EDI",
+   "to": "AMS",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "FAB",
+   "to": "NCE",
+   "type": "GLF6",
+   "lesson": "At least {jetTimes} times the CO₂ of an airline seat on the same route, and 41% of private flights carry nobody at all."
+  },
+  {
+   "from": "PEK",
+   "to": "LAX",
+   "type": "B77W",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "AKL",
+   "to": "SFO",
+   "type": "B789",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "DEL",
+   "to": "DXB",
+   "type": "A21N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "MEM",
+   "to": "ANC",
+   "type": "B77L",
+   "lesson": "Each tonne of goods on board was responsible for {share} tonnes of CO₂. By sea it would be about {seaTimes} times less."
+  },
+  {
+   "mode": "cruise",
+   "from": "CPH",
+   "to": "DVR",
+   "size": "large",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "LIM",
+   "to": "SCL",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "HEL",
+   "to": "AMS",
+   "type": "E190",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "MAD",
+   "to": "EZE",
+   "type": "A359",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "GVA",
+   "to": "NCE",
+   "type": "C56X",
+   "lesson": "Private jet or airliner, the distance is the same. Each person on this one emitted at least {jetTimes} times as much CO₂ as an airline passenger would."
+  },
+  {
+   "from": "LHR",
+   "to": "HKG",
+   "type": "A359",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "FLL",
+   "to": "CZM",
+   "size": "xl",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "DXB",
+   "to": "CPT",
+   "type": "B77W",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "EDI",
+   "to": "JFK",
+   "type": "A21N",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "JFK",
+   "to": "MEX",
+   "type": "A21N",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "MAN",
+   "to": "TFS",
+   "type": "B738",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "HKG",
+   "to": "DXB",
+   "type": "B744F",
+   "lesson": "The same goods by container ship would emit about {seaTimes} times less CO₂."
+  },
+  {
+   "from": "HKG",
+   "to": "BKK",
+   "type": "A359",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "OSL",
+   "to": "KEL",
+   "size": "large",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "FRA",
+   "to": "GRU",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "FAB",
+   "to": "EDI",
+   "type": "C56X",
+   "lesson": "Shared between a handful of people, this flight cost at least {jetTimes} times an airline seat's CO₂ per passenger."
+  },
+  {
+   "from": "DUB",
+   "to": "JFK",
+   "type": "A21N",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "JFK",
+   "to": "LAX",
+   "type": "A21N",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "NCE",
+   "to": "LHR",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "BCN",
+   "to": "PMI",
+   "size": "large",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "FRA",
+   "to": "SIN",
+   "type": "A388",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "ANC",
+   "to": "ORD",
+   "type": "B744F",
+   "lesson": "Air freight is the price of speed: about {seaTimes} times the CO₂ of sending the same goods by sea."
+  },
+  {
+   "from": "SYD",
+   "to": "HNL",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "TEB",
+   "to": "MIA",
+   "type": "GLF6",
+   "lesson": "At least {jetTimes} times the CO₂ of an airline seat on the same route, and 41% of private flights carry nobody at all."
+  },
+  {
+   "from": "HKG",
+   "to": "LAX",
+   "type": "B77W",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "BUD",
+   "to": "LHR",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "YVR",
+   "to": "KTN",
+   "size": "large",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "MIA",
+   "to": "LIM",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "ICN",
+   "to": "NRT",
+   "type": "B789",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "SYD",
+   "type": "A388",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "FLR",
+   "to": "AMS",
+   "type": "E190",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "DBV",
+   "to": "PIR",
+   "size": "large",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "KEF",
+   "to": "JFK",
+   "type": "B738",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "LTN",
+   "to": "DUB",
+   "type": "C56X",
+   "lesson": "Private jet or airliner, the distance is the same. Each person on this one emitted at least {jetTimes} times as much CO₂ as an airline passenger would."
+  },
+  {
+   "from": "DEN",
+   "to": "LAS",
+   "type": "B738",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "EDI",
+   "to": "DXB",
+   "type": "B77W",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "DOH",
+   "to": "LAX",
+   "type": "A359",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "SIN",
+   "to": "HKT",
+   "size": "xl",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "STN",
+   "to": "BCN",
+   "type": "B738",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "AMS",
+   "to": "CPT",
+   "type": "B77W",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "CZM",
+   "to": "MIA",
+   "size": "xl",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "LHR",
+   "to": "DEL",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "IST",
+   "to": "DXB",
+   "type": "B77W",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "ATL",
+   "to": "LAX",
+   "type": "A21N",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "ORD",
+   "to": "FRA",
+   "type": "B744F",
+   "lesson": "Each tonne of goods on board was responsible for {share} tonnes of CO₂. By sea it would be about {seaTimes} times less."
+  },
+  {
+   "from": "CDG",
+   "to": "JFK",
+   "type": "B77W",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "SIN",
+   "to": "HKG",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "MLA",
+   "to": "PIR",
+   "size": "medium",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "EDI",
+   "to": "FCO",
+   "type": "B738",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "LTN",
+   "to": "DXB",
+   "type": "GL7T",
+   "lesson": "Shared between a handful of people, this flight cost at least {jetTimes} times an airline seat's CO₂ per passenger."
+  },
+  {
+   "from": "ICN",
+   "to": "LAX",
+   "type": "A388",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "FAB",
+   "to": "OLB",
+   "type": "GLF6",
+   "lesson": "At least {jetTimes} times the CO₂ of an airline seat on the same route, and 41% of private flights carry nobody at all."
+  },
+  {
+   "from": "GRU",
+   "to": "MIA",
+   "type": "B77W",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "PRG",
+   "to": "AMS",
+   "type": "E190",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "BOM",
+   "to": "DEL",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "PMI",
+   "to": "CVV",
+   "size": "xl",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "EDI",
+   "to": "CPH",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "MEM",
+   "to": "LAX",
+   "type": "B763F",
+   "lesson": "The same goods by container ship would emit about {seaTimes} times less CO₂."
+  },
+  {
+   "from": "AMS",
+   "to": "JFK",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "GRU",
+   "to": "EZE",
+   "type": "A20N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "LTN",
+   "to": "IBZ",
+   "type": "GLF6",
+   "lesson": "Private jet or airliner, the distance is the same. Each person on this one emitted at least {jetTimes} times as much CO₂ as an airline passenger would."
+  },
+  {
+   "from": "HKG",
+   "to": "SYD",
+   "type": "A359",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "JTR",
+   "to": "PIR",
+   "size": "medium",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "HND",
+   "to": "KIX",
+   "type": "B789",
+   "lesson": "Direct high-speed trains link these two cities. One seat on the plane emitted {kg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "LAX",
+   "type": "A388",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "CDG",
+   "to": "RAK",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "MIA",
+   "to": "BOG",
+   "type": "A21N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "ICN",
+   "to": "ANC",
+   "type": "B744F",
+   "lesson": "Air freight is the price of speed: about {seaTimes} times the CO₂ of sending the same goods by sea."
+  },
+  {
+   "from": "LHR",
+   "to": "CDG",
+   "type": "A20N",
+   "lesson": "Direct high-speed trains link these two cities. One seat on the plane emitted {kg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "LIS",
+   "to": "SOU",
+   "size": "large",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "DOH",
+   "to": "SYD",
+   "type": "A388",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "FAB",
+   "to": "PMI",
+   "type": "C56X",
+   "lesson": "Shared between a handful of people, this flight cost at least {jetTimes} times an airline seat's CO₂ per passenger."
+  },
+  {
+   "from": "SCL",
+   "to": "EZE",
+   "type": "A20N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "HKG",
+   "to": "NRT",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "IST",
+   "to": "JFK",
+   "type": "B77W",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "MRS",
+   "to": "GOA",
+   "size": "xl",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "LHR",
+   "to": "JNB",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "SYD",
+   "to": "MEL",
+   "type": "B738",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "LHR",
+   "to": "ICN",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "LEJ",
+   "to": "DXB",
+   "type": "B77L",
+   "lesson": "Each tonne of goods on board was responsible for {share} tonnes of CO₂. By sea it would be about {seaTimes} times less."
+  },
+  {
+   "from": "TEB",
+   "to": "LTN",
+   "type": "GL7T",
+   "lesson": "At least {jetTimes} times the CO₂ of an airline seat on the same route, and 41% of private flights carry nobody at all."
+  },
+  {
+   "from": "BOS",
+   "to": "DUB",
+   "type": "A21N",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "MIA",
+   "to": "CZM",
+   "size": "huge",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "DUB",
+   "to": "BOS",
+   "type": "A21N",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "YVR",
+   "to": "HKG",
+   "type": "B77W",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "GVA",
+   "to": "LGW",
+   "type": "A20N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "LGW",
+   "to": "AGP",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "ADD",
+   "to": "NBO",
+   "type": "B789",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "MLG",
+   "to": "BCN",
+   "size": "large",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "CDG",
+   "to": "NRT",
+   "type": "B77W",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "LTN",
+   "to": "LIS",
+   "type": "C56X",
+   "lesson": "Private jet or airliner, the distance is the same. Each person on this one emitted at least {jetTimes} times as much CO₂ as an airline passenger would."
+  },
+  {
+   "from": "CVG",
+   "to": "LEJ",
+   "type": "B77L",
+   "lesson": "The same goods by container ship would emit about {seaTimes} times less CO₂."
+  },
+  {
+   "from": "SYD",
+   "to": "AKL",
+   "type": "A21N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "CPH",
+   "to": "OSL",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "NRT",
+   "to": "HNL",
+   "type": "A388",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "GIG",
+   "to": "GRU",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "BKK",
+   "to": "DEL",
+   "type": "A21N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "LIS",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "LBG",
+   "to": "IST",
+   "type": "GLF6",
+   "lesson": "Shared between a handful of people, this flight cost at least {jetTimes} times an airline seat's CO₂ per passenger."
+  },
+  {
+   "from": "ORD",
+   "to": "LAX",
+   "type": "B738",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "KEL",
+   "to": "OSL",
+   "size": "large",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "mode": "cruise",
+   "from": "FLL",
+   "to": "SXM",
+   "size": "huge",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "LOS",
+   "to": "LHR",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "PVG",
+   "to": "ANC",
+   "type": "B77L",
+   "lesson": "Air freight is the price of speed: about {seaTimes} times the CO₂ of sending the same goods by sea."
+  },
+  {
+   "from": "PEK",
+   "to": "PVG",
+   "type": "A359",
+   "lesson": "Direct high-speed trains link these two cities. One seat on the plane emitted {kg} kg of CO₂."
+  },
+  {
+   "from": "CDG",
+   "to": "YUL",
+   "type": "B77W",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "LIS",
+   "to": "GRU",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "NAS",
+   "to": "MIA",
+   "size": "huge",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "SFO",
+   "to": "SEA",
+   "type": "B738",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "TEB",
+   "to": "LAS",
+   "type": "GLF6",
+   "lesson": "At least {jetTimes} times the CO₂ of an airline seat on the same route, and 41% of private flights carry nobody at all."
+  },
+  {
+   "from": "LIS",
+   "to": "FNC",
+   "type": "A21N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "STN",
+   "to": "DUB",
+   "type": "B738",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "IBZ",
+   "to": "LGW",
+   "type": "A20N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "ARN",
+   "to": "OSL",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "BOG",
+   "to": "MIA",
+   "type": "B763F",
+   "lesson": "Each tonne of goods on board was responsible for {share} tonnes of CO₂. By sea it would be about {seaTimes} times less."
+  },
+  {
+   "mode": "cruise",
+   "from": "PIR",
+   "to": "DBV",
+   "size": "large",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "ATL",
+   "to": "MCO",
+   "type": "A21N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "IST",
+   "to": "NRT",
+   "type": "A359",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "EDI",
+   "to": "PMI",
+   "type": "B738",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "VNY",
+   "to": "TEB",
+   "type": "GL7T",
+   "lesson": "Private jet or airliner, the distance is the same. Each person on this one emitted at least {jetTimes} times as much CO₂ as an airline passenger would."
+  },
+  {
+   "from": "SIN",
+   "to": "BKK",
+   "type": "B789",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "CVV",
+   "to": "NAP",
+   "size": "xl",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "LHR",
+   "to": "SFO",
+   "type": "A388",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "DXB",
+   "to": "BOM",
+   "type": "B77W",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "LHR",
+   "to": "IST",
+   "type": "A21N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "NRT",
+   "to": "ORD",
+   "type": "B744F",
+   "lesson": "The same goods by container ship would emit about {seaTimes} times less CO₂."
+  },
+  {
+   "from": "ICN",
+   "to": "SIN",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "PCV",
+   "to": "SJU",
+   "size": "xl",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "OSL",
+   "to": "BGO",
+   "type": "B738",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "LBG",
+   "to": "NCE",
+   "type": "C56X",
+   "lesson": "Shared between a handful of people, this flight cost at least {jetTimes} times an airline seat's CO₂ per passenger."
+  },
+  {
+   "from": "JNB",
+   "to": "CPT",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "CDG",
+   "to": "CAI",
+   "type": "A20N",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "AMS",
+   "type": "A20N",
+   "lesson": "Direct high-speed trains link these two cities. One seat on the plane emitted {kg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "NAP",
+   "to": "CVV",
+   "size": "xl",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "SIN",
+   "to": "DPS",
+   "type": "B789",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "YYZ",
+   "to": "CUN",
+   "type": "B738",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "DXB",
+   "to": "MLE",
+   "type": "B77W",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "DEL",
+   "to": "LEJ",
+   "type": "B77L",
+   "lesson": "Air freight is the price of speed: about {seaTimes} times the CO₂ of sending the same goods by sea."
+  },
+  {
+   "from": "LHR",
+   "to": "BOM",
+   "type": "B789",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "VIE",
+   "to": "FCO",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "SOU",
+   "to": "BGO",
+   "size": "xl",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "HND",
+   "to": "LAX",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "JFK",
+   "to": "MIA",
+   "type": "A21N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "BOG",
+   "to": "LIM",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "LGW",
+   "to": "TFS",
+   "type": "B738",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "mode": "cruise",
+   "from": "PCV",
+   "to": "NAS",
+   "size": "huge",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "DXB",
+   "to": "JFK",
+   "type": "A388",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "VNY",
+   "to": "ASE",
+   "type": "GLF6",
+   "lesson": "At least {jetTimes} times the CO₂ of an airline seat on the same route, and 41% of private flights carry nobody at all."
+  },
+  {
+   "from": "CAI",
+   "to": "DXB",
+   "type": "A359",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "MEM",
+   "to": "CDG",
+   "type": "B77L",
+   "lesson": "Each tonne of goods on board was responsible for {share} tonnes of CO₂. By sea it would be about {seaTimes} times less."
+  },
+  {
+   "from": "HEL",
+   "to": "NRT",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "MAD",
+   "to": "BCN",
+   "type": "A20N",
+   "lesson": "Direct high-speed trains link these two cities. One seat on the plane emitted {kg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "BCN",
+   "to": "NAP",
+   "size": "huge",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "AMS",
+   "to": "LAX",
+   "type": "B77W",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "BRU",
+   "type": "A20N",
+   "lesson": "Direct high-speed trains link these two cities. One seat on the plane emitted {kg} kg of CO₂."
+  },
+  {
+   "from": "VNY",
+   "to": "LAS",
+   "type": "C56X",
+   "lesson": "Private jet or airliner, the distance is the same. Each person on this one emitted at least {jetTimes} times as much CO₂ as an airline passenger would."
+  },
+  {
+   "from": "LAX",
+   "to": "MEX",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "DVR",
+   "to": "CPH",
+   "size": "large",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "LGW",
+   "to": "BCN",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "DXB",
+   "to": "SYD",
+   "type": "A388",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "CVG",
+   "to": "ANC",
+   "type": "B744F",
+   "lesson": "The same goods by container ship would emit about {seaTimes} times less CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "DXB",
+   "type": "A388",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "FCO",
+   "to": "MXP",
+   "type": "A20N",
+   "lesson": "Direct high-speed trains link these two cities. One seat on the plane emitted {kg} kg of CO₂."
+  },
+  {
+   "from": "MAD",
+   "to": "MEX",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "FRA",
+   "to": "MUC",
+   "type": "A20N",
+   "lesson": "Direct high-speed trains link these two cities. One seat on the plane emitted {kg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "PMI",
+   "to": "BCN",
+   "size": "huge",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "ZRH",
+   "to": "GVA",
+   "type": "A20N",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "MAD",
+   "to": "LPA",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "YYZ",
+   "type": "B77W",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "MIA",
+   "to": "GRU",
+   "type": "B763F",
+   "lesson": "Air freight is the price of speed: about {seaTimes} times the CO₂ of sending the same goods by sea."
+  },
+  {
+   "mode": "cruise",
+   "from": "KEL",
+   "to": "CPH",
+   "size": "xl",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "LAX",
+   "to": "LAS",
+   "type": "B738",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "EDI",
+   "to": "BCN",
+   "type": "B738",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "LBG",
+   "to": "GVA",
+   "type": "C56X",
+   "lesson": "Shared between a handful of people, this flight cost at least {jetTimes} times an airline seat's CO₂ per passenger."
+  },
+  {
+   "from": "LHR",
+   "to": "KUL",
+   "type": "A359",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "FCO",
+   "to": "ATH",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "NCE",
+   "to": "DXB",
+   "type": "GL7T",
+   "lesson": "At least {jetTimes} times the CO₂ of an airline seat on the same route, and 41% of private flights carry nobody at all."
+  },
+  {
+   "from": "LHR",
+   "to": "MIA",
+   "type": "B77W",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "MIA",
+   "to": "SJU",
+   "size": "huge",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "LAX",
+   "to": "HNL",
+   "type": "A21N",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "ORD",
+   "to": "LHR",
+   "type": "B789",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "BKK",
+   "type": "A359",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "ATH",
+   "type": "A20N",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "LEJ",
+   "to": "HKG",
+   "type": "B77L",
+   "lesson": "Each tonne of goods on board was responsible for {share} tonnes of CO₂. By sea it would be about {seaTimes} times less."
+  },
+  {
+   "mode": "cruise",
+   "from": "NAP",
+   "to": "MLA",
+   "size": "large",
+   "lesson": "Even on the lowest estimate, each passenger emits {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "MAD",
+   "to": "BOG",
+   "type": "B789",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "GVA",
+   "to": "OLB",
+   "type": "C56X",
+   "lesson": "Private jet or airliner, the distance is the same. Each person on this one emitted at least {jetTimes} times as much CO₂ as an airline passenger would."
+  },
+  {
+   "from": "NBO",
+   "to": "JNB",
+   "type": "E190",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "MEX",
+   "type": "B789",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "PEK",
+   "to": "FRA",
+   "type": "B789",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
+  },
+  {
+   "from": "EDI",
+   "to": "DUB",
+   "type": "B738",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "BCN",
+   "to": "MRS",
+   "size": "large",
+   "lesson": "A slow way to travel, but not a clean one: at least {flyTimes} times the CO₂ of flying, for each passenger."
+  },
+  {
+   "from": "KEF",
+   "to": "LHR",
+   "type": "B738",
+   "lesson": "One seat on this flight emitted {kg} kg of CO₂, as much as driving an average car {carKm} km."
+  },
+  {
+   "from": "LHR",
+   "to": "GRU",
+   "type": "A359",
+   "lesson": "One seat on this flight emitted as much CO₂ as driving an average car {carKm} km."
+  },
+  {
+   "from": "NBO",
+   "to": "AMS",
+   "type": "B744F",
+   "lesson": "The same goods by container ship would emit about {seaTimes} times less CO₂."
+  },
+  {
+   "from": "LHR",
+   "to": "NRT",
+   "type": "B789",
+   "lesson": "There and back, each passenger is responsible for about {return} tonnes of CO₂."
+  },
+  {
+   "from": "LTN",
+   "to": "GVA",
+   "type": "C56X",
+   "lesson": "Shared between a handful of people, this flight cost at least {jetTimes} times an airline seat's CO₂ per passenger."
+  },
+  {
+   "from": "MEL",
+   "to": "PER",
+   "type": "B738",
+   "lesson": "Short flights emit the most for the distance, because taking off and climbing burn the most fuel. One seat here: {kg} kg of CO₂."
+  },
+  {
+   "mode": "cruise",
+   "from": "SOU",
+   "to": "FNC",
+   "size": "xl",
+   "lesson": "The ship is also a hotel, and its engines power both. Each passenger emits at least {flyTimes} times as much CO₂ as flying the same trip."
+  },
+  {
+   "from": "LGW",
+   "to": "VCE",
+   "type": "A20N",
+   "lesson": "There and back, each passenger is responsible for about {returnKg} kg of CO₂."
+  },
+  {
+   "from": "SIN",
+   "to": "MEL",
+   "type": "A359",
+   "lesson": "A frequent flyer makes trips like this several times a year. One seat, one way: {kg} kg of CO₂."
   }
  ]
 }
