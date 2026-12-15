@@ -32,9 +32,11 @@ CACHE = os.path.join(ROOT, ".cache", "lookups.json")
 TOKEN_URL = "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token"
 STATES_URL = "https://opensky-network.org/api/states/all"
 ADSBDB = "https://api.adsbdb.com/v0/aircraft/{icao24}?callsign={callsign}"
+ADSBDB_AIRCRAFT = "https://api.adsbdb.com/v0/aircraft/{icao24}"
 UA = {"User-Agent": "Overhead climate outreach site (University of Edinburgh student project)"}
 
-MAX_NEW_LOOKUPS = 400      # adsbdb lookups per run, spaced out to be polite; the rest wait for later runs
+MAX_NEW_LOOKUPS = 900      # adsbdb lookups per run, spaced out to be polite; the rest wait for later runs
+LOOKUP_BUDGET_S = 330      # and stop looking up after this long, so a run ends well before the next one starts
 LOOKUP_GAP_S = 0.12
 TRACKS = os.path.join(ROOT, ".cache", "tracks.json")
 ESTIMATE_H = 4             # keep showing a flight with a known route for up to this long after its signal is lost
@@ -108,8 +110,15 @@ def lookup(icao24, callsign):
     """Type, registration and route for one aircraft from adsbdb (values may be None).
     The registered owner's name is deliberately not kept: showing a named owner next to a live
     position would amount to tracking a person, and many private jets belong to individuals."""
-    empty = {"type": None, "from": None, "to": None, "reg": None, "maker": None, "model": None, "regCountry": None}
-    r = requests.get(ADSBDB.format(icao24=icao24, callsign=callsign or "none"), headers=UA, timeout=20)
+    empty = {"type": None, "from": None, "to": None, "reg": None, "maker": None, "model": None, "regCountry": None,
+             "unknown": True}
+    url = ADSBDB.format(icao24=icao24, callsign=callsign) if callsign else ADSBDB_AIRCRAFT.format(icao24=icao24)
+    r = requests.get(url, headers=UA, timeout=20)
+    if r.status_code == 404 and callsign:
+        # adsbdb answers "not found" for the whole request when it knows the aircraft but not the
+        # callsign (private flights, light aircraft, new routes): ask again for the aircraft alone
+        time.sleep(LOOKUP_GAP_S)
+        r = requests.get(ADSBDB_AIRCRAFT.format(icao24=icao24), headers=UA, timeout=20)
     if r.status_code == 404:
         return empty
     r.raise_for_status()
@@ -204,10 +213,19 @@ def main():
     print(f"OpenSky: {len(live)} airborne aircraft")
 
     cache = load_cache()
-    new = 0
+    new, started = 0, time.time()
     flights = []
-    # Aircraft already in the cache first, so each run builds on what it knows
-    live.sort(key=lambda s: 0 if s[0] in cache else 1)
+    # What each aircraft needs: 0 never looked up (its type is unknown, so it is shown unidentified),
+    # 1 known but now flying under a new callsign (its route needs refreshing), 2 nothing. Aircraft
+    # adsbdb doesn't know are not asked about again until they drop out of the cache.
+    def need(s_):
+        info = cache.get(s_[0])
+        if info is None:
+            return 0
+        if info.get("unknown") or info.get("callsign") == (s_[1] or "").strip():
+            return 2
+        return 1
+    live.sort(key=need)
     # Every airborne aircraft goes on the map. Only so many can be looked up (type and route) in
     # one run, so the order of lookups is spread across the world: it is cut into 10-degree
     # squares, and each square's aircraft come first up to a share in proportion to the square
@@ -235,18 +253,19 @@ def main():
         icao24, callsign = s[0], (s[1] or "").strip()
         key = icao24
         info = cache.get(key)
-        if info is None or info.get("callsign") != callsign:
-            info = None
-            if new < MAX_NEW_LOOKUPS:
+        if info is None or (info.get("callsign") != callsign and not info.get("unknown")):
+            if new < MAX_NEW_LOOKUPS and time.time() - started < LOOKUP_BUDGET_S:
                 try:
-                    info = lookup(icao24, callsign)
+                    fresh = lookup(icao24, callsign)
+                    fresh.update(callsign=callsign, t=time.time())
+                    cache[key] = info = fresh
+                    new += 1
                 except requests.RequestException as e:
                     print(f"adsbdb lookup failed for {icao24}: {e}", file=sys.stderr)
-                if info is not None:
-                    info.update(callsign=callsign, t=time.time())
-                    cache[key] = info
-                    new += 1
-                    time.sleep(LOOKUP_GAP_S)
+                time.sleep(LOOKUP_GAP_S)
+            if info is not None and info.get("callsign") != callsign:
+                # The aircraft is known but is now on another flight: keep what it is, drop the old route
+                info = {**info, "from": None, "to": None}
         base = {"id": icao24, "callsign": callsign or icao24.upper(), "lat": round(s[6], 4), "lon": round(s[5], 4),
                 "heading": round(s[10] or 0, 1), "kmh": round(s[9] * 3.6)}
         if info is None:
