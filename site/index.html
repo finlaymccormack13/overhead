@@ -277,6 +277,9 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         <p><b>Metal, yes.</b> Aluminium can be melted down again and again without losing quality, and <a href="https://international-aluminium.org/landing/aluminium-facts/" target="_blank" rel="noopener">doing so takes about 95% less energy</a> than making it new. The University of Southampton found that <a href="https://www.southampton.ac.uk/news/2020/11/drink-bottles-environmental-impact.page" target="_blank" rel="noopener">cans made of recycled aluminium do the least harm</a> of any single-use container for fizzy drinks.</p>
         <p><b>Glass, only if it is used again.</b> Glass is heavy and takes a lot of heat to make, so a glass bottle used once is <a href="https://www.southampton.ac.uk/news/2020/11/drink-bottles-environmental-impact.page" target="_blank" rel="noopener">worse for the environment than a plastic one</a>. Refilled, it is the best of them all, with <a href="https://zerowasteeurope.eu/press-release/press-release-independent-analysis-reveals-reusable-packaging-up-to-85-more-climate-friendly-than-single-use/" target="_blank" rel="noopener">75% less CO₂ than plastic bottles and 57% less than cans</a>.</p>
         <p>Both are recycled more than plastic: in the UK in 2024, <a href="https://www.letsrecycle.com/news/uk-household-recycling-rate-holds-flat-at-44-5-in-2024/" target="_blank" rel="noopener">79% of glass packaging and 79% of metal, against 54% of plastic</a>.</p>
+        <h3>What about microplastics?</h3>
+        <p>Plastic never rots away: it breaks into smaller and smaller pieces. Glass and metal don't turn into microplastics, but what goes on top of them can. France's food safety agency found <a href="https://www.anses.fr/en/news/caps-glass-bottles-contaminate-beverages-microplastics" target="_blank" rel="noopener">about 100 microplastic particles a litre in soft drinks and beer sold in glass bottles, 5 to 50 times more than in plastic bottles or cans</a>. They came from the paint on the metal caps, not from the glass, so cleaner caps would fix most of it.</p>
+        <p>Counting even smaller pieces, American researchers found <a href="https://www.npr.org/2024/01/10/1223730333/bottled-water-plastic-microplastic-nanoplastic-study" target="_blank" rel="noopener">around 240,000 plastic fragments in a litre of water bottled in plastic</a>. The two studies counted different sizes, so their numbers can't be compared, and what this does to our health isn't yet known. The way round all of it is the same: tap water, in a steel or glass bottle you fill again and again.</p>
       </div>
       <div class="tool" id="plastic-tool">
         <h3>Of every 100 pieces of plastic thrown away, how many are recycled?</h3>
@@ -415,6 +418,10 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
           <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
           <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private</button>
         </div>
+        <div class="keygroup" role="group" aria-labelledby="kg-trains" id="kg-trains-box" hidden>
+          <span class="chipgroup" id="kg-trains">Trains</span>
+          <button class="chip" data-cat="trains" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#c4a7ff"></span>Passenger</button>
+        </div>
         <div class="keygroup" role="group" aria-labelledby="kg-ships">
           <span class="chipgroup" id="kg-ships">Ships</span>
           <button class="chip" data-cat="cruise" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise</button>
@@ -425,7 +432,8 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
     <div class="mapgrid">
       <div>
         <svg id="map" viewBox="0 0 960 500" role="img" aria-label="World map of the aircraft in the air now"></svg>
-        <p class="small" style="color:#b7d3be;margin:8px 0 0">Planes move at their real speed. Drag to turn the globe or scroll the map round, scroll or pinch to zoom, and tap a plane or ship for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
+        <p class="small" style="color:#b7d3be;margin:8px 0 0">Planes move at their real speed. Drag to turn the globe or scroll the map round, scroll or pinch to zoom, and tap a plane, ship or train for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
+        <p class="small" id="trainsnote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
         <p class="small" id="lanesnote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
         <p class="small" id="datanote" style="color:#b7d3be;margin:6px 0 0">Loading live aircraft…</p>
       </div>
@@ -591,6 +599,8 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 .pts label{display:flex;gap:12px;align-items:flex-start;padding:12px 14px 4px;cursor:pointer}.pts input{width:22px;min-height:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--ok)}
 .pts b{font-weight:700}.pts .fact{display:block;padding:0 14px 12px 48px}.pts li.done b,.pts li.done .fact{text-decoration:line-through;color:#7f9f88}.pts li.done .fact a{pointer-events:none}
 .guide{padding-left:20px;margin:0 0 8px}.guide li{margin:3px 0}.guide li.done{color:#7f9f88;text-decoration:line-through}.guide li.done::marker{content:"✓  ";color:var(--ok)}
+.mailgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.mailgrid label{font-size:14px;font-weight:600}.mailgrid input{width:100%;margin-top:4px}
+#mail-mp{cursor:pointer}#mail-mp[aria-disabled=true]{opacity:.5}#mail-other a{color:inherit}.linkbtn{all:unset;cursor:pointer;text-decoration:underline}.linkbtn:focus-visible{outline:3px solid var(--coral)}.why-wtt summary{cursor:pointer;font-weight:600}
 #l-msg{width:100%;font:inherit;font-size:15px;line-height:1.5}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .letter{background:var(--card);border-radius:12px;padding:22px;white-space:pre-wrap;font-size:15px;border-top:6px solid var(--g)}
@@ -617,9 +627,9 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 <section id="view-act" data-view="act" hidden>
   <div class="wrap">
     <h2>Turn worry into one letter to your MP</h2>
-    <p style="max-width:70ch">Below is a list of small policies that would cut emissions. Say yes or no to whether each should be raised in Parliament, and the ones you say yes to become your notes for a letter. There is no template to copy: MPs respond to constituents, and a message in your own words counts for far more.</p>
+    <p style="max-width:70ch">Below is a list of small policies that would cut emissions. Say yes or no to whether each should be raised in Parliament, and the ones you say yes to become your notes for a letter, which you can email to your MP from here. There is no template to copy: MPs respond to constituents, and a message in your own words counts for far more.</p>
     <p style="max-width:70ch">Many of them are levies, for a simple reason. Left to itself, the market makes the polluting choice the cheap one, because the person choosing it doesn't pay for the damage. A levy puts that cost back into the price. When England's big supermarkets had to charge for plastic bags, they went from <a href="https://www.gov.uk/government/publications/carrier-bag-charge-summary-of-data-in-england/single-use-plastic-carrier-bags-charge-data-in-england-for-2018-to-2019" target="_blank" rel="noopener" style="color:inherit">7.6 billion bags a year</a> to <a href="https://www.gov.uk/government/publications/carrier-bag-charge-summary-of-data-in-england/single-use-plastic-carrier-bags-charge-data-for-england-2025-to-2026" target="_blank" rel="noopener" style="color:inherit">126 million</a>, a fall of 98%.</p>
-    <p class="small" style="max-width:80ch">Your postcode is only sent to look up your MP (postcodes.io and the UK Parliament) and, when you click through, to WriteToThem. Your answers and your letter stay in this browser tab and are wiped when you close it. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
+    <p class="small" style="max-width:80ch">Your postcode is only sent to look up your MP (postcodes.io and the UK Parliament). Your answers and your letter stay in this browser tab and are wiped when you close it. The letter is sent from your own email, not from this site. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
     <div class="act">
       <form class="form" id="letter-form">
         <h3 class="step"><span>1</span> Find your MP</h3>
@@ -641,20 +651,17 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
         <label for="l-msg" class="sr">Your message</label>
         <textarea id="l-msg" rows="14" placeholder="Start with where you live and why this matters to you. Then make each of your points, and ask your MP where they stand."></textarea>
         <p class="small" id="msg-check" role="status" aria-live="polite"></p>
-        <h3 class="step"><span>4</span> Send it through WriteToThem</h3>
-        <div class="bar"><button class="primary" id="copy-letter">Copy my message</button><a class="btnlink" id="wtt" href="https://www.writetothem.com/?a=westminstermp&amp;message_type=campaigning&amp;fyr_extref=https%3A%2F%2Fwww.whatsoverhead.co.uk%2F%23act" target="_blank" rel="noopener">Open WriteToThem</a><span class="small" id="copy-msg" role="status"></span></div>
-        <p class="small">WriteToThem opens at your MP's form. Add your name and address there, paste your message, and confirm your email: nothing is sent until you do.</p>
-        <div class="why-wtt">
-          <h3>Why WriteToThem, and not just an email?</h3>
-          <p>You can email your MP directly, and that works too. We point you to <a href="https://www.writetothem.com/about-qa" target="_blank" rel="noopener">WriteToThem</a> because it makes sure the letter lands where it counts:</p>
-          <ul>
-            <li><b>It goes to your own MP.</b> MPs can only act for people in their own constituency, so WriteToThem checks you are writing to your own representative.</li>
-            <li><b>It proves you are real.</b> You confirm your email before anything is sent, so the message can't be faked or sent in your name, and any reply reaches you.</li>
-            <li><b>It reads like a letter, not spam.</b> Your name and address go with it, so your MP can see you are a constituent and reply.</li>
-            <li><b>It follows up.</b> Two weeks later it asks whether you got a proper reply, which feeds research on how well representatives respond.</li>
-          </ul>
-          <p class="small">WriteToThem is free and run by the charity mySociety. It is independent, not a government site.</p>
+        <h3 class="step"><span>4</span> Send it</h3>
+        <div class="mailme">
+          <p class="small" style="margin-top:0">MPs only answer their own constituents, so your name and address go at the end. They are added to your email and nowhere else: this site doesn't keep or receive them.</p>
+          <div class="mailgrid"><label for="m-name">Your name<input id="m-name" autocomplete="name"></label><label for="m-addr">Your address<input id="m-addr" autocomplete="street-address" placeholder="House, street and town"></label></div>
         </div>
+        <div class="bar"><a class="btnlink primary" id="mail-mp" role="button">Email my MP</a><span class="small" id="copy-msg" role="status" aria-live="polite"></span></div>
+        <p class="small" id="mail-how"></p>
+        <div id="mail-other" class="small">Use your email on the web instead? <a id="mail-gmail" target="_blank" rel="noopener">Open in Gmail</a> · <a id="mail-outlook" target="_blank" rel="noopener">Open in Outlook.com</a> · <button type="button" id="copy-letter" class="linkbtn">Copy the letter</button></div>
+        <details class="why-wtt"><summary>No email account, or can't find your MP's address?</summary>
+          <p>Send it through <a id="wtt" href="https://www.writetothem.com/?a=westminstermp&amp;message_type=campaigning&amp;fyr_extref=https%3A%2F%2Fwww.whatsoverhead.co.uk%2F%23act" target="_blank" rel="noopener">WriteToThem</a>, a free service run by the charity mySociety. Copy your letter, open WriteToThem at your MP's form, paste it in and confirm your email address. It blocks letters that copy the same sentences, so keep yours in your own words.</p>
+        </details>
       </div>
     </div>
   </div>
@@ -757,10 +764,10 @@ ol li{margin-bottom:6px}
       <tr><td><b>Emails</b> you send to the contact address.</td>
         <td>To reply to you. Legitimate interests.</td><td>The Overhead team's email inbox.</td><td>Deleted by 31 August 2027.</td></tr>
       <tr><td><b>Your postcode</b>, if you type it into the MP letter.</td>
-        <td>To look up your constituency and MP, and to open WriteToThem at your MP's form when you click "Open WriteToThem", so you don't have to type it again. It is not stored or counted by this site.</td>
+        <td>To look up your constituency and your MP's name and email address, to put at the end of your letter, and to open WriteToThem at your MP's form if you choose to use it. It is not stored or counted by this site.</td>
         <td><a href="https://postcodes.io/about">postcodes.io</a> (for the constituency), the <a href="https://members-api.parliament.uk/">UK Parliament</a> (for the MP) and, only if you click through, <a href="https://www.writetothem.com/about-privacy">WriteToThem</a>.</td><td>Not kept by this site.</td></tr>
     </table>
-    <p>The MP letter itself never leaves your device unless you copy it and send it yourself, for example through <a href="https://www.writetothem.com/about-privacy">WriteToThem</a>, which has its own privacy policy.</p>
+    <p>The MP letter never passes through this site. "Email my MP" opens your own email app with the letter, your name and your address filled in, and nothing is sent until you press send there. If you choose Gmail or Outlook.com instead, the letter is handed to Google or Microsoft when their page opens. Your name and address are not stored by this site, even in your browser. <a href="https://www.writetothem.com/about-privacy">WriteToThem</a> has its own privacy policy.</p>
 
     <h3>What is stored on your device</h3>
     <p>The site keeps a few things in your browser's storage (local storage, not cookies; UK law treats the two the same way). None of it is sent anywhere.</p>
@@ -842,6 +849,7 @@ ol li{margin-bottom:6px}
       <p><b>Airliners and cargo planes</b> use the UK government's official <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026">2026 conversion factors</a> from the Department for Energy Security and Net Zero. Each flight is classed as UK domestic, short-haul or long-haul to or from the UK (split at 3,700 km), or international, and the matching factor is multiplied by the great-circle distance between the airports. Per passenger: 0.229 kg of CO₂ per km for UK domestic flights, 0.128 short-haul, 0.153 long-haul and 0.143 international. Per tonne of cargo: 4.604 kg of CO₂ per km on UK domestic flights, 1.278 short-haul and 0.899 long-haul or international. These include the extra warming from contrails (the white vapour trails planes leave high in the sky, which trap heat) and other non-CO₂ effects, which adds about 70% to aviation's impact compared with CO₂ alone in the government's method. That extra warming is counted as the amount of CO₂ that would cause the same warming (scientists call this CO₂ equivalent), so every figure on this site can be read as CO₂ emitted. The total for a whole flight multiplies the per-passenger figure by the passengers on board (83.6% of seats, the <a href="https://www.iata.org/en/pressroom/2026-releases/2026-01-29-02/">worldwide average for 2025</a> according to IATA) or the cargo carried (assumed to be 70% of maximum payload). Seats and payload are typical for each type of aircraft, so totals for whole flights are approximate; the figures per passenger and per tonne do not depend on them.</p>
       <p><b>Private jets</b> have no official factor, so the site uses a deliberately low estimate and says "at least": CO₂ from fuel only (no non-CO₂ warming), using the average fuel burn published by the aviation data firm Conklin &amp; de Decker for each model, or for a thriftier similar one where a model is not listed, at the aircraft's fastest cruise speed, shared between 4.7 passengers, the average on private flights that carry anyone, according to Transport &amp; Environment. The 41% of private flights that fly empty are left out, so the true figure per passenger is higher.</p>
       <p><b>Cruise ships</b> are shown on their published itineraries: each is placed between ports by the clock, so its position is an estimate from the schedule, not tracked live. Their figures are also a deliberately low estimate labelled "at least": 317 g of CO₂ per passenger per nautical mile, the figure the ICCT gives for <i>Anthem of the Seas</i>, a large, modern ship burning heavy fuel oil, from verified 2023 EU emissions data. Other large ships emit far more: the Which? figures for <i>Norwegian Epic</i> and <i>Disney Dream</i> work out at about 490 g and 590 g per passenger with every berth full. The totals assume every berth is full and count no fuel burned in port and no methane, which gas-powered ships leak. Sea distances follow shipping lanes around the coast, not a straight line. Even on these generous numbers, a cruise emits more per passenger than flying the same trip.</p>
+      <p><b>Trains</b> are placed by their published timetables in countries that make them openly available. Everywhere else the number running is an estimate: the passenger-kilometres travelled by rail in a year, divided by a typical number of passengers on a train, a typical speed and the hours in a year, then spread along the country's real railway lines and through the day. Checked against the timetables of India, Italy and Morocco, this came out about a third too high, so it is scaled down to match. Expect it to be right to within a factor of two. Emissions are 0.031 kg of CO₂ per passenger-km in Britain, the government's figure, and 0.019 kg elsewhere, the world average.</p>
       <p class="small">Private aircraft on the live map are business jets only: private propeller planes are left out. Some business jets fly as air ambulances or for governments, and cannot be told apart. The 4.7 passengers and 41% empty flights come from European data. Aircraft positions come from the OpenSky Network, which sees only aircraft in range of its volunteers' receivers, so the map shows fewer planes than are really flying.</p>
     </div>
     <section class="srclist" id="sources" aria-labelledby="src-h">
@@ -893,6 +901,8 @@ ol li{margin-bottom:6px}
         <li><a href="https://www.oecd.org/en/publications/global-plastics-outlook_de747aef-en/full-report/component-5.html" target="_blank" rel="noopener">Global Plastics Outlook</a>, and <a href="https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html" target="_blank" rel="noopener">press release</a>. OECD (2022).</li>
         <li><a href="https://www.gov.uk/government/publications/carrier-bag-charge-summary-of-data-in-england/single-use-plastic-carrier-bags-charge-data-for-england-2025-to-2026" target="_blank" rel="noopener">Single-use plastic carrier bags charge: data for England 2025 to 2026</a>. Defra (2026). 126 million bags sold by the main retailers; the <a href="https://www.gov.uk/government/publications/carrier-bag-charge-summary-of-data-in-england/single-use-plastic-carrier-bags-charge-data-in-england-for-2018-to-2019" target="_blank" rel="noopener">2018 to 2019 report</a> gives 7.6 billion in 2014.</li>
         <li><a href="https://www.southampton.ac.uk/news/2020/11/drink-bottles-environmental-impact.page" target="_blank" rel="noopener">Glass bottles amongst the most environmentally impactful</a>. University of Southampton (2020), on Brock, A. and Williams, I. (2020), Life cycle assessment and beverage packaging, Detritus 13, 47–61.</li>
+        <li><a href="https://www.anses.fr/en/news/caps-glass-bottles-contaminate-beverages-microplastics" target="_blank" rel="noopener">The caps of glass bottles contaminate beverages with microplastics</a>. ANSES, the French food safety agency (2025).</li>
+        <li><a href="https://www.npr.org/2024/01/10/1223730333/bottled-water-plastic-microplastic-nanoplastic-study" target="_blank" rel="noopener">Researchers find a massive number of plastic particles in bottled water</a>. NPR (2024), on a study by Columbia and Rutgers universities in PNAS.</li>
         <li><a href="https://zerowasteeurope.eu/press-release/press-release-independent-analysis-reveals-reusable-packaging-up-to-85-more-climate-friendly-than-single-use/" target="_blank" rel="noopener">Reusable vs single-use packaging: a review of environmental impacts</a>. Zero Waste Europe, Reloop and Utrecht University (2020).</li>
         <li><a href="https://www.letsrecycle.com/news/uk-household-recycling-rate-holds-flat-at-44-5-in-2024/" target="_blank" rel="noopener">UK household recycling rate holds flat at 44.5% in 2024</a>. letsrecycle.com, on Defra’s packaging figures for 2024: glass 79.1%, metal 78.7%, plastic 53.5%.</li>
         <li><a href="https://international-aluminium.org/landing/aluminium-facts/" target="_blank" rel="noopener">Facts about aluminium</a>. International Aluminium Institute. Recycling saves 95.5% of the energy.</li>
@@ -910,6 +920,9 @@ ol li{margin-bottom:6px}
       </ul>
       <h4>Map and game data</h4>
       <ul>
+        <li>Train timetables: <span id="src-trains">the operators named on the live map</span>, found through the <a href="https://mobilitydatabase.org/" target="_blank" rel="noopener">Mobility Database</a>. Positions are worked out from the timetable, not tracked.</li>
+        <li><a href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/railroads/" target="_blank" rel="noopener">Natural Earth</a> (public domain): railway lines. Passenger-kilometres by country, used to estimate trains where no timetable is open: International Union of Railways and OECD, via <a href="https://ourworldindata.org/grapher/railways-passengers-carried-passenger-km" target="_blank" rel="noopener">Our World in Data</a>, and <a href="https://en.wikipedia.org/wiki/List_of_countries_by_rail_usage" target="_blank" rel="noopener">national figures listed by Wikipedia</a>.</li>
+        <li>World average for rail, 19 g of CO₂ equivalent per passenger-km: International Energy Agency, as <a href="https://support.google.com/travel/answer/13571996" target="_blank" rel="noopener">cited by Google</a>.</li>
         <li><a href="https://opensky-network.org/" target="_blank" rel="noopener">OpenSky Network</a>: live aircraft positions and aircraft types, with routes from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a>.</li>
         <li><a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a> (public domain). Airport names, codes and locations: every airport with an IATA code, plus large and medium airports without one (9,663 in total).</li>
         <li><a href="https://openflights.org/data" target="_blank" rel="noopener">OpenFlights</a> route database (Open Database Licence). Number of scheduled routes per airport, used only to decide which airports the map shows first.</li>

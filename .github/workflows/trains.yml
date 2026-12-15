@@ -1,0 +1,37 @@
+# Once a day, downloads the open railway timetables and works out every train for the next day and a
+# half (scripts/fetch_trains.py). The result is left in the Actions cache, where the site's own
+# workflow (update.yml) picks it up at its next run. Kept apart because it takes many minutes, and so
+# that a timetable going missing can never hold up the live aircraft.
+name: Train timetables
+on:
+  schedule:
+    - cron: "37 1 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/fetch_trains.py, .github/workflows/trains.yml]
+permissions:
+  contents: read
+concurrency:
+  group: trains
+jobs:
+  trains:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests tzdata
+      # The last good copy of each timetable, used when one can't be downloaded, and the last result
+      - uses: actions/cache/restore@v4
+        with:
+          path: .trains-cache
+          key: trains-${{ github.run_id }}
+          restore-keys: trains-
+      - run: python scripts/fetch_trains.py
+      - run: rm -rf .trains-cache/out && cp -r site/data/trains .trains-cache/out
+      - uses: actions/cache/save@v4
+        with:
+          path: .trains-cache
+          key: trains-${{ github.run_id }}

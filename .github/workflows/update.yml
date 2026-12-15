@@ -106,6 +106,14 @@ jobs:
       # Not rebuilt in this run (cached today) or today's read failed: use the cached file if there is one
       - if: ${{ steps.cruises.outcome != 'success' }}
         run: if [ -f .cruise-cache/voyages.json ]; then cp .cruise-cache/voyages.json site/data/voyages.json; fi
+      # Trains by timetable, worked out once a day by trains.yml. Until it has run, or if its result
+      # has run out, the map shows estimated trains everywhere
+      - uses: actions/cache/restore@v4
+        with:
+          path: .trains-cache
+          key: trains-none
+          restore-keys: trains-
+      - run: if [ -d .trains-cache/out ]; then rm -rf site/data/trains && cp -r .trains-cache/out site/data/trains; fi
       # Cargo shipping lanes (Global Fishing Watch): once a day, cached like the cruise itineraries.
       # Needs the GFW_TOKEN secret; without it the step does nothing and the map shows no lanes.
       - id: lanescache

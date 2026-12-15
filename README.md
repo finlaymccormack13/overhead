@@ -27,6 +27,8 @@ Then open http://localhost:8000.
 | `site/vendor/` | d3 7.9.2, topojson-client and the world map (Natural Earth via world-atlas), kept locally so the site works offline |
 | `scripts/make_sample_data.js` | Regenerates the sample data: `node scripts/make_sample_data.js` |
 | `scripts/fetch_flights.py` | Starting point for fetching live data from OpenSky |
+| `scripts/fetch_trains.py` | Trains by timetable: downloads open railway timetables and works out every train (daily, `trains.yml`) |
+| `scripts/build_trainlines.py` | Railway lines and estimated trains per country, for everywhere else (`site/data/trainlines.json`) |
 | `.github/workflows/update.yml` | Ten-minute scheduled fetch and GitHub Pages deploy, for later |
 
 ## The CO2 model
