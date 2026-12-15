@@ -11,7 +11,7 @@
    "from": "EDI",
    "to": "LHR",
    "type": "A20N",
-   "lesson": "A short domestic hop, but a train could have made the same trip for {trainTimes} times less carbon emitted, by the UK government's own figures.",
+   "lesson": "A train could have done this journey {trainTimes} times for the same amount of emitted carbon.",
    "train": {
     "km": 632,
     "route": "Edinburgh Waverley to London King's Cross"
@@ -65,7 +65,7 @@
    "from": "GLA",
    "to": "LGW",
    "type": "B738",
-   "lesson": "Glasgow to London by air, but a train could have made the same trip for {trainTimes} times less carbon emitted, by the UK government's own figures.",
+   "lesson": "A train could have done this journey {trainTimes} times for the same amount of emitted carbon.",
    "train": {
     "km": 646,
     "route": "Glasgow Central to London Euston"

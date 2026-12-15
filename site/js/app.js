@@ -262,12 +262,12 @@ const showDots = () => !EMBED && !mobileMap.matches;
    holds the hours cargo ships spent in each half-degree cell over a recent week, from Global
    Fishing Watch's AIS vessel presence, which includes satellite reception and so covers the open
    ocean. It is drawn as a teal haze, brighter where ships spent more time.
-   On top are illustrative ship markers: each stands for 25 cargo ships, and as many are drawn as
-   the data's average number of cargo ships at sea at any moment, scattered in proportion to where
+   On top are illustrative ship markers: each stands for 50 cargo ships, and as many are drawn as
+   the data's average number of cargo ships present (at sea or in port, transponders on) at any moment, scattered in proportion to where
    those ships spent their time. They show the scale of shipping, not individual vessels: they
    don't move, and the note under the map says so. */
 let LANES = null, lanesCache = null;
-const SHIPS_PER_MARKER = 25;
+const SHIPS_PER_MARKER = 50;
 const LANE_ALPHA = [0.10, 0.18, 0.30, 0.48], LANE_COLOUR = '#5fd3c4';
 function setLanes(d) {
   if (!d || !Array.isArray(d.cells) || !d.cells.length) return;
@@ -330,7 +330,7 @@ function renderLanesNote() {
   if (!LANES) { el.hidden = true; return; }
   const day = s => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
   el.hidden = false;
-  el.innerHTML = `<b style="color:${LANE_COLOUR}">Cargo shipping</b>: the teal haze is where cargo ships spent time from ${day(LANES.from)} to ${day(LANES.to)}, from <a href="https://globalfishingwatch.org" target="_blank" rel="noopener" style="color:inherit">Global Fishing Watch</a> (its data runs a few days behind). About ${LANES.avgAtSea.toLocaleString('en-GB')} cargo ships were at sea at any moment. Each small ship marker stands for ${SHIPS_PER_MARKER} of them, scattered where they were: an illustration of the scale, not individual ships.`;
+  el.innerHTML = `<b style="color:${LANE_COLOUR}">Cargo shipping</b>: the teal haze is where cargo ships spent time from ${day(LANES.from)} to ${day(LANES.to)}, from <a href="https://globalfishingwatch.org" target="_blank" rel="noopener" style="color:inherit">Global Fishing Watch</a> (its data runs a few days behind). At any moment that week about ${LANES.avgAtSea.toLocaleString('en-GB')} cargo ships were out there, at sea or in port. Each small ship marker stands for ${SHIPS_PER_MARKER} of them, scattered where they were: an illustration of the scale, not individual ships.`;
 }
 
 function drawCanvas() {

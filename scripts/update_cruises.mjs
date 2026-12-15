@@ -76,7 +76,7 @@ function findPort(name) {
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const mon = m => MONTHS.indexOf(m.slice(0, 3).toLowerCase());
 const text = html => html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ')
-  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
+  .replace(/&nbsp;/g, ' ').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
   .replace(/\s+/g, ' ');
 const DATE = String.raw`(?:\w{3},?\s+)?(?:(\d{1,2})\s+([A-Za-z]{3})[a-z]*\.?,?\s+(\d{4})|([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4}))`;
 const ymd = m => m[1] ? [+m[3], mon(m[2]), +m[1]] : [+m[6], mon(m[4]), +m[5]];
@@ -90,6 +90,13 @@ function clock(t) {
   if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0;
   return h < 24 && min < 60 ? [h, min] : null;
 }
+/* cruisetimetables.com gives most call times in words ("12 Dec afternoon(+1)early evening",
+   "21 Dec early morning-afternoon"). Each phrase becomes a typical clock time for it. */
+const WORD_TIMES = { 'early morning': '0600', 'morning': '0800', 'late morning': '1100', 'midday': '1200', 'noon': '1200',
+  'early afternoon': '1300', 'afternoon': '1400', 'late afternoon': '1600', 'early evening': '1800', 'evening': '1900',
+  'late evening': '2100', 'night': '2200', 'late night': '2300', 'overnight': '2300' };
+const wordTimes = s => s.replace(/\b(?:(?:early|late)\s+)?(?:morning|afternoon|evening|night)\b|\bmidday\b|\bnoon\b|\bovernight\b/gi,
+  w => WORD_TIMES[w.toLowerCase().replace(/\s+/g, ' ')] || w);
 /* One port call, e.g. "Castries, St Lucia (08 Dec 0900-1800)", "(14 Dec d1530)", "(17 Dec a0430)",
    "(Dec 8 9:00am-6:00pm)", "(Dec 14 dep 3:30pm)", "(Dec 23 1700(+1)1800)". */
 function parseCall(name, inside, startYear, startMonth) {
@@ -99,7 +106,7 @@ function parseCall(name, inside, startYear, startMonth) {
   const year = startYear + (month < startMonth ? 1 : 0);
   const rest = inside.slice(dm.index + dm[0].length).trim();
   const plus = +((rest.match(/\(\+(\d)\)/) || [])[1] || 0);
-  const tok = rest.replace(/\(\+\d\)/, '-').replace(/\s+/g, ' ');
+  const tok = wordTimes(rest).replace(/\(\+\d\)/, '-').replace(/\s+/g, ' ').replace(/\s*-\s*/g, '-');
   let arr = null, dep = null, m;
   if ((m = tok.match(/^(?:a|arr\.?|arrive)\s*([\d:]+\s*(?:am|pm)?)/i))) arr = clock(m[1]);
   else if ((m = tok.match(/^(?:d|dep\.?|depart)\s*([\d:]+\s*(?:am|pm)?)/i))) dep = clock(m[1]);
@@ -117,7 +124,7 @@ function parsePage(html, shipName) {
     if (shipM && norm(shipM[1]) !== norm(shipName) && !norm(shipM[1]).includes(norm(shipName))) return;
     const title = (block.slice(h[0].length).match(/^\s*(.+?)\s+Ship\s/) || [])[1] || '';
     // Notes in brackets with no date in them ("Gdynia (tours to Gdansk)") are not port calls
-    const itin = ((block.match(/Cruise Itinerary:\s*(.+?)(?:>>|port loads|$)/) || [])[1] || '').replace(/\((?![^()]*\d)[^()]*\)/g, ' ');
+    const itin = ((block.match(/Cruise Itinerary\s*:\s*(.+?)(?:>>|port loads|$)/) || [])[1] || '').replace(/\((?![^()]*\d)[^()]*\)/g, ' ');
     const calls = [];
     for (const m of itin.matchAll(/([^;()]+?)\s*\(([^()]*?(?:\(\+\d+\)[^()]*)*)\)/g)) {
       const c = parseCall(m[1], m[2], s[0], s[1]); if (c) calls.push(c);

@@ -75,8 +75,10 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund d3@7 topojson-client@3
           mkdir -p .cruise-cache
-          node scripts/update_cruises.mjs && cp site/data/voyages.json .cruise-cache/voyages.json
-      - if: ${{ steps.cruises.outcome == 'success' }}
+          node scripts/update_cruises.mjs && cp site/data/voyages.json .cruise-cache/voyages.json || { [ -f .cruise-cache/voyages.json ] || cp site/data/voyages.json .cruise-cache/voyages.json; exit 1; }
+      # Saved whether or not today's read worked (with the last good file in it), so a failing read
+      # is tried once a day, not on every ten-minute run
+      - if: ${{ steps.cruises.outcome != 'skipped' && hashFiles('.cruise-cache/sea_graph.json', '.cruise-cache/voyages.json') != '' }}
         uses: actions/cache/save@v4
         with:
           path: .cruise-cache
