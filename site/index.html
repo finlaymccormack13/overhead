@@ -154,8 +154,9 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .panel-x:hover{background:#ffffff14}.panel h3{padding-right:36px}
 .panel h3{color:#fff}
 .estnote{color:#d9c48a;margin:.2em 0 .6em}
-.kv{display:grid;grid-template-columns:fit-content(55%) minmax(0,1fr);gap:4px 12px;margin:10px 0;font-size:15px}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) fit-content(60%);gap:6px 12px;margin:10px 0;font-size:15px}
 .kv dt{color:#b7d3be}.kv dd{margin:0;text-align:end;font-weight:600;overflow-wrap:break-word}
+.kv dt,.kv dd{padding:6px 0 0;border-top:1px solid rgba(220,252,228,.12)}
 .big{font:600 40px/1 var(--mono);color:#fff}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:#4a7a57;border-block:1px solid #4a7a57;margin-top:22px}
 .figs div{background:var(--g);padding:14px 4px}
@@ -322,7 +323,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 #view-start .hero{background:var(--g);color:var(--lime);padding:clamp(28px,6vw,72px) 0 clamp(24px,4vw,48px)}
 #view-start .kicker{color:var(--coral);font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:0 0 10px;font-size:14px}
 #view-start .hero h1{font-size:clamp(30px,5vw,60px);max-width:20ch;color:#fff}
-#view-start .lede .emph{font-style:normal;font-size:1.15em}
+#view-start .lede .emph{font-style:italic;font-weight:800;font-size:1.35em;line-height:1}
 #view-start .lede{max-width:62ch;font-size:clamp(16px,1.6vw,19px);margin:14px 0 0}
 .story{padding-block:clamp(24px,4vw,48px)}
 .sec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start;padding:clamp(22px,4vw,44px) 0;border-bottom:1px solid var(--line)}
@@ -374,7 +375,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
       <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private jets</button>
       <button class="chip" data-cat="cruise" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise ships</button>
-      <button class="chip" data-cat="other" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#8aa894"></span>Other aircraft</button>
+      <button class="chip" data-cat="other" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#8aa894"></span>Other aircraft</button>
     </div>
     <div class="mapgrid">
       <div>
@@ -392,6 +393,10 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 #view-play{padding-block:28px;background:var(--g);color:var(--lime)}
 #view-play h2{color:#fff}#view-play :focus-visible{outline-color:var(--plum)}#view-play .ghost{background:transparent;color:var(--lime);border-color:#6f9a7b}#view-play .small{color:#b7d3be}
 #view-play button.primary{background:var(--plum);border-color:var(--plum);color:#fff}
+.glide{margin:0 0 12px}.glide svg{display:block;width:100%;height:auto;max-height:110px}
+#gl-craft{transition:transform 1.4s cubic-bezier(.45,0,.3,1)}
+#gl-note{fill:#a9cbbf;font:600 9px var(--mono)}
+@media (prefers-reduced-motion: reduce){#gl-craft{transition:none}}
 .facts{list-style:none;padding:0;margin:0 0 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.facts:empty{display:none}
 .facts li{background:var(--card);border-radius:10px;padding:10px 14px;border-left:4px solid var(--g);font-size:15px;animation:factin .5s ease both}
 #view-play .facts li{font-family:var(--mono)}#view-play .facts li b{font-family:var(--display)}
@@ -464,6 +469,18 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
   <div class="wrap">
     <h2 id="game-title">Where did this flight go, and what flew it?</h2>
     <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="daily-puzzle" class="ghost">Today's puzzle</button><button id="new-puzzle" class="ghost">New practice puzzle</button></span></div>
+    <div class="glide" aria-hidden="true"><svg id="glide" viewBox="0 0 600 76">
+      <defs><linearGradient id="gl-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c3524"/><stop offset="1" stop-color="#2a4a33"/></linearGradient></defs>
+      <rect width="600" height="76" rx="10" fill="url(#gl-sky)"/>
+      <g id="gl-ground"><rect y="62" width="600" height="14" fill="#3d6b48"/><rect x="440" y="60" width="150" height="6" rx="1" fill="#2b302d"/>
+        <g fill="#e8efe9"><rect x="444" y="61.6" width="6" height="0.9"/><rect x="444" y="63.2" width="6" height="0.9"/><rect x="580" y="61.6" width="6" height="0.9"/><rect x="580" y="63.2" width="6" height="0.9"/>
+        <rect x="460" y="62.6" width="8" height="0.8"/><rect x="478" y="62.6" width="8" height="0.8"/><rect x="496" y="62.6" width="8" height="0.8"/><rect x="514" y="62.6" width="8" height="0.8"/><rect x="532" y="62.6" width="8" height="0.8"/><rect x="550" y="62.6" width="8" height="0.8"/></g></g>
+      <g id="gl-water" hidden><rect y="58" width="600" height="18" fill="#1a4a5a"/><rect x="560" y="44" width="40" height="18" fill="#3d6b48"/><rect x="548" y="54" width="14" height="4" fill="#8a7a5a"/></g>
+      <path id="gl-path" d="M30,14 L444,60" stroke="rgba(220,252,228,.28)" stroke-width="1" stroke-dasharray="3 5" fill="none"/>
+      <g id="gl-craft"><path id="gl-plane" d="M14,0 C14,-2 11,-3 8,-3 L-12,-3 L-17,-10 L-20,-10 L-18,-3 C-20,-2 -20,2 -17,3 L8,3 C11,3 14,2 14,0Z M2,1 L-7,1 L-11,7 L-8,7Z" fill="#dcfce4" stroke="#1f3a27" stroke-width="0.8"/>
+        <path id="gl-ship" hidden d="M-20,-2 L18,-2 L14,6 L-16,6Z M-12,-2 L-12,-9 L6,-9 L6,-2Z M-6,-9 L-6,-13 L-1,-13 L-1,-9Z" fill="#ffd166" stroke="#1f3a27" stroke-width="0.8"/></g>
+      <text id="gl-note" x="300" y="13" text-anchor="middle"></text>
+    </svg></div>
     <ol class="facts" id="game-facts" aria-live="polite"></ol>
     <div class="game">
       <div class="clue">

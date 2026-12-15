@@ -81,7 +81,8 @@ const gRoute = root.append('g');
 const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true');   // CO2 puffs from the selected plane
 const gPlanes = root.append('g');
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
-const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: true, other: true };
+// The grey "other aircraft" (unidentified, or with no emissions estimate) start switched off
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: true, other: false };
 
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
@@ -271,7 +272,7 @@ function drawCanvas() {
   // The faint dots for every airport fade in as you zoom in, and aren't drawn at all when zoomed
   // right out, where thousands of them would only blur together and cost time on every frame
   const dotAlpha = Math.max(0, Math.min(1, (zoomLevel() - 1.6) / 1.4));
-  const wantDots = showDots() && dotAlpha > 0;
+  const wantDots = false;   // the faint unnamed dot for every airport is no longer drawn (see drawAirports)
   if (mode === 'globe') {
     const gp = d3.geoPath(projection, c), [tx, ty] = projection.translate(), R = projection.scale();
     // The globe's shading, as the old SVG gradient: centred 38% across and 32% down, 70% wide
@@ -546,6 +547,8 @@ function drawAirports() {
   // view, and skipping them saves work on every frame
   for (const a of zl < 1.5 ? [] : AIRPORT_LIST) {
     const plan = labelPlan.get(a.iata), labelled = plan && zl >= plan.zShort;
+    // From 3x zoom, where names begin, a dot is only drawn with its name: no nameless dots
+    if (zl >= 3 && !labelled) continue;
     const isBusy = traffic.has(a.iata), isTop = TOP_PER_COUNTRY.has(a.iata);
     if (!labelled && !isBusy && !isTop && a.routes < minRoutes) continue;
     if (!onScreen(a)) continue;
@@ -868,20 +871,22 @@ function renderPanelInner() {
   const t = M.typeByCode[f.type];
   if (f.open) return renderOpenPanel(el, f, c, t);
   const airline = M.journeyCO2('A20N', f.km, f.a, f.b);
-  let compare = '';
-  if (f.cat === 'private') {
-    compare = `<p>Per passenger, that is at least <b style="color:var(--coral)">${fmt(c.share / airline.share, 0)}×</b> the emissions of an airline seat on the same route.</p>`;
-  }
+  // For a private jet the headline is what each person on board is responsible for, compared
+  // with an airline seat on the same route: that is the point about private jets
+  const pj = f.cat === 'private';
+  const head = pj
+    ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.share / airline.share, 0)}×</div><div>the CO₂ per passenger of an airline seat on the same route</div>`
+    : `<div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this journey</div>`;
   el.innerHTML = `
     <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
     <h3>${esc(f.a.city)} → ${esc(f.b.city)}</h3>
-    <div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this journey</div>
-    <dl class="kv">
+    ${head}
+    <dl class="kv">${pj ? `<dt>CO₂ for the journey</dt><dd>${tonnes(c.total, undefined, c.atLeast)}</dd><dt>Airline seat, same route</dt><dd>${tonnes(airline.share, 2)}</dd>` : ''}
       <dt>Aircraft</dt><dd>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : t.name)}</dd>${f.reg ? `<dt>Registration</dt><dd>${esc(f.reg)}${f.regCountry ? ` (${esc(f.regCountry)})` : ''}</dd>` : ''}
       <dt>Distance</dt><dd>${fmt(f.km, 0)} km</dd>
       <dt>Fuel burn</dt><dd>${fmt(M.litresPerKm(f.type), 1)} L/km</dd>
-      <dt>Per ${esc(c.unit)}</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} tonnes</dd>
-    </dl>${treesBlock(c.total, c.atLeast)}${compare}
+      <dt>Per ${esc(c.unit)}</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
+    </dl>${treesBlock(c.total, c.atLeast)}
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. ${TREE_NOTE}</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
@@ -896,33 +901,39 @@ function renderOpenPanel(el, f, c, t) {
   el.innerHTML = `
     <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
     <h3>Route not published</h3>
-    <div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total, 2)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ for every hour it flies</div>
-    <dl class="kv">
+    ${f.cat === 'private'
+      ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.share / air.share, 0)}×</div><div>the CO₂ per passenger of an airline seat flying for the same hour</div>`
+      : `<div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total, 2)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ for every hour it flies</div>`}
+    <dl class="kv">${f.cat === 'private' ? `<dt>CO₂ per hour of flying</dt><dd>${tonnes(c.total, 2, c.atLeast)}</dd><dt>Airline seat, same hour</dt><dd>${tonnes(air.share, 2)}</dd>` : ''}
       <dt>Aircraft</dt><dd>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : t.name)}</dd>
       ${f.reg ? `<dt>Registration</dt><dd>${esc(f.reg)}</dd>` : ''}${f.regCountry ? `<dt>Registered in</dt><dd>${esc(f.regCountry)}</dd>` : ''}
       <dt>Speed</dt><dd>${fmt(f.kmh, 0)} km/h</dd>
-      <dt>Per ${esc(c.unit)}, per hour</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} tonnes</dd>
+      <dt>Per ${esc(c.unit)} (per hour)</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
     </dl>${treesBlock(c.total, c.atLeast).replace('would take a year to absorb this', 'would take a year to absorb one hour of its flying')}
-    ${f.cat === 'private' ? `<p>Per passenger, that is at least <b style="color:var(--coral)">${fmt(c.share / air.share, 0)}×</b> an airline seat flying for the same hour.</p>` : ''}
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>`;
 }
+// A CO2 amount whose number and unit never break apart ("0.08 tonnes" stays together)
+const tonnes = (v, d, atLeast) => `${atLeast ? 'at least ' : ''}<span style="white-space:nowrap">${fmt(v, d)} tonnes</span>`;
 /* Trees needed to absorb a mass of CO2 in a year, as oak silhouettes. A typical mature tree takes
    up around 22 kg of CO2 a year (CPRE, the countryside charity); real trees range widely with
-   species and age. Each icon stands for 1, 10, 100, 1,000 or 10,000 trees, so a row never runs
-   past about 40 icons; the last icon is cut to show a part. */
+   species and age. Every icon stands for the same 100 trees on every plane and ship, so panels can
+   be compared by eye; the last icon is cut to show a part, and very large totals (whole cruises)
+   show the first 150 icons and say how many more there are. */
+const TREES_PER_ICON = 100, MAX_TREE_ICONS = 150;
 const TREE_KG_PER_YEAR = 22;
 const TREE_NOTE = 'Trees: a typical mature tree absorbs around 22 kg of CO₂ a year, according to the CPRE.';
 const OAK = '<svg viewBox="0 0 18 20" aria-hidden="true"><path d="M8 20v-6.2C6 14.4 4 13.9 3 12.6 1 12.4 0 10.8.7 9.2-.3 7.6.6 5.6 2.4 5.4 2.6 3.3 4.5 2.3 6.2 3 7-.3 11-.6 12.2 2.2c2-.6 3.9 1 3.6 3 2 .7 2.7 3 1.4 4.5.6 1.7-.6 3.3-2.4 3.3-1 1.3-2.8 1.5-4.5.9V20z"/></svg>';
 function treesBlock(tonnes, atLeast) {
   const n = tonnes * 1000 / TREE_KG_PER_YEAR;
   if (!(n > 0)) return '';
-  let unit = 1; while (n / unit > 40) unit *= 10;
-  const whole = Math.floor(n / unit), part = n / unit - whole;
-  const icons = OAK.repeat(whole) + (part > 0.05 ? `<span style="display:inline-block;width:${Math.round(18 * part)}px;overflow:hidden">${OAK}</span>` : '');
+  const unit = TREES_PER_ICON, all = n / unit;
+  const capped = all > MAX_TREE_ICONS, whole = capped ? MAX_TREE_ICONS : Math.floor(all), part = capped ? 0 : all - whole;
+  const icons = OAK.repeat(whole) + (part > 0.03 ? `<span style="display:inline-block;width:${Math.max(2, Math.round(18 * part))}px;overflow:hidden">${OAK}</span>` : '')
+    + (capped ? `<span class="small" style="display:block;color:#a9cbbf">…and ${Math.round(all - MAX_TREE_ICONS).toLocaleString('en-GB')} more icons</span>` : '');
   const shown = n >= 100 ? Math.round(n / 10 ** (String(Math.round(n)).length - 2)) * 10 ** (String(Math.round(n)).length - 2) : Math.round(n);
   return `<p class="treeline">${atLeast ? 'At least ' : ''}<b>${shown.toLocaleString('en-GB')}</b> mature trees would take a year to absorb this.</p>
     <div class="trees" role="img" aria-label="${shown.toLocaleString('en-GB')} trees">${icons}</div>
-    <p class="small" style="color:#a9cbbf;margin:0">${unit === 1 ? 'Each tree is one tree.' : `Each tree stands for ${unit.toLocaleString('en-GB')} trees.`}</p>`;
+    <p class="small" style="color:#a9cbbf;margin:0">Each tree icon stands for 100 trees, on every plane and ship, so you can compare them.</p>`;
 }
 function addPanelX() {
   const el = $('#panel');
@@ -938,8 +949,8 @@ function renderShipPanel(el, f, c) {
     <div class="big"><span style="font-size:.45em">at least </span>${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this voyage</div>
     <dl class="kv">
       <dt>Distance by sea</dt><dd>${fmt(f.km, 0)} km</dd>
-      <dt>Per passenger</dt><dd>at least ${fmt(c.share, 2)} tonnes</dd>
-      <dt>Flying the same trip</dt><dd>${fmt(fly.share, 2)} tonnes</dd>
+      <dt>Per passenger</dt><dd>${tonnes(c.share, 2, true)}</dd>
+      <dt>Flying the same trip</dt><dd>${tonnes(fly.share, 2)}</dd>
 
     </dl>${treesBlock(c.total, true)}
     <p>Per passenger, that is at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which roughly doubles their impact. Count only CO₂ for both and the cruise is about ${fmt(1.7 * c.share / fly.share, 1)}×.</p>
@@ -961,10 +972,10 @@ function renderRealShipPanel(el, f, c) {
     ${crCO2 ? `<div class="big"><span style="font-size:.45em">at least </span>${fmt(crCO2.total, 0)}<span style="font-size:.45em"> tonnes</span></div>
       <div>CO₂ for this cruise${cr.title ? `: ${esc(cr.title)}` : ''} (${esc(cr.start.slice(8))}/${esc(cr.start.slice(5, 7))} to ${esc(cr.end.slice(8))}/${esc(cr.end.slice(5, 7))})</div>` : ''}
     <dl class="kv">
-      ${cr ? `<dt>Cruise distance by sea</dt><dd>${fmt(cr.km, 0)} km</dd><dt>Per passenger, whole cruise</dt><dd>at least ${fmt(crCO2.share, 2)} tonnes</dd>` : ''}
+      ${cr ? `<dt>Cruise distance by sea</dt><dd>${fmt(cr.km, 0)} km</dd><dt>Per passenger, whole cruise</dt><dd>${tonnes(crCO2.share, 2, true)}</dd>` : ''}
       <dt>This leg</dt><dd>${esc(f.a.city)} → ${esc(f.b.city)}, ${fmt(f.km, 0)} km</dd>
-      <dt>This leg, per passenger</dt><dd>at least ${fmt(c.share, 2)} tonnes</dd>
-      <dt>Flying the same leg</dt><dd>${fmt(fly.share, 2)} tonnes</dd>
+      <dt>This leg, per passenger</dt><dd>${tonnes(c.share, 2, true)}</dd>
+      <dt>Flying the same leg</dt><dd>${tonnes(fly.share, 2)}</dd>
     </dl>${treesBlock(crCO2 ? crCO2.total : c.total, true)}
     <p>On this leg, each passenger emits at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> as much as flying it, even though the flight figure includes the extra warming from planes' vapour trails (contrails), which ships don't make.</p>
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Position estimated from the ship's published itinerary (cruisetimetables.com), not tracked live; times are converted from local port time approximately. <a href="${esc(v.paxSource)}" target="_blank" rel="noopener" style="color:inherit">Passenger capacity source</a>.</p>
@@ -1515,9 +1526,18 @@ function playApproach(km, hit, ship, destOnly) {
     if (done) return; done = true;
     box.classList.add('fade');
     setTimeout(() => { box.hidden = true; stage.classList.remove('tilt'); resolveFn(); }, 350);
-    removeEventListener('keydown', finish); box.removeEventListener('click', finish);
+    removeEventListener('keydown', skip); box.removeEventListener('click', skip);
   };
-  box.addEventListener('click', finish); addEventListener('keydown', finish);
+  /* A click, Escape, Enter or Space skips the animation. Only deliberate keys, and not in its first
+     half-second: on phones the on-screen keyboard sends stray key events as it closes after a
+     guess (often key "Unidentified", code 229), which used to end the animation before it showed. */
+  const opened = performance.now();
+  const skip = e => {
+    if (performance.now() - opened < 500) return;
+    if (e.type === 'keydown' && (e.isComposing || e.keyCode === 229 || !['Escape', 'Enter', ' '].includes(e.key))) return;
+    finish();
+  };
+  box.addEventListener('click', skip); addEventListener('keydown', skip);
   const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
   // Where the craft is at time t (ms), and how high (1 = cruising, 0 = on the ground)
   const where = t => {
@@ -1623,6 +1643,32 @@ function renderFacts(over) {
   }
 }
 
+/* The approach strip at the top of the game: with each guess the plane comes one step further
+   down the glide path towards the runway. A win lands it and it rolls out along the runway; running
+   out of guesses sends it round again, climbing away. Cruise puzzles use a ship sailing in to a quay. */
+function renderGlide(over, won) {
+  const craft = $('#gl-craft'); if (!craft) return;
+  const ship = isCruise(), n = game.guesses.length;
+  $('#gl-plane').toggleAttribute('hidden', ship); $('#gl-ship').toggleAttribute('hidden', !ship);
+  $('#gl-ground').toggleAttribute('hidden', ship); $('#gl-water').toggleAttribute('hidden', !ship);
+  $('#gl-path').toggleAttribute('hidden', ship);
+  let x, y, deg;
+  if (ship) {
+    const f = won ? 1 : Math.min(n, MAX_GUESSES - 1) / MAX_GUESSES;
+    x = 30 + f * 508; y = 54; deg = 0;
+    if (over && !won) { x = 30 + 508 * (MAX_GUESSES - 1) / MAX_GUESSES; y = 54; }
+  } else if (won) { x = 560; y = 57; deg = 0; }                     // touched down and rolled out
+  else if (over) { x = 620; y = -12; deg = -14; }                   // going round
+  else {
+    const f = n / MAX_GUESSES;                                      // a step down the glide path per guess
+    x = 30 + f * 414; y = 14 + f * 46 - 3; deg = Math.atan2(46, 414) * 180 / Math.PI;
+  }
+  craft.style.transform = `translate(${x}px,${y}px) rotate(${deg}deg)`;
+  const left = MAX_GUESSES - n;
+  $('#gl-note').textContent = won ? (ship ? 'Docked' : 'Landed') : over ? (ship ? 'Turned away' : 'Go-around: out of guesses')
+    : n ? `${left} guess${left === 1 ? '' : 'es'} left` : '';
+}
+
 function renderGuesses() {
   const anim = game.animate != null && !reduceMotionGame ? game.animate : -1;
   game.animate = null;
@@ -1656,6 +1702,7 @@ function renderGuesses() {
   if (over) { if (anim >= 0) track(won ? 'game/won' : 'game/lost'); setTimeout(() => renderReveal(won), settle); }
   // A new fact appears once the tiles have landed (straight away when the puzzle is loaded)
   setTimeout(() => renderFacts(over), anim >= 0 ? settle + 300 : 0);
+  setTimeout(() => renderGlide(over, won), anim >= 0 ? settle : 0);
   setTimeout(() => worldP.then(land => {
     if (anim >= 0) resetGameZoom();   // a new guess refits the view
     drawGameMap(land, over);
