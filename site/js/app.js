@@ -960,7 +960,8 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     // Label priority does not depend on live traffic, so the plan never changes as flights move
     const byRoutes = M.AIRPORTS.slice().sort((x, y) => y.routes - x.routes || y.rank - x.rank);
     PLAN_ORDER = byRoutes.filter(a => TOP_PER_COUNTRY.has(a.iata)).concat(byRoutes.filter(a => !TOP_PER_COUNTRY.has(a.iata)));
-    setProjection('globe');   // the live map is always the globe
+    setProjection('globe');   // the live map opens on the globe; Equal Earth and Mercator are one tap away
+    if (!EMBED) $('#view-map .seg[aria-label="Map projection"]').hidden = false;   // the Start page's cruise window stays globe-only
     renderSummary(); renderPanel();
     requestAnimationFrame(tick);
   })
@@ -1547,11 +1548,46 @@ function askHeard() {
   }, 1200);
 }
 const hideHeard = () => { heardCard.classList.remove('in'); setTimeout(() => { heardCard.hidden = true; }, 350); };
+/* The card is a four-question survey, one question at a time: how they heard, whether they feel
+   more informed, a star rating, and an optional comment. Answers go to the project's Google Form
+   (the same one as the Contact page review) when the last step is sent, or when the card is
+   closed after at least one answer. */
+const survey = {}; let surveySent = false;
+function sendSurvey() {
+  const F = CFG.REVIEW_FORM || {};
+  if (surveySent || !F.action || !Object.keys(survey).length) return;
+  surveySent = true;
+  const body = new FormData();
+  if (F.heard) body.append(F.heard, survey.heard || 'not answered');
+  if (survey.informed && F.informed) body.append(F.informed, survey.informed);
+  if (survey.rate && F.rating) body.append(F.rating, survey.rate);
+  if (survey.text && F.comment) body.append(F.comment, survey.text);
+  fetch(F.action, { method: 'POST', mode: 'no-cors', body }).catch(() => {});
+  track('survey/sent');
+}
+const step = n => {
+  heardCard.querySelectorAll('.hq').forEach(q => { q.hidden = +q.dataset.step !== n; });
+  heardCard.querySelector('.hstep').textContent = `Question ${n} of 4`;
+  const first = heardCard.querySelector(`.hq[data-step="${n}"] button, .hq[data-step="${n}"] textarea`); if (first) first.focus({ preventScroll: true });
+};
+const finish = () => {
+  sendSurvey();
+  heardCard.querySelectorAll('.hq').forEach(q => { q.hidden = true; });
+  heardCard.querySelector('.hstep').textContent = '';
+  heardCard.querySelector('.hq[data-step="1"]').insertAdjacentHTML('beforebegin', '<p class="hdone" style="margin:0">Thank you, that really helps the project.</p>');
+  setTimeout(hideHeard, 1400);
+};
 heardCard.querySelectorAll('[data-h]').forEach(b => b.onclick = () => {
-  store.set('overhead-heard', b.dataset.h); track('heard/' + b.dataset.h);
-  heardCard.querySelector('.opts2').innerHTML = '<p style="margin:0">Thanks!</p>'; setTimeout(hideHeard, 1100);
+  survey.heard = b.dataset.h; store.set('overhead-heard', b.dataset.h); track('heard/' + b.dataset.h); step(2);
 });
-heardCard.querySelector('.x').onclick = () => { try { sessionStorage.setItem('overhead-heard-later', '1'); } catch (e) {} hideHeard(); };
+heardCard.querySelectorAll('[data-informed]').forEach(b => b.onclick = () => { survey.informed = b.dataset.informed; step(3); });
+heardCard.querySelectorAll('[data-rate]').forEach(b => b.onclick = () => { survey.rate = b.dataset.rate; step(4); });
+$('#heard-send').onclick = () => { const t = $('#heard-text').value.trim(); if (t) survey.text = t; finish(); };
+heardCard.querySelector('.x').onclick = () => {
+  if (Object.keys(survey).length) sendSurvey();
+  else { try { sessionStorage.setItem('overhead-heard-later', '1'); } catch (e) {} }
+  hideHeard();
+};
 setTimeout(askHeard, 60000);
 
 // Contact page: the project email address from js/config.js

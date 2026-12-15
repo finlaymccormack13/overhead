@@ -615,6 +615,10 @@ ol li{margin-bottom:6px}
 #heard h3{margin:0 30px 10px 0;font-size:18px}
 #heard .opts2{display:flex;flex-wrap:wrap;gap:6px}
 #heard .opts2 button{min-height:38px;font-size:14px;padding:0 12px}
+#heard .hstep{margin:0 30px 4px 0;color:var(--mute)}
+#heard .hstars button{font-size:22px;width:44px;padding:0;color:var(--gold,#ffd166)}
+#heard .hstars:hover button{opacity:1}#heard .hstars button:hover~button{opacity:.35}
+#heard textarea{width:100%;min-height:72px}
 #heard .x{position:absolute;top:8px;right:8px;min-height:32px;width:32px;padding:0;border-radius:50%;background:transparent;font-size:18px}
 </style>
 
@@ -636,8 +640,8 @@ ol li{margin-bottom:6px}
         <td>Until the project ends (31 August 2027), then deleted.</td></tr>
       <tr><td><b>How you heard about the site</b>, if you answer: one category such as "a friend" or "Instagram".</td>
         <td>To learn which outreach works. Legitimate interests; answering is optional.</td>
-        <td>Counted anonymously by GoatCounter, as above.</td><td>As above.</td></tr>
-      <tr><td><b>Reviews</b> you choose to send: whether you feel more informed, a star rating, an optional comment and how you heard about the site.</td>
+        <td>Counted anonymously by GoatCounter, as above, and sent with any survey answers to the Google Form below.</td><td>Until the project ends (31 August 2027), then deleted.</td></tr>
+      <tr><td><b>Reviews and the short survey</b> you choose to answer: how you heard about the site, whether you feel more informed, a star rating and an optional comment.</td>
         <td>To evaluate the project; comments may be quoted without names in the project report. Your consent, by sending it.</td>
         <td>A Google Form owned by Finlay (Google may store it outside the UK).</td><td>Deleted by 31 August 2027.</td></tr>
       <tr><td><b>Emails</b> you send to the contact address.</td>
@@ -743,13 +747,29 @@ ol li{margin-bottom:6px}
 
 <div id="heard" hidden role="dialog" aria-labelledby="heard-q">
   <button class="x" aria-label="Not now">×</button>
-  <h3 id="heard-q">Quick question: how did you hear about this site?</h3>
-  <div class="opts2">
-    <button data-h="instagram">Instagram</button><button data-h="tiktok">TikTok</button><button data-h="other-social">Other social media</button>
-    <button data-h="friend">A friend</button><button data-h="poster">Poster or flyer</button><button data-h="university">University or a lecture</button>
-    <button data-h="partner">A climate group</button><button data-h="search">Search engine</button><button data-h="other">Somewhere else</button>
+  <p class="small hstep" aria-live="polite">Question 1 of 4</p>
+  <div class="hq" data-step="1">
+    <h3 id="heard-q">Quick question: how did you hear about this site?</h3>
+    <div class="opts2">
+      <button data-h="instagram">Instagram</button><button data-h="tiktok">TikTok</button><button data-h="other-social">Other social media</button>
+      <button data-h="friend">A friend</button><button data-h="poster">Poster or flyer</button><button data-h="university">University or a lecture</button>
+      <button data-h="partner">A climate group</button><button data-h="search">Search engine</button><button data-h="other">Somewhere else</button>
+    </div>
   </div>
-  <p class="small" style="margin:10px 0 0">Anonymous: we only count the answers. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
+  <div class="hq" data-step="2" hidden>
+    <h3>Do you feel more informed since visiting?</h3>
+    <div class="opts2"><button data-informed="Yes definitely">Yes, definitely</button><button data-informed="Somewhat">Somewhat</button><button data-informed="No Definitely Not">Definitely not</button></div>
+  </div>
+  <div class="hq" data-step="3" hidden>
+    <h3>How would you rate the site?</h3>
+    <div class="opts2 hstars" role="group" aria-label="Rating out of 5"><button data-rate="1" aria-label="1 star">★</button><button data-rate="2" aria-label="2 stars">★</button><button data-rate="3" aria-label="3 stars">★</button><button data-rate="4" aria-label="4 stars">★</button><button data-rate="5" aria-label="5 stars">★</button></div>
+  </div>
+  <div class="hq" data-step="4" hidden>
+    <h3>Anything else you'd like to tell us?</h3>
+    <textarea id="heard-text" rows="3" maxlength="1000" placeholder="Optional. Please don't include your name or contact details."></textarea>
+    <div class="bar" style="margin-top:8px"><button class="primary" id="heard-send">Send</button></div>
+  </div>
+  <p class="small" style="margin:10px 0 0">Anonymous. Your answers go to the project's survey when you finish or close this. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
 </div>
 <footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be"><a href="#contact" style="color:inherit">Contact us or leave a review</a> · <a href="#privacy" style="color:inherit">Privacy</a>. This site counts visits anonymously (no cookies, no personal data). Overhead is a working title. A student project; not representative of the University of Edinburgh. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
 
