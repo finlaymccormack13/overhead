@@ -1516,7 +1516,6 @@ async function findMP() {
     } catch { status.textContent = `Constituency: ${con}. Couldn't reach Parliament's list of MPs: use the parliament.uk link next to the MP box.`; }
   } catch { lookupFor = ''; status.textContent = "Couldn't look that up just now. Fill in the boxes yourself, or use the parliament.uk link next to the MP box."; }
 }
-$('#find-mp').onclick = findMP;
 $('#l-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findMP(); } });
 // Looks up on its own once a complete postcode has been typed
 let pcTimer;
