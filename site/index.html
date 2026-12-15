@@ -93,7 +93,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   <div class="wrap">
     <a class="brand" href="#start"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0,-10L6,7L0,3.5L-6,7Z" fill="#ff5c72"/></svg>Overhead</a>
     <nav aria-label="Sections">
-      <a href="#start">Start here</a><a href="#map">Live map</a><a href="#play">Daily game</a><a href="#act">Write to your MP</a><a href="#why">Why this exists</a>
+      <a href="#start">Start here</a><a href="#map">Live map</a><a href="#play">Daily game</a><a href="#act">Write to your MP</a><a href="#why">Why this exists</a><a href="#contact">Contact</a>
     </nav>
   </div>
   <div class="proto"><div class="wrap">Prototype: all flights shown are made-up sample data. Emission figures use UK government factors where they exist.</div></div>
@@ -530,6 +530,53 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 code{background:var(--card);padding:2px 6px;border-radius:4px}
 ol li{margin-bottom:6px}
 </style>
+<section id="view-contact" data-view="contact" hidden>
+  <div class="wrap contactwrap">
+    <div>
+      <h2>Contact us</h2>
+      <p>Questions about the site, the numbers, or working together on climate outreach? Get in touch.</p>
+      <p class="mail" id="contact-mail">Email address coming soon.</p>
+      <p class="small">Overhead is a Senior Honours public engagement project at the University of Edinburgh. It is a student project and does not represent the University.</p>
+    </div>
+    <form class="review" id="review-form">
+      <h2>Leave us a review</h2>
+      <p>Did the site change how you think about flying, or about what you can do? Tell us, good or bad.</p>
+      <fieldset class="stars" aria-label="Rating out of 5">
+        <legend class="vh">Rating out of 5</legend>
+        <input type="radio" name="rate" id="r5" value="5"><label for="r5" title="5 stars">★</label>
+        <input type="radio" name="rate" id="r4" value="4"><label for="r4" title="4 stars">★</label>
+        <input type="radio" name="rate" id="r3" value="3"><label for="r3" title="3 stars">★</label>
+        <input type="radio" name="rate" id="r2" value="2"><label for="r2" title="2 stars">★</label>
+        <input type="radio" name="rate" id="r1" value="1"><label for="r1" title="1 star">★</label>
+      </fieldset>
+      <label for="review-text">Your review (optional)</label>
+      <textarea id="review-text" rows="5" maxlength="1000" placeholder="What worked, what didn't, what you'll do differently"></textarea>
+      <p class="small">Please don't include your name or contact details. Reviews are read by the student running the project and may be quoted, without names, in the project report.</p>
+      <div class="bar"><button class="primary" type="submit">Send review</button><span class="small" id="review-msg" role="status"></span></div>
+    </form>
+  </div>
+</section>
+<style>
+#view-contact{padding-block:28px}
+.contactwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:820px){.contactwrap{grid-template-columns:minmax(0,1fr)}}
+.contactwrap .mail{font-size:20px}.contactwrap .mail a{color:var(--lime);text-decoration-color:var(--coral);text-underline-offset:4px}
+.review{background:var(--card);border-radius:14px;padding:clamp(16px,2.4vw,24px);display:grid;gap:10px;align-content:start}
+.stars{border:0;padding:0;margin:0;display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:4px}
+.stars input{position:absolute;opacity:0;width:1px;height:1px}
+.stars label{font-size:34px;line-height:1;color:#55705d;cursor:pointer;transition:color .15s}
+.stars input:checked~label,.stars label:hover,.stars label:hover~label{color:var(--gold)}
+.stars input:focus-visible+label{outline:3px solid var(--coral);outline-offset:2px;border-radius:4px}
+/* "How did you hear about us?" card */
+#heard{position:fixed;right:16px;bottom:16px;z-index:50;width:min(360px,calc(100vw - 32px));background:var(--card);color:var(--ink);border:1px solid var(--line);
+  border-radius:14px;padding:16px 16px 14px;box-shadow:0 12px 32px #0007;transform:translateY(20px);opacity:0;transition:transform .35s ease,opacity .35s ease}
+#heard.in{transform:none;opacity:1}
+#heard h3{margin:0 30px 10px 0;font-size:18px}
+#heard .opts2{display:flex;flex-wrap:wrap;gap:6px}
+#heard .opts2 button{min-height:38px;font-size:14px;padding:0 12px}
+#heard .x{position:absolute;top:8px;right:8px;min-height:32px;width:32px;padding:0;border-radius:50%;background:transparent;font-size:18px}
+</style>
+
 <section id="view-why" data-view="why" hidden>
   <div class="wrap">
     <h2>People care about climate change. Many feel nothing they do makes a difference.</h2>
@@ -590,7 +637,17 @@ ol li{margin-bottom:6px}
 </section>
 </main>
 
-<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be">Overhead is a working title. A student project; not representative of the University of Edinburgh. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
+<div id="heard" hidden role="dialog" aria-labelledby="heard-q">
+  <button class="x" aria-label="Not now">×</button>
+  <h3 id="heard-q">Quick question: how did you hear about this site?</h3>
+  <div class="opts2">
+    <button data-h="instagram">Instagram</button><button data-h="tiktok">TikTok</button><button data-h="other-social">Other social media</button>
+    <button data-h="friend">A friend</button><button data-h="poster">Poster or flyer</button><button data-h="university">University or a lecture</button>
+    <button data-h="partner">A climate group</button><button data-h="search">Search engine</button><button data-h="other">Somewhere else</button>
+  </div>
+  <p class="small" style="margin:10px 0 0">Anonymous: we only count the answers.</p>
+</div>
+<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be"><a href="#contact" style="color:inherit">Contact us or leave a review</a>. This site counts visits anonymously (no cookies, no personal data). Overhead is a working title. A student project; not representative of the University of Edinburgh. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
 
 <!-- ?v=__V__ is replaced with the commit on each deploy, so browsers never mix an old script with a new page -->
 <script>window.SITE_V = "__V__";</script>
@@ -599,6 +656,7 @@ ol li{margin-bottom:6px}
 <script src="data/airports.js?v=__V__"></script>
 <script src="data/cruises.js?v=__V__"></script>
 <script src="data/neighbours.js?v=__V__"></script>
+<script src="js/config.js?v=__V__"></script>
 <script src="js/model.js?v=__V__"></script>
 <script src="js/app.js?v=__V__"></script>
 </body>

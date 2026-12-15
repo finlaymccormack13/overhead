@@ -12,7 +12,7 @@ const store = {
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Routing ---------- */
-const VIEWS = ['start', 'map', 'play', 'act', 'why'];
+const VIEWS = ['start', 'map', 'play', 'act', 'why', 'contact'];
 // ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
 const EMBED = new URLSearchParams(location.search).get('embed');
 let onShowMap = null;   // set once the map exists; redraws labels that could not be measured while hidden
@@ -21,6 +21,27 @@ function route() {
   document.querySelectorAll('[data-view]').forEach(s => { s.hidden = s.dataset.view !== v; });
   document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + v ? 'page' : 'false'));
   if (v === 'map' && onShowMap) onShowMap();
+  if (!EMBED) track('/' + v, true);
+}
+
+/* ---------- Infometrics ----------
+   Anonymous counts with GoatCounter (no cookies, no personal data), if a site code is set in
+   js/config.js. Each tab counts as a page; actions (game played, letter copied, a tool used, how
+   someone heard about the site) count as events. Nothing typed into the site is ever sent. */
+const CFG = window.SITE_CONFIG || {};
+function track(path, page) {
+  const cfg = window.SITE_CONFIG || {};
+  if (!cfg.GOATCOUNTER || EMBED) return;
+  const send = () => window.goatcounter.count({ path, title: path, event: !page });
+  if (window.goatcounter && window.goatcounter.count) send(); else (window.__gcq = window.__gcq || []).push(send);
+}
+if (CFG.GOATCOUNTER && !EMBED) {
+  window.goatcounter = { no_onload: true };   // the site counts its own tabs
+  const sc = document.createElement('script');
+  sc.async = true; sc.src = 'https://gc.zgo.at/count.js';
+  sc.dataset.goatcounter = `https://${CFG.GOATCOUNTER}.goatcounter.com/count`;
+  sc.onload = () => { (window.__gcq || []).forEach(f => f()); window.__gcq = []; };
+  document.head.appendChild(sc);
 }
 window.addEventListener('hashchange', route);
 // A new browser session always starts on the Start page, whatever tab the address points to
@@ -1212,7 +1233,7 @@ function renderGuesses() {
     });
   }
   const settle = anim >= 0 ? FLIP_STAGGER + FLIP_MS : 0;   // let the tiles land before the result shows
-  if (over) setTimeout(() => renderReveal(won), settle);
+  if (over) { if (anim >= 0) track(won ? 'game/won' : 'game/lost'); setTimeout(() => renderReveal(won), settle); }
   setTimeout(() => worldP.then(land => {
     if (anim >= 0) resetGameZoom();   // a new guess refits the view
     drawGameMap(land, over);
@@ -1355,6 +1376,7 @@ $('#guess-form').addEventListener('submit', e => {
   if (!type) { $('#g-msg').textContent = isCruise() ? 'Pick a ship size.' : 'Pick an aircraft size.'; return; }
   $('#g-msg').textContent = '';
   const destWasSolved = destSolved();   // once the destination is locked in, later guesses skip the approach
+  if (!game.guesses.length) { track(game.daily ? 'game/daily-started' : 'game/practice-started'); askHeard(); }
   game.guesses.push([dest.iata, type]);
   game.animate = game.guesses.length - 1;
   if (game.key) store.set(game.key, game.guesses);
@@ -1378,6 +1400,7 @@ onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); })
   const r = $('#gap-guess'), val = $('#gap-val');
   r.oninput = () => { val.textContent = r.value + '%'; };
   $('#gap-go').onclick = () => {
+    track('start/perception-gap'); askHeard();
     const out = $('#gap-out'); out.hidden = false;
     $('#gap-n-you').textContent = r.value + '%';
     const bars = out.querySelectorAll('.bars i');
@@ -1440,6 +1463,54 @@ onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); })
   showGuess();
 }
 
+/* "How did you hear about us?" One question, asked once: after a minute on the site, or straight
+   after the first game guess, letter copy or Start page tool, whichever comes first. "Not now"
+   asks again on a later visit (at most twice in all). Only the chosen category is counted. */
+const heardCard = $('#heard');
+let heardTimer = null;
+function askHeard() {
+  if (EMBED || store.get('overhead-heard', null) || store.get('overhead-heard-asks', 0) >= 2) return;
+  if (!heardCard.hidden || sessionStorage.getItem('overhead-heard-later')) return;
+  clearTimeout(heardTimer);
+  heardTimer = setTimeout(() => {
+    heardCard.hidden = false; requestAnimationFrame(() => heardCard.classList.add('in'));
+    store.set('overhead-heard-asks', store.get('overhead-heard-asks', 0) + 1);
+    track('heard/shown');
+  }, 1200);
+}
+const hideHeard = () => { heardCard.classList.remove('in'); setTimeout(() => { heardCard.hidden = true; }, 350); };
+heardCard.querySelectorAll('[data-h]').forEach(b => b.onclick = () => {
+  store.set('overhead-heard', b.dataset.h); track('heard/' + b.dataset.h);
+  heardCard.querySelector('.opts2').innerHTML = '<p style="margin:0">Thanks!</p>'; setTimeout(hideHeard, 1100);
+});
+heardCard.querySelector('.x').onclick = () => { try { sessionStorage.setItem('overhead-heard-later', '1'); } catch (e) {} hideHeard(); };
+setTimeout(askHeard, 60000);
+
+// Contact page: the project email address from js/config.js
+if (CFG.CONTACT_EMAIL) $('#contact-mail').innerHTML = `Email <a href="mailto:${esc(CFG.CONTACT_EMAIL)}">${esc(CFG.CONTACT_EMAIL)}</a>`;
+
+// Reviews: sent to the project's Google Form (set in js/config.js). Google Forms accepts a plain
+// form post from another site; the reply can't be read, so a sent request counts as delivered.
+$('#review-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('#review-msg'), rate = ($('#review-form input[name=rate]:checked') || {}).value, text = $('#review-text').value.trim();
+  if (!rate && !text) { msg.textContent = 'Pick a star rating or write something first.'; return; }
+  const F = CFG.REVIEW_FORM || {};
+  if (!F.action) {
+    msg.innerHTML = CFG.CONTACT_EMAIL ? `Reviews open soon. Until then, <a href="mailto:${esc(CFG.CONTACT_EMAIL)}?subject=${encodeURIComponent('Overhead review')}&body=${encodeURIComponent((rate ? rate + '/5\n' : '') + text)}">email it to us</a>.` : 'Reviews open soon.';
+    return;
+  }
+  const body = new FormData();
+  if (rate && F.rating) body.append(F.rating, rate);
+  if (text && F.comment) body.append(F.comment, text);
+  if (F.heard) body.append(F.heard, store.get('overhead-heard', '') || 'not answered');
+  try {
+    await fetch(F.action, { method: 'POST', mode: 'no-cors', body });
+    track('review/sent');
+    $('#review-form').innerHTML = '<h2>Thank you</h2><p>Your review has been sent. It really helps the project.</p>';
+  } catch { msg.textContent = 'That did not send. Check your connection and try again.'; }
+});
+
 /* ---------- MP letter ---------- */
 const LF = ['l-name', 'l-place', 'l-mp', 'l-con', 'l-why', 'a-ffl', 'a-pj', 'a-cargo'];
 const saved = store.get('overhead-letter', {});
@@ -1478,6 +1549,7 @@ $('#copy-letter').onclick = async () => {
   try {
     await navigator.clipboard.writeText(letterText());
     const n = store.get('overhead-copies', 0) + 1; store.set('overhead-copies', n);
+    track('letter/copied'); askHeard();
     $('#copy-msg').textContent = 'Copied. Paste it into WriteToThem.';
   } catch { $('#copy-msg').textContent = 'Copy blocked here: select the letter text and copy it.'; }
 };
@@ -1500,6 +1572,7 @@ async function findMP() {
   try {
     const r = await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc));
     if (r.status === 404) { status.textContent = 'That postcode was not found. Check it and try again.'; lookupFor = ''; return; }
+    track('letter/mp-lookup');   // that a lookup happened, never the postcode
     const res = (await r.json()).result;
     const con = res && (res.parliamentary_constituency_2024 || res.parliamentary_constituency);
     if (!con) throw new Error('no constituency');
