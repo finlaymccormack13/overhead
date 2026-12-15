@@ -3,7 +3,7 @@ const M = window.MODEL;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
-const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', other: '#8aa894' };
+const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', ships: '#5fd3c4', other: '#8aa894' };
 const CAT_NAME = { airline: 'Passenger plane', cargo: 'Cargo plane', private: 'Private plane', cruise: 'Cruise ship', other: 'Unidentified aircraft' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -82,7 +82,7 @@ const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true')
 const gPlanes = root.append('g');
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
 // The grey "other aircraft" (unidentified, or with no emissions estimate) start switched off
-const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: false, other: false, ships: false };
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: false, other: false, ships: true };
 
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
@@ -262,33 +262,90 @@ const showDots = () => !EMBED && !mobileMap.matches;
    holds the hours cargo ships spent in each half-degree cell over a recent week, from Global
    Fishing Watch's AIS vessel presence, which includes satellite reception and so covers the open
    ocean. It is drawn as a teal haze, brighter where ships spent more time.
-   On top are illustrative ship markers: each stands for 50 cargo ships, and as many are drawn as
-   the data's average number of cargo ships present (at sea or in port, transponders on) at any moment, scattered in proportion to where
-   those ships spent their time. They show the scale of shipping, not individual vessels: they
-   don't move, and the note under the map says so. */
+   On top is one marker for every cargo ship: as many as the data's average number present (at sea
+   or in port, transponders on) at any moment, about 36,000. The data gives hours per cell, not the
+   position, name or heading of each vessel, so each is placed at random, weighted by where ships
+   spent their time, and pointed along the lane around it (see laneAxis), one way or the other.
+   Their panel and the note under the map say the positions are estimated. They move at a real
+   ship's speed, too slow to notice except zoomed right in; those in ports and anchorages stay
+   still. They are drawn and picked with the planes and cruise ships (see drawPlanes). */
 let LANES = null, lanesCache = null;
-const SHIPS_PER_MARKER = 50;
+const CARGO_SHIP_KMH = 24;   // about 13 knots
 const LANE_ALPHA = [0.10, 0.18, 0.30, 0.48], LANE_COLOUR = '#5fd3c4';
-function setLanes(d) {
+/* A quick "is this on land?" test: the land painted once onto a small flat map (an eighth of a
+   degree per pixel) and looked up there, as testing the coastline itself is far too slow to do
+   for tens of thousands of ships. */
+function landMask() {
+  if (!world) return () => false;
+  const w = 2880, h = 1440, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.beginPath(); d3.geoPath(d3.geoEquirectangular().scale(w / (2 * Math.PI)).translate([w / 2, h / 2]), c)(world); c.fill();
+  const px = c.getImageData(0, 0, w, h).data;
+  return (lon, lat) => px[(Math.min(h - 1, Math.floor((90 - lat) * 8)) * w + Math.min(w - 1, Math.floor((lon + 180) * 8))) * 4 + 3] > 127;
+}
+async function setLanes(d) {
   if (!d || !Array.isArray(d.cells) || !d.cells.length) return;
   const cell = d.cell || 0.5, max = d3.max(d.cells, c => c[2]), lmax = Math.log1p(max);
   const cells = d.cells.map(([i, j, h]) => {
     const w = Math.log1p(h) / lmax;
     return { lat: -90 + (i + 0.5) * cell, lon: -180 + (j + 0.5) * cell, h, b: Math.min(3, Math.floor(w * 4)) };
   }).filter(c => c.b > 0 || c.h > 2);
-  // Markers: a fixed scatter (the same on every visit for the same data), weighted by hours
+  // Ships: a fixed scatter (the same on every visit for the same data), weighted by hours
   let seed = 20261215;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const cum = []; let acc = 0; for (const c of d.cells) { acc += c[2]; cum.push(acc); }
-  const n = Math.round((d.avgAtSea || 0) / SHIPS_PER_MARKER), markers = [];
+  const n = Math.round(d.avgAtSea || 0), markers = [], onLand = landMask(), axes = new Map();
+  const cols = Math.round(360 / cell), hours = new Map(d.cells.map(([i, j, h]) => [i * cols + j, h]));
+  const hoursAt = (i, j) => hours.get(i * cols + (j + cols) % cols) || 0;
+  const sailable = ([lon, lat]) => hoursAt(Math.floor((lat + 90) / cell), Math.floor((lon + 180) / cell)) > 0;
   for (let m = 0; m < n; m++) {
+    if (m % 3000 === 2999) await new Promise(r => setTimeout(r));   // let the page breathe
     const x = rnd() * acc; let lo = 0, hi = cum.length - 1;
     while (lo < hi) { const mid = (lo + hi) >> 1; cum[mid] < x ? lo = mid + 1 : hi = mid; }
-    const [i, j] = d.cells[lo];
-    markers.push({ lat: -90 + (i + rnd()) * cell, lon: -180 + (j + rnd()) * cell, deg: rnd() * 360 });
+    const [i, j, h] = d.cells[lo];
+    let lane = axes.get(lo); if (!lane) axes.set(lo, lane = laneAxis(hoursAt, i, j, h, cell));
+    // Half-degree cells on the coast hold some land: try a few spots for one at sea
+    let lon, lat, tries = 0;
+    do { lat = -90 + (i + rnd()) * cell; lon = -180 + (j + rnd()) * cell; } while (++tries < 12 && onLand(lon, lat));
+    // Along the lane, give or take a few degrees (more for ships at anchor)
+    const deg = (lane.deg + (rnd() < 0.5 ? 180 : 0) + (rnd() - 0.5) * (lane.port ? 70 : 12) + 360) % 360, start = [lon, lat];
+    // How far it can sail straight on without leaving the cells ships use; it stays put if nowhere
+    let km = 0;
+    if (!lane.port) while (km < 200 && sailable(headingPoint(start, deg, km + 25))) km += 25;
+    const moored = km < 50, reach = moored ? 50 : km;
+    markers.push({ id: 'C' + m, cat: 'ships', open: true, moored, lon, lat, km: reach, kmh: moored ? 0 : CARGO_SHIP_KMH,
+      progress: 0, gap: 0, interp: t => headingPoint(start, deg, t * reach) });
   }
-  LANES = { ...d, cell, cells, markers };
+  /* Which to draw when zoomed out, where 36,000 would hide the map: gap is the spacing (in radians)
+     at which each gets a patch of the globe to itself, from coarse to fine, so a view needing that
+     much room between ships draws those and the rest appear as you zoom in. Sorted, widest first. */
+  let left = markers;
+  const done = [];
+  for (let r = 0.5; left.length && r > 0.0005; r /= Math.SQRT2) {
+    const taken = new Set(), patch = q => { const v = q._v || (q._v = unitVec(q.lon, q.lat)); return ((v[0] + 2) / r | 0) * 67108864 + ((v[1] + 2) / r | 0) * 8192 + ((v[2] + 2) / r | 0); };
+    for (const q of done) taken.add(patch(q));
+    left = left.filter(q => { const key = patch(q); if (taken.has(key)) return true; taken.add(key); q.gap = r; done.push(q); return false; });
+  }
+  for (const q of left) { q.gap = 0.0005; done.push(q); }
+  LANES = { ...d, cell, cells, markers: done };
   lanesCache = null;
+}
+/* Which way the lane runs through a cell: the line along which the ship hours around it (within
+   three cells) are stretched out most, as a compass bearing. A cell far busier than all but one of
+   its neighbours is a port or anchorage, where ships wait, rather than a lane they pass along. */
+function laneAxis(hoursAt, i, j, h, cell) {
+  const squash = Math.cos((-90 + (i + 0.5) * cell) * Math.PI / 180), near = [];
+  let w = 0, mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
+  for (let di = -3; di <= 3; di++) for (let dj = -3; dj <= 3; dj++) {
+    const r2 = di * di + dj * dj; if (r2 > 10) continue;
+    const v = hoursAt(i + di, j + dj); if (!v) continue;
+    if (r2 && r2 <= 2) near.push(v);
+    const x = dj * squash, y = di, q = Math.sqrt(Math.min(v, h * 2)) * Math.exp(-r2 / 8);   // square root, so one busy port doesn't decide it
+    w += q; mx += q * x; my += q * y; xx += q * x * x; yy += q * y * y; xy += q * x * y;
+  }
+  mx /= w; my /= w; xx = xx / w - mx * mx; yy = yy / w - my * my; xy = xy / w - mx * my;
+  near.sort((a, b) => b - a);
+  return { deg: 90 - 0.5 * Math.atan2(2 * xy, xx - yy) * 180 / Math.PI, port: h > 2.5 * (near[1] || 0) };
 }
 function drawLanes(c, t, px) {
   if (!LANES || !shown.ships) return;
@@ -311,26 +368,15 @@ function drawLanes(c, t, px) {
     lanesCache.paths.forEach((p, b) => { c.globalAlpha = LANE_ALPHA[b]; c.fill(p); });
   }
   c.globalAlpha = 1;
-  // The illustrative markers: small hulls, the same size on screen at every zoom
-  const onScreen = viewTest(viewCircle(), 10), sz = 0.55 * px * Math.min(1.6, 1 + 0.15 * Math.log2(Math.max(1, zoomLevel())));
-  const hull = new Path2D();
-  for (const m of LANES.markers) {
-    if (!onScreen(m)) continue;
-    const p = projection([m.lon, m.lat]); if (!p) continue;
-    const a = m.deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-    SHAPE.ship.forEach(([x, y], i) => { const X = p[0] + (x * ca - y * sa) * sz, Y = p[1] + (x * sa + y * ca) * sz; i ? hull.lineTo(X, Y) : hull.moveTo(X, Y); });
-    hull.closePath();
-  }
-  c.fillStyle = '#b9f0e8'; c.strokeStyle = '#123026'; c.lineWidth = 0.6 * px; c.fill(hull); c.stroke(hull);
 }
 fetch('data/lanes.json?v=' + window.SITE_V).then(r => r.ok ? r.json() : null).catch(() => null)
-  .then(d => { setLanes(d); renderLanesNote(); if (LANES) { const ch = $('#ships-chip'); if (ch) ch.hidden = false; drawCanvas(); } });
+  .then(async d => { await worldP.catch(() => {}); await setLanes(d); renderLanesNote(); if (LANES) { const ch = $('#ships-chip'); if (ch) ch.hidden = false; drawCanvas(); drawPlanes(); } });
 function renderLanesNote() {
   const el = $('#lanesnote'); if (!el) return;
   if (!LANES) { el.hidden = true; return; }
   const day = s => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
-  el.hidden = false;
-  el.innerHTML = `<b style="color:${LANE_COLOUR}">Cargo shipping</b>: the teal haze is where cargo ships spent time from ${day(LANES.from)} to ${day(LANES.to)}, from <a href="https://globalfishingwatch.org" target="_blank" rel="noopener" style="color:inherit">Global Fishing Watch</a> (its data runs a few days behind). At any moment that week about ${LANES.avgAtSea.toLocaleString('en-GB')} cargo ships were out there, at sea or in port. Each small ship marker stands for ${SHIPS_PER_MARKER} of them, scattered where they were: an illustration of the scale, not individual ships.`;
+  el.hidden = !shown.ships;
+  el.innerHTML = `<b style="color:${LANE_COLOUR}">Cargo shipping</b>: the teal haze is where cargo ships spent time from ${day(LANES.from)} to ${day(LANES.to)}, from <a href="https://globalfishingwatch.org" target="_blank" rel="noopener" style="color:inherit">Global Fishing Watch</a> (its data runs a few days behind). The map has one marker for each of the ${LANES.avgAtSea.toLocaleString('en-GB')} or so cargo ships at sea or in port at any moment that week; more of them appear as you zoom in. The data gives where ships were, not each vessel's exact position, so positions are estimated and each ship points along its lane. They move at a real ship's speed, about ${CARGO_SHIP_KMH} km/h, which you will only notice zoomed right in.`;
 }
 
 function drawCanvas() {
@@ -719,15 +765,27 @@ planeCanvas.className = 'mapplanes'; planeCanvas.setAttribute('aria-hidden', 'tr
 svg.node().after(planeCanvas);
 const pctx = planeCanvas.getContext('2d');
 const SHAPE = { plane: [[0, -5], [3.5, 4], [0, 2], [-3.5, 4]], ship: [[0, -5.5], [2.6, -1.5], [2.6, 4.5], [-2.6, 4.5], [-2.6, -1.5]] };
-const DRAW_ORDER = ['cruise', 'other', 'airline', 'cargo', 'private'];
+// Cruise ships and cargo ships are drawn as ships
+const isShip = f => f.cat === 'cruise' || f.cat === 'ships';
+let shipsDrawn = [];   // the cargo ships on screen at the last draw, for picking
+const DRAW_ORDER = ['ships', 'cruise', 'other', 'airline', 'cargo', 'private'];
 const scratch = { lon: 0, lat: 0, _v: null };
 function addShape(c, f, size) {
-  const pts = SHAPE[f.cat === 'cruise' ? 'ship' : 'plane'], a = f._deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  const pts = SHAPE[isShip(f) ? 'ship' : 'plane'], a = f._deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
   for (let i = 0; i < pts.length; i++) {
     const [x, y] = pts[i], X = f._sx + (x * ca - y * sa) * size, Y = f._sy + (x * sa + y * ca) * size;
     i ? c.lineTo(X, Y) : c.moveTo(X, Y);
   }
   c.closePath();
+}
+// On the flat maps a cargo ship's place is remembered until it moves or the map is turned, so
+// panning and zooming don't project thousands of them again every frame
+const SHIP_ROOM_PX = 9;
+function shipPosition(f) {
+  if (mode === 'globe') return position(f);
+  const rot = projection.rotate()[0];
+  if (f._at !== f.progress || f._proj !== projection || f._rot !== rot) { f._flat = position(f); f._at = f.progress; f._proj = projection; f._rot = rot; }
+  return f._flat;
 }
 function drawPlanes() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
@@ -737,19 +795,32 @@ function drawPlanes() {
   const s = cw / W, t = viewT();
   const onScreen = viewTest(viewCircle(), 10);
   const groups = Object.fromEntries(DRAW_ORDER.map(c => [c, []])), estList = [];
-  for (const f of flights) {
+  const consider = f => {
     f._p = null;
-    if (!shown[f.cat]) continue;
+    if (!shown[f.cat]) return;
     // Cheap test first (one dot product on the globe), then the projection
-    const ll = placeOf(f);
-    scratch.lon = ll[0]; scratch.lat = ll[1]; scratch._v = null;
-    if (!onScreen(scratch)) continue;
-    const p = position(f); if (!p) continue;
+    if (f.cat === 'ships') { if (!onScreen(f)) return; }
+    else {
+      const ll = placeOf(f);
+      scratch.lon = ll[0]; scratch.lat = ll[1]; scratch._v = null;
+      if (!onScreen(scratch)) return;
+    }
+    const p = f.cat === 'ships' ? shipPosition(f) : position(f); if (!p) return;
     const sx = (p.x * t.k + t.x) * s, sy = (p.y * t.k + t.y) * s;
-    if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) continue;
+    if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) return;
     f._p = p; f._sx = sx; f._sy = sy; f._deg = p.deg;   // remembered for picking with the cursor
     if (f !== selected && f !== hovered) (f.est != null ? estList : groups[f.cat]).push(f);
+  };
+  for (const f of shipsDrawn) f._p = null;
+  shipsDrawn = [];
+  if (LANES && shown.ships) {
+    // Only ships with enough room around them at this zoom (they are sorted, widest first);
+    // zoomed right in, all of them
+    const room = zoomLevel() > 40 ? 0 : SHIP_ROOM_PX * (W / w) / ((mode === 'globe' ? projection.scale() : flatPPR) * t.k);
+    for (const f of LANES.markers) { if (f.gap < room) break; consider(f); if (f._p) shipsDrawn.push(f); }
+    if (selected && selected.cat === 'ships' && !selected._p) { consider(selected); if (selected._p) shipsDrawn.push(selected); }
   }
+  for (const f of flights) consider(f);
   // With every aircraft in the air on the map, the world view gets crowded: arrows are a little
   // smaller until you zoom in
   const zl = zoomLevel(), c = pctx, unit = PLANE_SIZE * s * (zl < 1.5 ? 0.7 : zl < 3 ? 0.85 : 1);
@@ -757,7 +828,7 @@ function drawPlanes() {
   c.lineJoin = 'round'; c.strokeStyle = '#1f3a27';
   for (const cat of DRAW_ORDER) {
     const list = groups[cat]; if (!list.length) continue;
-    const size = unit * (cat === 'cruise' ? 0.8 : 1);
+    const size = unit * (cat === 'cruise' || cat === 'ships' ? 0.8 : 1);
     c.beginPath(); for (const f of list) addShape(c, f, size);
     c.fillStyle = CAT_COLOUR[cat]; c.fill(); c.lineWidth = 0.6 * size; c.stroke();
   }
@@ -769,7 +840,7 @@ function drawPlanes() {
   // The hovered and the selected plane last, larger and glowing
   for (const [f, glow, line, grow] of [[hovered !== selected && hovered, '#ffffff', '#ffffff', 1.35], [selected, '#4ade80', '#4ade80', 1.4]]) {
     if (!f || !f._p) continue;
-    const size = unit * (f.cat === 'cruise' ? 0.8 : 1) * grow;
+    const size = unit * (isShip(f) ? 0.8 : 1) * grow;
     c.save(); c.shadowColor = glow; c.shadowBlur = 8 * dpr;
     c.beginPath(); addShape(c, f, size); c.fillStyle = f.est != null ? '#132a1b' : CAT_COLOUR[f.cat]; c.fill();
     c.lineWidth = 1.1 * size * 0.6; c.strokeStyle = line; c.stroke(); c.restore();
@@ -841,11 +912,11 @@ function startEmissions() {
 function stepEmissions(now) {
   const dt = Math.min(0.1, (now - lastEmit) / 1000); lastEmit = now;
   const f = selected;
-  if (f && shown[f.cat] && !$('#view-map').hidden) {
+  if (f && shown[f.cat] && !f.moored && !$('#view-map').hidden) {
     // Aircraft with no emissions estimate (the grey "other" ones) still leave a modest trail
     const kgPerKm = f.co2 ? f.co2.total * 1000 / (f.open ? f.kmh : f.km) : 4;
     // Puffs per second; jet trails need more, smaller puffs to read as continuous lines
-    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm)))) * (f.cat === 'cruise' ? 1 : 2.5);
+    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm)))) * (isShip(f) ? 1 : 2.5);
     emitCarry += rate * dt;
     const step = f.kmh * SPEEDUP / 3600 / f.km;   // how far along the route it moves each second
     while (emitCarry >= 1) {
@@ -856,7 +927,7 @@ function stepEmissions(now) {
       const a = projection(ll), b = projection(ahead);
       if (!a || !b || !visible(ll)) continue;
       const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      if (f.cat === 'cruise') {
+      if (isShip(f)) {
         // Ships: a loose puff of smoke drifting back and spreading
         const back = ang + Math.PI + (Math.random() - 0.5) * 0.5, sp = 22 + Math.random() * 16;
         puffs.push({ ll, ox: -Math.cos(ang) * 5, oy: -Math.sin(ang) * 5, vx: Math.cos(back) * sp, vy: Math.sin(back) * sp,
@@ -935,7 +1006,7 @@ function renderPanelInner() {
   if (!selected) {
     if (EMBED) { el.classList.add('closed'); return; }
     el.innerHTML = `<h3>Tap a plane or ship</h3><p>See where it is going, what it is, and an estimate of the CO₂ its journey releases, in total and per person on board.</p>
-      <p class="small" style="color:#a9cbbf">Coral planes are private jets: a small share of flights, but each carries very few people. Gold markers are cruise ships.</p>`;
+      <p class="small" style="color:#a9cbbf">Coral planes are private jets: a small share of flights, but each carries very few people. Gold markers are cruise ships; teal ones are cargo ships.</p>`;
     return;
   }
   const f = selected, c = f.co2;
@@ -946,6 +1017,7 @@ function renderPanelInner() {
       <p class="small" style="color:#a9cbbf">${f.model ? 'A type the site has no emissions estimate for (such as light aircraft, helicopters and military aircraft).' : 'Its aircraft type has not been looked up yet; the map identifies a few hundred more aircraft every ten minutes.'}</p>`;
     return;
   }
+  if (f.cat === 'ships') return renderCargoShipPanel(el, f);
   if (f.cat === 'cruise') return renderShipPanel(el, f, c);
   const t = M.typeByCode[f.type];
   if (f.open) return renderOpenPanel(el, f, c, t);
@@ -1017,6 +1089,21 @@ function treesBlock(tonnes, atLeast) {
 function addPanelX() {
   const el = $('#panel');
   if (!el.querySelector('.panel-x')) el.insertAdjacentHTML('afterbegin', '<button class="panel-x" aria-label="Close">×</button>');
+}
+/* Panel for a cargo ship. The data doesn't say which vessel it is, so there is no name, route or
+   tonnage: it gives what moving goods by sea emits against by air, and shipping's total. */
+function renderCargoShipPanel(el, f) {
+  const air = M.GOV.cargo.intl, sea = SEA_KG_PER_TKM, muted = 'class="small" style="color:#a9cbbf"';
+  el.innerHTML = `
+    <div ${muted}>Estimated position</div>
+    <h3>Cargo ship</h3>
+    <p>${f.moored ? 'Many ships spend time waiting in or near port here.' : 'Cargo ships pass through here along a shipping lane.'} It is one of about ${LANES.avgAtSea.toLocaleString('en-GB')} at sea or in port at any moment, each with its own marker on this map.</p>
+    <div class="big" style="color:#5fd3c4">${fmt(air / sea, 0)}×</div><div>less CO₂ than air freight, for each tonne of goods carried the same distance by container ship</div>
+    <dl class="kv"><dt>One tonne, 10,000 km by sea</dt><dd>${tonnes(sea * 10, 2)}</dd><dt>One tonne, 10,000 km by air</dt><dd>${tonnes(air * 10, 1)}</dd></dl>
+    <p>Cleaner per tonne, but vast in total: shipping of all kinds emitted 1,056 million tonnes of CO₂ in 2018, about 2.9% of the world's total.</p>
+    <p ${muted}>UK government freight conversion factors: ${sea} kg of CO₂ per tonne-km for an average container ship, ${air} for air freight, which counts the extra warming from contrails. Other types of cargo ship differ. Shipping total: International Maritime Organization, Fourth Greenhouse Gas Study (2020). Position: estimated from where cargo ships spent their time, according to Global Fishing Watch, which does not give the place or name of each vessel; its direction follows the lane, and its speed under way is taken as ${CARGO_SHIP_KMH} km/h.</p>
+    <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
+  $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
 function renderShipPanel(el, f, c) {
   if (f.real) return renderRealShipPanel(el, f, c);
@@ -1099,7 +1186,7 @@ function pick(event, pointerType) {
   const radius = (PICK_PX[pointerType] || 22) * unitsPerPx;
   const t = viewT();
   let best = null, bestD = Infinity, curD = Infinity;
-  for (const f of flights) {
+  for (const list of [shipsDrawn, flights]) for (const f of list) {
     if (!shown[f.cat] || !f._p) continue;
     const [x, y] = t.apply([f._p.x, f._p.y]);
     const d = Math.hypot(x - mx, y - my);
@@ -1120,7 +1207,7 @@ function drawHoverLabel() {
   if (!f || !f._p) { hoverLabel.style('display', 'none'); return; }
   const dpr = planeCanvas.width / Math.max(1, svg.node().clientWidth);
   hoverLabel.style('display', null).style('left', `${f._sx / dpr + 12}px`).style('top', `${f._sy / dpr - 10}px`)
-    .text(f.real ? `${f.callsign} · ${f.inPort ? 'in ' + M.portById[f.inPort].city : f.a.city + ' → ' + f.b.city}` : f.cat === 'other' ? (f.model || f.callsign) : f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
+    .text(f.cat === 'ships' ? 'Cargo ship' : f.real ? `${f.callsign} · ${f.inPort ? 'in ' + M.portById[f.inPort].city : f.a.city + ' → ' + f.b.city}` : f.cat === 'other' ? (f.model || f.callsign) : f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
 }
 svg.on('pointermove', e => { if (!e.buttons) setHover(pick(e, e.pointerType)); })
   .on('pointerleave', () => setHover(null))
@@ -1234,7 +1321,7 @@ document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
 
 // Animate: sample flights advance at 20x real speed; a finished flight starts again.
 let SPEEDUP = 20, LIVE = false; const SHIP_SPEEDUP = 400;   // ships are slow: at 20x they would look parked
-let last = performance.now();
+let last = performance.now(), shipsMoved = last;
 function tick(now) {
   const dtHours = (now - last) / 3.6e6 * SPEEDUP; last = now;
   const nowT = Date.now();
@@ -1242,6 +1329,12 @@ function tick(now) {
     if (f.real) { const st = voyageState(f.voyage, nowT); if (st) setVoyageLeg(f, st); continue; }   // real ships follow the clock
     f.progress += f.kmh * dtHours * (f.cat === 'cruise' ? SHIP_SPEEDUP / SPEEDUP : 1) / f.km;
     if (f.progress >= 1) f.progress = 0;
+  }
+  // Cargo ships sail at real speed, never sped up (moved every ten seconds: they cover 70 m in that
+  // time), and stop at the end of their stretch of lane
+  if (LANES && now - shipsMoved > 1e4) {
+    const h = (now - shipsMoved) / 3.6e6; shipsMoved = now;
+    for (const f of LANES.markers) if (!f.moored) f.progress = Math.min(0.99, f.progress + f.kmh * h / f.km);
   }
   if (!$('#view-map').hidden) { drawPlanes(); drawHoverLabel(); }
   setTimeout(() => requestAnimationFrame(tick), 1000);

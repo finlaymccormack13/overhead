@@ -19,7 +19,7 @@ if (/[?&]embed=cruise\b/.test(location.search)) document.documentElement.classLi
 </script>
 <style>
 .embed body{background:var(--g)}
-.embed header,.embed footer,.embed #splash,.embed [data-view]:not(#view-map),.embed #finding,.embed #figs,.embed .chip[data-cat]{display:none!important}
+.embed header,.embed footer,.embed #splash,.embed [data-view]:not(#view-map),.embed #finding,.embed #figs,.embed .mapkey{display:none!important}
 .embed #view-map{padding:10px 0 4px}.embed #view-map .wrap{padding:0 10px;max-width:none}
 .embed .mapgrid{display:block;position:relative}.embed .mapgrid>div>p{display:none}
 .embed #panel{position:static;width:auto;margin-top:10px;font-size:14px}
@@ -124,7 +124,12 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .playbanner{display:flex;align-items:center;gap:8px;background:var(--coral);color:#132a1b;padding:10px 14px;font-weight:600}
 .playbanner a{flex:1;color:inherit;text-decoration:none;text-align:center}.playbanner a:hover b{text-decoration:underline}
 .playbanner button{background:transparent;border:0;color:inherit;font-size:24px;line-height:1;cursor:pointer;padding:0 4px}
-.chipgroup{font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:#a9cbbf;align-self:center;margin:0 2px 0 8px}.chipgroup:first-child{margin-left:0}
+.mapkey{display:flex;flex-wrap:wrap;gap:10px 28px;background:#38423b;border-radius:12px;padding:10px 14px}
+.keygroup{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.keygroup+.keygroup{position:relative}.keygroup+.keygroup::before{content:"";position:absolute;left:-14px;top:4px;bottom:4px;width:1px;background:#5d6b61}
+.chipgroup{font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:#c3d3c8;min-width:52px}
+.mapkey .chip{border-color:#6b7d70}
+@media(max-width:700px){.mapkey{width:100%;flex-direction:column;box-sizing:border-box}.keygroup+.keygroup::before{left:0;right:0;top:-5px;bottom:auto;width:auto;height:1px}.chipgroup{flex-basis:100%}.mapkey .chip{padding-inline:10px}}
 .chip{background:transparent;color:var(--lime);border:1px solid #4a7a57;display:inline-flex;gap:8px;align-items:center}
 .chip[aria-pressed=false]{opacity:.65}
 .box{width:18px;height:18px;border:2px solid currentColor;border-radius:4px;display:inline-grid;place-items:center;font-size:13px;line-height:1}
@@ -402,13 +407,19 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       <div class="seg" role="group" aria-label="Map projection" hidden>
         <button id="p-ee" aria-pressed="false">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="true">3D globe</button>
       </div>
-      <span class="chipgroup">Planes</span>
-      <button class="chip" data-cat="airline" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Passenger</button>
-      <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
-      <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private</button>
-      <span class="chipgroup">Ships</span>
-      <button class="chip" data-cat="cruise" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise</button>
-      <button class="chip" data-cat="ships" aria-pressed="false" id="ships-chip" hidden><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fd3c4"></span>Cargo</button>
+      <div class="mapkey" role="group" aria-label="What the map shows">
+        <div class="keygroup" role="group" aria-labelledby="kg-planes">
+          <span class="chipgroup" id="kg-planes">Planes</span>
+          <button class="chip" data-cat="airline" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Passenger</button>
+          <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
+          <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private</button>
+        </div>
+        <div class="keygroup" role="group" aria-labelledby="kg-ships">
+          <span class="chipgroup" id="kg-ships">Ships</span>
+          <button class="chip" data-cat="cruise" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise</button>
+          <button class="chip" data-cat="ships" aria-pressed="true" id="ships-chip" hidden><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fd3c4"></span>Cargo</button>
+        </div>
+      </div>
     </div>
     <div class="mapgrid">
       <div>
@@ -825,7 +836,7 @@ ol li{margin-bottom:6px}
       <li><a href="https://ourairports.com/data/">OurAirports</a> (public domain). Airport names, codes and locations: every airport with an IATA code, plus large and medium airports without one (9,663 in total).</li>
       <li><a href="https://openflights.org/data">OpenFlights</a> route database (Open Database Licence). Number of scheduled routes per airport, used only to decide which airports the map shows first.</li>
       <li>Lamb, W.F. et al. (2020) <a href="https://doi.org/10.1017/sus.2020.13">Discourses of climate delay</a>. Global Sustainability.</li>
-      <li><a href="https://globalfishingwatch.org/">Global Fishing Watch</a>: AIS vessel presence of cargo ships, for the shipping lanes on the live map (a few days behind real time; ship markers are illustrative). International Maritime Organization (2020) <a href="https://www.imo.org/en/ourwork/environment/pages/fourth-imo-greenhouse-gas-study-2020.aspx">Fourth IMO Greenhouse Gas Study</a>: shipping emitted 1,056 million tonnes of CO₂ in 2018, 2.89% of the world’s total.</li>
+      <li><a href="https://globalfishingwatch.org/">Global Fishing Watch</a>: AIS vessel presence of cargo ships, for the shipping lanes on the live map (a few days behind real time; one marker per ship, at an estimated position). International Maritime Organization (2020) <a href="https://www.imo.org/en/ourwork/environment/pages/fourth-imo-greenhouse-gas-study-2020.aspx">Fourth IMO Greenhouse Gas Study</a>: shipping emitted 1,056 million tonnes of CO₂ in 2018, 2.89% of the world’s total.</li>
       <li><a href="https://www.cruisetimetables.com/">CruiseTimetables.com</a>: published itineraries for the cruise ships on the maps, read once a day. Positions between ports are estimated from the schedule. Passenger capacities are from each ship's published figures, linked in its panel.</li>
     </ol>
     <p class="small" style="margin-top:22px">Emission figures across this site use the UK government’s greenhouse gas conversion factors (Department for Energy Security and Net Zero) wherever they exist; other figures come from the sources above.</p>
