@@ -1899,58 +1899,73 @@ $('#review-form').addEventListener('submit', async e => {
 }
 
 /* ---------- MP letter ---------- */
-const LF = ['l-name', 'l-place', 'l-mp', 'l-con', 'l-why', 'a-ffl', 'a-pj', 'a-cargo'];
-// The letter draft (which can include a name and postcode) is only kept for this browser tab, so
-// it survives a reload but is wiped when the tab closes. It never leaves the device.
+const LF = ['l-place', 'l-msg', 'a-ffl', 'a-pj', 'a-cargo', 'a-cruise'];
+// The draft (postcode, chosen points, message) is only kept for this browser tab, so it survives a
+// reload but is wiped when the tab closes. It never leaves the device unless the visitor copies it.
 const draft = {
   get() { try { return JSON.parse(sessionStorage.getItem('overhead-letter') || '{}'); } catch { return {}; } },
   set(v) { try { sessionStorage.setItem('overhead-letter', JSON.stringify(v)); } catch {} }
 };
 try { localStorage.removeItem('overhead-letter'); localStorage.removeItem('overhead-copies'); localStorage.removeItem('overhead-proj'); } catch {}   // from older versions
 const saved = draft.get();
-LF.forEach(id => { const el = $('#' + id); if (id in saved) el.type === 'checkbox' ? el.checked = saved[id] : el.value = saved[id]; });
+LF.forEach(id => { const el = $('#' + id); if (el && id in saved) el.type === 'checkbox' ? el.checked = saved[id] : el.value = saved[id]; });
 
-function letterText() {
-  const v = id => $('#' + id).value.trim();
-  const asks = [
-    $('#a-ffl').checked && 'support a frequent flyer levy, so that the small number of people who fly most often pay more for each extra flight;',
-    $('#a-pj').checked && 'support much higher taxes on private jet flights, which emit far more per passenger than scheduled flights;',
-    $('#a-cargo').checked && 'support measures that price the carbon cost of express air freight;'
-  ].filter(Boolean);
-  return `Dear ${v('l-mp') || '[your MP\'s name]'},
-
-I am writing to you as a constituent in ${v('l-con') || '[your constituency]'} about the climate impact of aviation, and in particular the flights that do the most damage for the fewest people.
-
-${v('l-why') || '[Why this matters to you, in your own words.]'}
-
-Flying is very unevenly shared. Analysis for the charity Possible found that around 15% of people in the UK take 70% of flights. A private jet passenger can be responsible for many times the emissions of an airline passenger on the same route.
-
-${asks.length ? 'I would like to ask you to:\n' + asks.map(a => '• ' + a).join('\n') + '\n\n' : ''}Please could you tell me where you stand on ${asks.length > 1 ? 'these measures' : 'this'}, and whether you will raise ${asks.length > 1 ? 'them' : 'it'} in Parliament.
-
-Yours sincerely,
-${v('l-name') || '[your name]'}
-${v('l-place') || '[your postcode]'}`;
+/* WriteToThem's rules for campaigns: no pre-written text (identical messages are blocked), the
+   writer's own postcode only, UK residents only. So the site offers points and facts, the visitor
+   writes the message, and the link opens WriteToThem at their MP's form with their postcode,
+   marked as a campaign message and as coming from this site (writetothem.com/about-linktous). */
+const SITE_REF = 'https://www.whatsoverhead.co.uk/#act';
+function wttLink() {
+  const pc = $('#l-place').value.trim().toUpperCase().replace(/\s+/g, '');
+  const q = new URLSearchParams({ a: 'westminstermp', message_type: 'campaigning', fyr_extref: SITE_REF });
+  if (POSTCODE.test(pc)) q.set('pc', pc);
+  return 'https://www.writetothem.com/?' + q.toString();
 }
-
+// The fact sentences offered beside each point: a message that copies one of them word for word
+// gets a gentle nudge, since many people sending the same sentence is what WriteToThem blocks
+const words = t => t.toLowerCase().replace(/[^a-z0-9%£ ]+/g, ' ').split(/\s+/).filter(Boolean);
+function copiedChunk(msg) {
+  const m = ' ' + words(msg).join(' ') + ' ';
+  for (const el of document.querySelectorAll('.points label')) {
+    const w = words(el.textContent);
+    for (let i = 0; i + 8 <= w.length; i++) if (m.includes(' ' + w.slice(i, i + 8).join(' ') + ' ')) return true;
+  }
+  return false;
+}
 function renderLetter() {
-  $('#letter').textContent = letterText();
+  const msg = $('#l-msg').value, n = words(msg).length, low = msg.toLowerCase();
+  const asked = ['a-ffl', 'a-pj', 'a-cargo', 'a-cruise'].filter(id => $('#' + id).checked);
+  const guide = [
+    [/\b(live|living|constituen|grew up|my (town|village|city|area))/.test(low), 'Say that you live in the constituency, and where'],
+    [n >= 40, 'Say why this matters to you: something you have seen, or worry about'],
+    [asked.length > 0 && /\b(levy|tax|price|pricing|cost|cruise|freight|jet|flyer|flier|frequent)/.test(low), asked.length ? 'Make the point' + (asked.length > 1 ? 's' : '') + ' you picked, in your own words' : 'Pick at least one point to make'],
+    [/\?|\b(where you stand|your view|respond|reply|let me know|tell me)\b/.test(low), 'Ask your MP a direct question, so they have to reply']
+  ];
+  $('#guide').innerHTML = guide.map(([ok, t]) => `<li class="${ok ? 'done' : ''}">${t}</li>`).join('');
+  $('#msg-check').textContent = !n ? '' : copiedChunk(msg)
+    ? 'Some of this is word for word from the points above. Put it in your own words, or WriteToThem may block it as a copied message.'
+    : n < 40 ? `${n} words so far. A short paragraph or two is plenty.` : `${n} words. Looks good: copy it, then open WriteToThem.`;
+  $('#wtt').href = wttLink();
   const s = {}; LF.forEach(id => { const el = $('#' + id); s[id] = el.type === 'checkbox' ? el.checked : el.value; });
   draft.set(s);
 }
 $('#letter-form').addEventListener('input', renderLetter);
+$('#l-msg').addEventListener('input', renderLetter);
 $('#letter-form').addEventListener('submit', e => e.preventDefault());
 $('#copy-letter').onclick = async () => {
+  const msg = $('#l-msg').value.trim();
+  if (words(msg).length < 15) { $('#copy-msg').textContent = 'Write a few lines first.'; $('#l-msg').focus(); return; }
   try {
-    await navigator.clipboard.writeText(letterText());
+    await navigator.clipboard.writeText(msg);
     track('letter/copied'); askHeard();
-    $('#copy-msg').textContent = 'Copied. Paste it into WriteToThem.';
-  } catch { $('#copy-msg').textContent = 'Copy blocked here: select the letter text and copy it.'; }
+    $('#copy-msg').textContent = 'Copied. Now open WriteToThem and paste it in.';
+  } catch { $('#copy-msg').textContent = 'Copy blocked here: select your message and copy it.'; }
 };
-renderLetter();
+$('#wtt').addEventListener('click', () => track('letter/writetothem'));
 
 /* Postcode → constituency → MP, filled straight into the boxes. postcodes.io gives the
    constituency for a postcode; the UK Parliament Members API gives who currently holds it.
-   If either can't be reached, the boxes stay editable and the parliament.uk link is beside them. */
+   If either can't be reached, WriteToThem still finds the MP from the postcode. */
 const POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
 let lookupFor = '';
 async function findMP() {
@@ -1961,7 +1976,6 @@ async function findMP() {
   // Tidy it into the usual form (capitals, one space before the last three characters)
   $('#l-place').value = pc.replace(/\s+/g, '').replace(/(.{3})$/, ' $1'); renderLetter();
   lookupFor = pc; status.textContent = 'Looking up your constituency…';
-  $('#wtt').href = 'https://www.writetothem.com/?pc=' + encodeURIComponent(pc.replace(/\s+/g, ''));
   try {
     const r = await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc));
     if (r.status === 404) { status.textContent = 'That postcode was not found. Check it and try again.'; lookupFor = ''; return; }
@@ -1969,19 +1983,18 @@ async function findMP() {
     const res = (await r.json()).result;
     const con = res && (res.parliamentary_constituency_2024 || res.parliamentary_constituency);
     if (!con) throw new Error('no constituency');
-    $('#l-con').value = con; renderLetter();
     status.textContent = `Constituency: ${con}. Finding your MP…`;
     try {
       const m = await (await fetch('https://members-api.parliament.uk/api/Location/Constituency/Search?take=20&searchText=' + encodeURIComponent(con))).json();
       const hit = (m.items || []).map(i => i.value).find(c => c.name.toLowerCase() === con.toLowerCase());
       const mp = hit && hit.currentRepresentation && hit.currentRepresentation.member && hit.currentRepresentation.member.value;
-      if (!mp) { status.textContent = `Constituency: ${con}. There is no sitting MP listed right now (for example during an election). Use the parliament.uk link.`; return; }
-      $('#l-mp').value = mp.nameDisplayAs; renderLetter();
+      if (!mp) { status.textContent = `Constituency: ${con}. There is no sitting MP listed right now (for example during an election). You can still write to them through WriteToThem once a new MP is elected.`; return; }
       const party = mp.latestParty && mp.latestParty.name;
       status.textContent = `Your MP is ${mp.nameDisplayAs}${party ? ` (${party})` : ''}, MP for ${con}.`;
-    } catch { status.textContent = `Constituency: ${con}. Couldn't reach Parliament's list of MPs: use the parliament.uk link next to the MP box.`; }
-  } catch { lookupFor = ''; status.textContent = "Couldn't look that up just now. Fill in the boxes yourself, or use the parliament.uk link next to the MP box."; }
+    } catch { status.textContent = `Constituency: ${con}. WriteToThem will show you your MP.`; }
+  } catch { lookupFor = ''; status.textContent = "Couldn't look that up just now, but WriteToThem will find your MP from your postcode."; }
 }
+renderLetter();
 $('#l-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findMP(); } });
 // Looks up on its own once a complete postcode has been typed
 let pcTimer;

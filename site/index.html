@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Overhead prototype</title>
+<title>Overhead</title>
 <!-- Fetched straight away rather than when the CSS is reached, so the splash can show in the right font -->
 <link rel="preload" href="fonts/squarefont.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="fonts/jetbrains-mono-regular.woff" as="font" type="font/woff" crossorigin>
@@ -496,6 +496,11 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 @media(max-width:520px){.lookup{flex-wrap:wrap}.lookup a{width:100%}}
 .act{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px}
 @media(max-width:820px){.act{grid-template-columns:minmax(0,1fr)}}
+.step{display:flex;align-items:center;gap:10px;font-size:20px;margin:18px 0 8px}.step span{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ok);color:#132a1b;font-size:15px;font-family:var(--mono);font-weight:700}
+.points label{background:var(--card);border-radius:10px;padding:10px 12px}.points .fact{display:block;font-weight:400;font-size:14px;color:#a9cbbf;margin-top:4px}.points .fact a{color:inherit}
+.guide{padding-left:20px;margin:0 0 8px}.guide li{margin:3px 0}.guide li.done{color:#7f9f88;text-decoration:line-through}.guide li.done::marker{content:"✓  ";color:var(--ok)}
+#l-msg{width:100%;font:inherit;font-size:15px;line-height:1.5}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .letter{background:var(--card);border-radius:12px;padding:22px;white-space:pre-wrap;font-size:15px;border-top:6px solid var(--g)}
 .checks label{display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:6px 0}
 .checks input{width:22px;min-height:22px;margin-top:2px;flex:none}
@@ -520,28 +525,32 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 <section id="view-act" data-view="act" hidden>
   <div class="wrap">
     <h2>Turn worry into one letter your MP has to answer</h2>
-    <p style="max-width:70ch">MPs respond to constituents, and a letter in your own words counts for more than a copied template. Fill in the boxes and the letter updates as you type. Your postcode is only sent to look up your constituency and MP (postcodes.io and the UK Parliament); nothing else you write leaves this page, and your draft is wiped when you close the tab. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
+    <p style="max-width:70ch">MPs respond to constituents, and a message in your own words counts for far more than a copied template. So there is no template here: pick the points you care about, write a few lines yourself, and send it to your MP through WriteToThem. Your postcode is only sent to look up your MP (postcodes.io and the UK Parliament) and, when you click through, to WriteToThem. What you write stays on this page until you copy it, and is wiped when you close the tab. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
     <div class="act">
       <form class="form" id="letter-form">
-        <label for="l-name">Your name</label><input id="l-name" autocomplete="name">
-        <label for="l-place">Enter your postcode and we'll find your MP</label>
+        <h3 class="step"><span>1</span> Find your MP</h3>
+        <label for="l-place">Your postcode</label>
         <input id="l-place" autocomplete="postal-code" placeholder="e.g. EH8 9YL" autocapitalize="characters">
-        <p class="small" id="mp-status" role="status" aria-live="polite"></p>
-        <label for="l-mp">Your MP's name</label>
-        <div class="lookup"><input id="l-mp" placeholder="Filled in from your postcode"><a class="small" href="https://members.parliament.uk/FindYourMP" target="_blank" rel="noopener">Look it up on parliament.uk</a></div>
-        <label for="l-con">Your constituency</label><input id="l-con" placeholder="Filled in from your postcode">
-        <label for="l-why">Why this matters to you, in a sentence or two</label>
-        <textarea id="l-why" rows="4" placeholder="For example: what you have noticed where you live, or what you worry about for the future"></textarea>
-        <fieldset class="checks" style="border:0;padding:0;margin:6px 0">
-          <legend style="font-weight:600">What you are asking for</legend>
-          <label><input type="checkbox" id="a-ffl" checked>A frequent flyer levy, so people who fly most pay more</label>
-          <label><input type="checkbox" id="a-pj" checked>Higher taxes on private jet flights</label>
-          <label><input type="checkbox" id="a-cargo">Pricing in the carbon cost of express air freight</label>
+        <p class="small" id="mp-status" role="status" aria-live="polite">Only people who live in the UK can write to an MP, and only to their own.</p>
+        <h3 class="step"><span>2</span> Pick what to ask for</h3>
+        <p class="small" style="margin-top:0">Each point has a fact you can use. Put it in your own words: WriteToThem blocks messages that many people send word for word.</p>
+        <fieldset class="checks points" style="border:0;padding:0;margin:6px 0">
+          <legend class="sr">Points to make</legend>
+          <label><input type="checkbox" id="a-ffl" checked><span><b>A frequent flyer levy</b>, so the people who fly most pay more for each extra flight.<span class="fact">About 15% of people in the UK take 70% of flights, and around half don't fly at all in a typical year (<a href="https://www.creds.ac.uk/publications/elite-status-global-inequalities-in-flying/" target="_blank" rel="noopener">Possible, 2021</a>).</span></span></label>
+          <label><input type="checkbox" id="a-pj" checked><span><b>Higher taxes on private jet flights.</b><span class="fact">A private jet carries 4.7 people on average when it carries anyone, and 41% of private flights fly empty (<a href="https://www.transportenvironment.org/uploads/files/202209_private_jets_FINAL_with_addendum_2024-05-07-140647_xczq.pdf" target="_blank" rel="noopener">Transport &amp; Environment</a>).</span></span></label>
+          <label><input type="checkbox" id="a-cargo"><span><b>Pricing in the carbon cost of express air freight</b>, such as next-day parcels flown in.<span class="fact">The UK government's own figure for long-haul air freight is about 0.9 kg of CO₂ for every tonne carried one kilometre (<a href="https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting" target="_blank" rel="noopener">UK government conversion factors</a>).</span></span></label>
+          <label><input type="checkbox" id="a-cruise"><span><b>Counting cruise ships' emissions</b> in the UK's climate plans.<span class="fact">Europe's 218 cruise ships emitted more sulphur oxides in 2022 than a billion cars (<a href="https://transportenvironment.org/uploads/files/2023-Cruise-ship-study.pdf" target="_blank" rel="noopener">Transport &amp; Environment, 2023</a>).</span></span></label>
         </fieldset>
       </form>
       <div>
-        <div class="letter" id="letter"></div>
-        <div class="bar"><button class="primary" id="copy-letter">Copy letter</button><a class="btnlink" id="wtt" href="https://www.writetothem.com/" target="_blank" rel="noopener">Send it with WriteToThem</a><span class="small" id="copy-msg" role="status"></span></div>
+        <h3 class="step"><span>3</span> Write it in your own words</h3>
+        <ul class="small guide" id="guide"></ul>
+        <label for="l-msg" class="sr">Your message</label>
+        <textarea id="l-msg" rows="12" placeholder="Start with where you live and why this matters to you. Then make the points you picked, and ask your MP where they stand."></textarea>
+        <p class="small" id="msg-check" role="status" aria-live="polite"></p>
+        <h3 class="step"><span>4</span> Send it through WriteToThem</h3>
+        <div class="bar"><button class="primary" id="copy-letter">Copy my message</button><a class="btnlink" id="wtt" href="https://www.writetothem.com/?a=westminstermp&amp;message_type=campaigning&amp;fyr_extref=https%3A%2F%2Fwww.whatsoverhead.co.uk%2F%23act" target="_blank" rel="noopener">Open WriteToThem</a><span class="small" id="copy-msg" role="status"></span></div>
+        <p class="small">WriteToThem opens at your MP's form. Add your name and address there, paste your message, and confirm your email: nothing is sent until you do.</p>
         <div class="why-wtt">
           <h3>Why WriteToThem, and not just an email?</h3>
           <p>You can email your MP directly, and that works too. We point you to <a href="https://www.writetothem.com/about-qa" target="_blank" rel="noopener">WriteToThem</a> because it makes sure the letter lands where it counts:</p>
@@ -573,13 +582,12 @@ ol li{margin-bottom:6px}
   <div class="wrap contactwrap">
     <div>
       <h2>Contact us</h2>
-      <p>Questions about the site, the numbers, or working together on climate outreach? Get in touch.</p>
+      <p>For enquiries about the site, its data and methods, or collaboration on climate outreach, please contact the Overhead team.</p>
       <p class="mail" id="contact-mail">Email address coming soon.</p>
-      <p class="small">Overhead is a Senior Honours public engagement project at the University of Edinburgh. It is a student project and does not represent the University.</p>
     </div>
     <form class="review" id="review-form">
-      <h2>Leave us a review</h2>
-      <p>Did the site change how you think about flying, or about what you can do? Tell us, good or bad.</p>
+      <h2>Leave a review</h2>
+      <p>We welcome your assessment of the site, including whether it has changed how you think about flying or about the action available to you. All feedback, positive or critical, informs our work.</p>
       <fieldset class="informed">
         <legend>Do you feel more informed since visiting?</legend>
         <div class="seg small-seg" role="group">
@@ -597,7 +605,7 @@ ol li{margin-bottom:6px}
       </fieldset>
       <label for="review-text">Your review (optional)</label>
       <textarea id="review-text" rows="5" maxlength="1000" placeholder="What worked, what didn't, what you'll do differently"></textarea>
-      <p class="small">Please don't include your name or contact details. Reviews are read by the student running the project and may be quoted, without names, in the project report. <a href="#privacy" style="color:inherit">How your review is handled</a>.</p>
+      <p class="small">Please do not include your name or contact details. Reviews are read by the Overhead team and may be quoted anonymously in published evaluations of the site. <a href="#privacy" style="color:inherit">How your review is handled</a>.</p>
       <div class="bar"><button class="primary" type="submit">Send review</button><span class="small" id="review-msg" role="status"></span></div>
     </form>
   </div>
@@ -634,26 +642,26 @@ ol li{margin-bottom:6px}
     <p>This site collects as little as possible. There are no cookies, no advertising and no tracking across other sites. This page explains, in plain terms, what is collected, why, who sees it and what you can do about it, as UK data protection law (the UK GDPR, the Data Protection Act 2018 and the Privacy and Electronic Communications Regulations) requires.</p>
 
     <h3>Who is responsible</h3>
-    <p>Overhead is run by Finlay McCormack, a student at the University of Edinburgh, as a Senior Honours public engagement project. Finlay is responsible for your data on this site (the "controller"). It is a student project and does not represent the University. Contact: <a href="mailto:contactus@whatsoverhead.co.uk">contactus@whatsoverhead.co.uk</a>.</p>
+    <p>Overhead is operated by Finlay McCormack, who is responsible for your data on this site (the "controller"). Contact: <a href="mailto:contactus@whatsoverhead.co.uk">contactus@whatsoverhead.co.uk</a>.</p>
 
     <h3>What is collected, and why</h3>
     <table class="pvt">
       <tr><th>What</th><th>Why, and the legal basis</th><th>Who receives it</th><th>How long</th></tr>
-      <tr><td><b>Visit counts</b>: which pages are opened and which features are used (for example "a game was played", "a letter was copied"), with your browser type, screen width, language, country and the site that linked you here.</td>
-        <td>To measure whether the project reaches people, for the project's evaluation. Legitimate interests: the counts are anonymous and you can opt out below.</td>
+      <tr><td><b>Visit counts</b>: which pages are opened and which features are used (for example "a game was played", "a message was copied"), with your browser type, screen width, language, country and the site that linked you here.</td>
+        <td>To measure the site's reach, for its evaluation. Legitimate interests: the counts are anonymous and you can opt out below.</td>
         <td><a href="https://www.goatcounter.com/help/privacy">GoatCounter</a>, servers in Finland and Germany. It does not store your IP address and puts nothing on your device.</td>
-        <td>Until the project ends (31 August 2027), then deleted.</td></tr>
+        <td>Until 31 August 2027, then deleted.</td></tr>
       <tr><td><b>How you heard about the site</b>, if you answer: one category such as "a friend" or "Instagram".</td>
         <td>To learn which outreach works. Legitimate interests; answering is optional.</td>
-        <td>Counted anonymously by GoatCounter, as above, and sent with any survey answers to the Google Form below.</td><td>Until the project ends (31 August 2027), then deleted.</td></tr>
+        <td>Counted anonymously by GoatCounter, as above, and sent with any survey answers to the Google Form below.</td><td>Until 31 August 2027, then deleted.</td></tr>
       <tr><td><b>Reviews and the short survey</b> you choose to answer: how you heard about the site, whether you feel more informed, a star rating and an optional comment.</td>
-        <td>To evaluate the project; comments may be quoted without names in the project report. Your consent, by sending it.</td>
-        <td>A Google Form owned by Finlay (Google may store it outside the UK).</td><td>Deleted by 31 August 2027.</td></tr>
+        <td>To evaluate the site; comments may be quoted anonymously in published evaluations of the site. Your consent, by sending it.</td>
+        <td>A Google Form owned by the Overhead team (Google may store it outside the UK).</td><td>Deleted by 31 August 2027.</td></tr>
       <tr><td><b>Emails</b> you send to the contact address.</td>
-        <td>To reply to you. Legitimate interests.</td><td>Finlay's University of Edinburgh email account.</td><td>Deleted by 31 August 2027.</td></tr>
+        <td>To reply to you. Legitimate interests.</td><td>The Overhead team's email inbox.</td><td>Deleted by 31 August 2027.</td></tr>
       <tr><td><b>Your postcode</b>, if you type it into the MP letter.</td>
-        <td>Only to look up your constituency and MP when you ask. It is not stored or counted by this site.</td>
-        <td><a href="https://postcodes.io/about">postcodes.io</a> (for the constituency) and the <a href="https://members-api.parliament.uk/">UK Parliament</a> (for the MP).</td><td>Not kept by this site.</td></tr>
+        <td>To look up your constituency and MP, and to open WriteToThem at your MP's form when you click "Open WriteToThem", so you don't have to type it again. It is not stored or counted by this site.</td>
+        <td><a href="https://postcodes.io/about">postcodes.io</a> (for the constituency), the <a href="https://members-api.parliament.uk/">UK Parliament</a> (for the MP) and, only if you click through, <a href="https://www.writetothem.com/about-privacy">WriteToThem</a>.</td><td>Not kept by this site.</td></tr>
     </table>
     <p>The MP letter itself never leaves your device unless you copy it and send it yourself, for example through <a href="https://www.writetothem.com/about-privacy">WriteToThem</a>, which has its own privacy policy.</p>
 
@@ -662,7 +670,7 @@ ol li{margin-bottom:6px}
     <table class="pvt">
       <tr><th>What</th><th>Why</th><th>How long</th></tr>
       <tr><td>Today's game guesses, and your games played, won and streak</td><td>Essential to the daily game you are playing, so a reload doesn't lose your progress.</td><td>Until you clear it.</td></tr>
-      <tr><td>Your MP letter draft (it can include your name and postcode)</td><td>So a reload doesn't lose what you typed.</td><td>Only this browser tab: wiped when you close it.</td></tr>
+      <tr><td>Your MP letter draft (your postcode, the points you picked and what you wrote)</td><td>So a reload doesn't lose what you typed.</td><td>Only this browser tab: wiped when you close it.</td></tr>
       <tr><td>Whether you have answered or skipped "how did you hear about us"</td><td>So you are not asked again. Part of the anonymous statistics, which you can object to below.</td><td>Until you clear it.</td></tr>
       <tr><td>Your choice not to be counted, if you make it</td><td>So the choice is remembered.</td><td>Until you clear it.</td></tr>
     </table>
@@ -718,7 +726,7 @@ ol li{margin-bottom:6px}
           <ul>
             <li><b>Private jets.</b> A private jet carries 4.7 people on average when it carries anyone, and 41% of private flights fly empty, according to <a href="https://www.transportenvironment.org/uploads/files/202209_private_jets_FINAL_with_addendum_2024-05-07-140647_xczq.pdf">Transport &amp; Environment</a>. Each passenger is responsible for several times the emissions of an airline passenger on the same route.</li>
             <li><b>Ultra-fast air freight.</b> Moving goods by air emits dozens of times more per tonne-km than by container ship: around 30 times on fuel alone, and more once the extra warming from planes' vapour trails (contrails) is counted, by the UK government's 2026 figures. Much of it is next-day delivery of things that did not need to arrive tomorrow.</li>
-            <li><b>Very frequent flying</b> by a small number of people, which is why the letter asks for a frequent flyer levy rather than a tax on everyone.</li>
+            <li><b>Very frequent flying</b> by a small number of people, which is why the MP letter suggests a frequent flyer levy rather than a tax on everyone.</li>
           </ul>
         </div>
       </div>
@@ -728,7 +736,7 @@ ol li{margin-bottom:6px}
       <p><b>Airliners and cargo planes</b> use the UK government's official <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026">2026 conversion factors</a> from the Department for Energy Security and Net Zero. Each flight is classed as UK domestic, short-haul or long-haul to or from the UK (split at 3,700 km), or international, and the matching factor is multiplied by the great-circle distance between the airports. Per passenger: 0.229 kg of CO₂ per km for UK domestic flights, 0.128 short-haul, 0.153 long-haul and 0.143 international. Per tonne of cargo: 1.278 kg per km short-haul and 0.899 long-haul or international. These include the extra warming from contrails (the white vapour trails planes leave high in the sky, which trap heat) and other non-CO₂ effects, which roughly doubles aviation's impact compared with CO₂ alone. That extra warming is counted as the amount of CO₂ that would cause the same warming (scientists call this CO₂ equivalent), so every figure on this site can be read as CO₂ emitted. The total for a whole flight multiplies the per-passenger figure by the passengers on board (82% of seats) or the cargo carried (70% of maximum payload).</p>
       <p><b>Private jets</b> have no official factor, so the site uses a deliberately low estimate and says "at least": CO₂ from fuel only (no non-CO₂ warming), using average fuel burn published by the aviation data firm Conklin &amp; de Decker at the aircraft's fastest cruise speed, shared between 4.7 passengers, the average on private flights that carry anyone, according to Transport &amp; Environment. The 41% of private flights that fly empty are left out, so the true figure per passenger is higher.</p>
       <p><b>Cruise ships</b> don't broadcast live positions the way planes do, so the ships on the map are examples on real cruise routes, not live traffic. Their figures are also a deliberately low estimate labelled "at least": 317 g of CO₂ per passenger per nautical mile, the figure the ICCT gives for <i>Anthem of the Seas</i>, an efficient, gas-powered ship, from verified 2023 EU emissions data. It assumes every berth is full and counts no methane leaking from gas engines, and no fuel burned in port. Sea distances follow shipping lanes around the coast, not a straight line. Even on these generous numbers, a cruise emits more per passenger than flying the same trip.</p>
-      <p class="small">Prototype limits: the 82% and 70% load factors, the airliner fuel-burn figures shown in litres per km, and the car comparison are still placeholders. Live data will come from the OpenSky Network.</p>
+      <p class="small">Limitations: the 82% and 70% load factors, the airliner fuel-burn figures shown in litres per km, and the car comparison are still placeholders. Live data will come from the OpenSky Network.</p>
     </div>
     <h3>Sources</h3>
     <ol class="small">
@@ -775,9 +783,9 @@ ol li{margin-bottom:6px}
     <textarea id="heard-text" rows="3" maxlength="1000" placeholder="Optional. Please don't include your name or contact details."></textarea>
     <div class="bar" style="margin-top:8px"><button class="primary" id="heard-send">Send</button></div>
   </div>
-  <p class="small" style="margin:10px 0 0">Anonymous. Your answers go to the project's survey when you finish or close this. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
+  <p class="small" style="margin:10px 0 0">Anonymous. Your answers are sent to the Overhead visitor survey when you finish or close this panel. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
 </div>
-<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be"><a href="#contact" style="color:inherit">Contact us or leave a review</a> · <a href="#privacy" style="color:inherit">Privacy</a>. This site counts visits anonymously (no cookies, no personal data). Overhead is a working title. A student project; not representative of the University of Edinburgh. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
+<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be"><a href="#contact" style="color:inherit">Contact us or leave a review</a> · <a href="#privacy" style="color:inherit">Privacy</a>. This site counts visits anonymously (no cookies, no personal data). Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
 
 <!-- ?v=__V__ is replaced with the commit on each deploy, so browsers never mix an old script with a new page -->
 <script>window.SITE_V = "__V__";</script>
