@@ -1158,7 +1158,9 @@ function stepBurst() {
    destination is right, the plane spirals in, the view tilts into perspective and it lands on a
    runway (a cruise ship docks instead). Then the tiles are revealed. Tap or any key skips it; people
    who ask their system for reduced motion don't see it. */
-function playApproach(km, hit, ship) {
+/* hit: destination and size both right, so it lands. destOnly: right destination but the wrong
+   aircraft (or ship) size, so it circles close in and waits instead of landing. */
+function playApproach(km, hit, ship, destOnly) {
   if (reduceMotionGame) return Promise.resolve();
   const box = $('#approach'), stage = box.querySelector('.ap-stage'), cv = stage.querySelector('canvas'), cap = box.querySelector('.ap-cap');
   const css = getComputedStyle(document.documentElement);
@@ -1246,7 +1248,7 @@ function playApproach(km, hit, ship) {
     const [x, y, alt] = where(t), [x2, y2] = where(t + 16);
     plane(x, y, Math.atan2(y2 - y, x2 - x), alt, ship ? C.gold : C.lime);
     // Words, and the tilt into the landing view
-    if (t > T_IN * 0.6 && !cap.textContent) cap.textContent = hit ? 'Right destination' : `${fmt(km, 0)} km away`;
+    if (t > T_IN * 0.6 && !cap.textContent) cap.textContent = hit ? 'Right destination' : destOnly ? `Right destination: now the ${ship ? 'ship' : 'aircraft'} size` : `${fmt(km, 0)} km away`;
     if (hit && t > T_IN + T_ORBIT + T_SPIRAL * 0.55 && !stage.classList.contains('tilt') && !ship) stage.classList.add('tilt');
     if (hit && t > T_IN + T_ORBIT + T_SPIRAL + T_FINAL * 0.8) cap.textContent = ship ? 'Docked' : 'Landed';
     if (t >= total) return finish();
@@ -1444,7 +1446,7 @@ $('#guess-form').addEventListener('submit', e => {
   if (!dest) { $('#g-msg').textContent = 'Pick a destination from the suggestions.'; return; }
   if (!type) { $('#g-msg').textContent = isCruise() ? 'Pick a ship size.' : 'Pick an aircraft size.'; return; }
   $('#g-msg').textContent = '';
-  const destWasSolved = destSolved();   // once the destination is locked in, later guesses skip the approach
+  const destWasSolved = destSolved();   // once the destination is locked in, wrong-size guesses skip the approach
   if (!game.guesses.length) { track(game.daily ? 'game/daily-started' : 'game/practice-started'); askHeard(); }
   game.guesses.push([dest.iata, type]);
   game.animate = game.guesses.length - 1;
@@ -1453,7 +1455,12 @@ $('#guess-form').addEventListener('submit', e => {
   // The plane (or ship) approaches first; the tiles flip once it has finished
   const j = judge(dest.iata, type);
   $('#guess-form button[type=submit]').disabled = true;
-  (destWasSolved ? Promise.resolve() : playApproach(j.dist, dest.iata === game.p.to, isCruise())).then(() => {
+  // It only lands when the destination and the size are both right. The right destination with
+  // the wrong size circles close in and waits; after that, guesses play nothing until the size is right.
+  const destRight = j.destCls === 'ok', bothRight = destRight && j.typeCls === 'ok';
+  (bothRight ? playApproach(0, true, isCruise())
+    : destWasSolved ? Promise.resolve()
+    : playApproach(j.dist, false, isCruise(), destRight)).then(() => {
     $('#guess-form button[type=submit]').disabled = false;
     renderGuesses();
   });
