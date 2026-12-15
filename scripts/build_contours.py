@@ -11,6 +11,11 @@ country gets its own: the difference between its high and low ground (leaving ou
     python scripts/build_contours.py ETOPO_2022_v1_60s_N90W180_surface.nc <folder with ne_10m_admin_0_countries.geojson>
     (an etopo10_ice_g_i2.bin file works too, for trying it out)
 
+It also writes site/data/terrain.webp: how steep the ground is, as a grey picture of the whole world
+(equirectangular, 4096 x 2048). Steepness is the slope between neighbouring points of the full model,
+about 1.9 km apart, averaged over each pixel (about 10 km); 0 is flat and 255 is 15 degrees or more, with
+the square root taken so that gentle hills show. The site shades the land with it.
+
 Output: {"countries": {ISO: [name, spacing in m, highest line, short name]}, "lines": [[country index, height, lon, lat, then
 differences], ...]}, coordinates in hundredths of a degree, longest lines first.
 """
@@ -48,11 +53,35 @@ def load(path):
     return z, -180 + (np.arange(w + 1) + 0.5) * 360 / w, -90 + (np.arange(h) + 0.5) * 180 / h, 0.9
 
 
+def steepness(path, out):
+    from PIL import Image
+    if path.endswith(".bin"):
+        z, exaggerate = np.fromfile(path, "<i2").reshape(1081, 2161)[:-1, :-1].astype("f4"), 4
+    else:
+        import h5py
+        with h5py.File(path) as f:
+            z, exaggerate = np.asarray(f["z"], dtype="f4"), 1
+            if f["lat"][0] < f["lat"][-1]:
+                z = z[::-1]
+    land = z > 0
+    z = np.maximum(z, 0)
+    h, w = z.shape
+    dy = 111200 * 180 / h
+    lat = np.radians(90 - (np.arange(h) + 0.5) * 180 / h)
+    gy = np.gradient(z, axis=0) / dy
+    gx = (np.roll(z, -1, 1) - np.roll(z, 1, 1)) / 2 / (dy * np.maximum(0.05, np.cos(lat)))[:, None]
+    slope = np.degrees(np.arctan(np.hypot(gx, gy) * exaggerate)) * land
+    im = np.asarray(Image.fromarray(slope.astype("f4")).resize((4096, 2048), Image.BOX))
+    Image.fromarray((255 * np.sqrt(np.clip(im / 15, 0, 1))).astype("u1")).convert("RGB").save(out, quality=72, method=6)
+    print(f"terrain.webp {os.path.getsize(out) >> 10} KB; steepest pixel {im.max():.1f} degrees, half the land under {np.median(slope[land]):.2f}")
+
+
 def km(line):
     return sum(111.2 * math.hypot((b[0] - a[0]) * math.cos(math.radians(a[1])), b[1] - a[1]) for a, b in zip(line, line[1:]))
 
 
 def main(dem, src):
+    steepness(dem, os.path.join(os.path.dirname(OUT), "terrain.webp"))
     z, X, Y, blur = load(dem)
     z = gaussian_filter(np.maximum(z, -50), blur)
     names, lines = {}, []
