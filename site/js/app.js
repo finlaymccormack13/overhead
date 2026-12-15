@@ -82,7 +82,7 @@ const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true')
 const gPlanes = root.append('g');
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
 // The grey "other aircraft" (unidentified, or with no emissions estimate) start switched off
-const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: true, other: false };
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: true, other: false, ships: true };
 
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
@@ -256,6 +256,83 @@ function flatShapes() {
   return flatCache;
 }
 const showDots = () => !EMBED && !mobileMap.matches;
+/* ---------- Cargo shipping: where the world's cargo ships have been ----------
+   Live positions for every ship in the world are not freely available, so the map shows a complete
+   picture a few days behind instead: data/lanes.json (rebuilt daily by scripts/fetch_lanes.py)
+   holds the hours cargo ships spent in each half-degree cell over a recent week, from Global
+   Fishing Watch's AIS vessel presence, which includes satellite reception and so covers the open
+   ocean. It is drawn as a teal haze, brighter where ships spent more time.
+   On top are illustrative ship markers: each stands for 25 cargo ships, and as many are drawn as
+   the data's average number of cargo ships at sea at any moment, scattered in proportion to where
+   those ships spent their time. They show the scale of shipping, not individual vessels: they
+   don't move, and the note under the map says so. */
+let LANES = null, lanesCache = null;
+const SHIPS_PER_MARKER = 25;
+const LANE_ALPHA = [0.10, 0.18, 0.30, 0.48], LANE_COLOUR = '#5fd3c4';
+function setLanes(d) {
+  if (!d || !Array.isArray(d.cells) || !d.cells.length) return;
+  const cell = d.cell || 0.5, max = d3.max(d.cells, c => c[2]), lmax = Math.log1p(max);
+  const cells = d.cells.map(([i, j, h]) => {
+    const w = Math.log1p(h) / lmax;
+    return { lat: -90 + (i + 0.5) * cell, lon: -180 + (j + 0.5) * cell, h, b: Math.min(3, Math.floor(w * 4)) };
+  }).filter(c => c.b > 0 || c.h > 2);
+  // Markers: a fixed scatter (the same on every visit for the same data), weighted by hours
+  let seed = 20261215;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const cum = []; let acc = 0; for (const c of d.cells) { acc += c[2]; cum.push(acc); }
+  const n = Math.round((d.avgAtSea || 0) / SHIPS_PER_MARKER), markers = [];
+  for (let m = 0; m < n; m++) {
+    const x = rnd() * acc; let lo = 0, hi = cum.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; cum[mid] < x ? lo = mid + 1 : hi = mid; }
+    const [i, j] = d.cells[lo];
+    markers.push({ lat: -90 + (i + rnd()) * cell, lon: -180 + (j + rnd()) * cell, deg: rnd() * 360 });
+  }
+  LANES = { ...d, cell, cells, markers };
+  lanesCache = null;
+}
+function drawLanes(c, t, px) {
+  if (!LANES || !shown.ships) return;
+  const cellRad = LANES.cell * Math.PI / 180;
+  if (mode === 'globe') {
+    const onScreen = viewTest(viewCircle(), 20), side = Math.max(projection.scale() * cellRad, 1.3 * px);
+    const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    for (const q of LANES.cells) if (onScreen(q)) { const p = projection([q.lon, q.lat]); if (p) paths[q.b].rect(p[0] - side / 2, p[1] - side / 2, side, side); }
+    c.fillStyle = LANE_COLOUR;
+    paths.forEach((p, b) => { c.globalAlpha = LANE_ALPHA[b]; c.fill(p); });
+  } else {
+    // Flat maps: built once per projection and turn (see flatRotation), then only redrawn
+    const key = projection, rot = projection.rotate()[0];
+    if (!lanesCache || lanesCache.key !== key || lanesCache.rot !== rot) {
+      const side = flatPPR * cellRad, paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+      for (const q of LANES.cells) { const p = projection([q.lon, q.lat]); if (p) paths[q.b].rect(p[0] - side / 2, p[1] - side / 2, side, side); }
+      lanesCache = { key, rot, paths };
+    }
+    c.fillStyle = LANE_COLOUR;
+    lanesCache.paths.forEach((p, b) => { c.globalAlpha = LANE_ALPHA[b]; c.fill(p); });
+  }
+  c.globalAlpha = 1;
+  // The illustrative markers: small hulls, the same size on screen at every zoom
+  const onScreen = viewTest(viewCircle(), 10), sz = 0.55 * px * Math.min(1.6, 1 + 0.15 * Math.log2(Math.max(1, zoomLevel())));
+  const hull = new Path2D();
+  for (const m of LANES.markers) {
+    if (!onScreen(m)) continue;
+    const p = projection([m.lon, m.lat]); if (!p) continue;
+    const a = m.deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    SHAPE.ship.forEach(([x, y], i) => { const X = p[0] + (x * ca - y * sa) * sz, Y = p[1] + (x * sa + y * ca) * sz; i ? hull.lineTo(X, Y) : hull.moveTo(X, Y); });
+    hull.closePath();
+  }
+  c.fillStyle = '#b9f0e8'; c.strokeStyle = '#123026'; c.lineWidth = 0.6 * px; c.fill(hull); c.stroke(hull);
+}
+fetch('data/lanes.json?v=' + window.SITE_V).then(r => r.ok ? r.json() : null).catch(() => null)
+  .then(d => { setLanes(d); renderLanesNote(); if (LANES) { const ch = $('#ships-chip'); if (ch) ch.hidden = false; drawCanvas(); } });
+function renderLanesNote() {
+  const el = $('#lanesnote'); if (!el) return;
+  if (!LANES) { el.hidden = true; return; }
+  const day = s => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  el.hidden = false;
+  el.innerHTML = `<b style="color:${LANE_COLOUR}">Cargo shipping</b>: the teal haze is where cargo ships spent time from ${day(LANES.from)} to ${day(LANES.to)}, from <a href="https://globalfishingwatch.org" target="_blank" rel="noopener" style="color:inherit">Global Fishing Watch</a> (its data runs a few days behind). About ${LANES.avgAtSea.toLocaleString('en-GB')} cargo ships were at sea at any moment. Each small ship marker stands for ${SHIPS_PER_MARKER} of them, scattered where they were: an illustration of the scale, not individual ships.`;
+}
+
 function drawCanvas() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (!w || !h || !projection) return;   // the map is hidden: drawn when it is shown
@@ -282,6 +359,7 @@ function drawCanvas() {
     c.beginPath(); gp(graticule); c.strokeStyle = BASE.grat; c.lineWidth = 0.5 / t.k; c.stroke();
     if (baseGeo && baseGeo.land) { c.beginPath(); gp(baseGeo.land); c.fillStyle = BASE.land; c.fill(); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(); }
     if (baseGeo && baseGeo.borders) { c.beginPath(); gp(baseGeo.borders); c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(); c.setLineDash([]); }
+    drawLanes(c, t, px);
     if (wantDots) {
       const onScreen = viewTest(viewCircle()); dots = [];
       for (const a of M.AIRPORTS) if (onScreen(a)) { const p = projection([a.lon, a.lat]); if (p) dots.push(p); }
@@ -291,6 +369,7 @@ function drawCanvas() {
     c.fillStyle = BASE.sea; c.fill(f.sphere);
     if (f.land) { c.fillStyle = BASE.land; c.fill(f.land); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(f.land); }
     if (f.borders) { c.strokeStyle = BASE.coast; c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(f.borders); c.setLineDash([]); }
+    drawLanes(c, t, px);
     if (wantDots) {
       // Only the dots inside the window
       const x0 = -t.x / t.k - 5 * px, y0 = -t.y / t.k - 5 * px, x1 = x0 + W / t.k + 10 * px, y1 = y0 + H / t.k + 10 * px;
@@ -1149,6 +1228,7 @@ $('#p-merc').onclick = () => setProjection('merc');
 document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
   shown[b.dataset.cat] = !shown[b.dataset.cat];
   b.setAttribute('aria-pressed', shown[b.dataset.cat]);
+  if (b.dataset.cat === 'ships') { drawCanvas(); const n = $('#lanesnote'); if (n && LANES) n.hidden = !shown.ships; }
   drawPlanes(); drawRoute();
 });
 
@@ -1923,6 +2003,27 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
   $('#trip-tool').querySelectorAll('[data-km]').forEach(b => b.onclick = () => { km.value = b.dataset.km; draw(); });
   draw();
 }
+/* Diet tool: a year of each diet's greenhouse gas emissions, from Scarborough et al. (2023), Nature
+   Food, Table 3 (median kg CO2e a day, standardised to 2,000 kcal), with the difference from the
+   chosen diet to a vegetarian one in driving and in trees */
+{
+  const DIETS = [['Lots of meat', 10.24], ['Some meat', 7.04], ['A little meat', 5.37], ['Fish, no meat', 4.74], ['Vegetarian', 4.16], ['Vegan', 2.47]];
+  const tool = $('#diet-tool');
+  if (tool) {
+    const draw = i => {
+      const yr = DIETS.map(([n, d]) => [n, d * 365]), max = yr[0][1];
+      $('#diet-bars').innerHTML = yr.map(([n, v], j) => `<div class="${j === i ? 'worst' : ''}"><span>${n}</span><i style="width:${100 * v / max}%"></i><b>${Math.round(v).toLocaleString('en-GB')} kg</b></div>`).join('');
+      tool.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.d === i)));
+      const veg = DIETS[4][1] * 365, mine = yr[i][1], diff = mine - veg;
+      $('#diet-line').innerHTML = diff > 1
+        ? `Going vegetarian would save about <b>${Math.round(diff).toLocaleString('en-GB')} kg</b> a year: as much CO₂ as driving an average car ${Math.round(diff / 0.166).toLocaleString('en-GB')} km, or what ${Math.round(diff / 22).toLocaleString('en-GB')} trees absorb in a year.`
+        : i === 5 ? `A vegan diet emits about <b>${Math.round(veg - mine).toLocaleString('en-GB')} kg</b> a year less than a vegetarian one.` : `This is the vegetarian diet: <b>${Math.round(mine).toLocaleString('en-GB')} kg</b> a year.`;
+    };
+    tool.querySelectorAll('[data-d]').forEach(b => b.onclick = () => draw(+b.dataset.d));
+    draw(0);
+  }
+}
+
 // 3. Delivery speed: relative emissions for the same deliveries (MIT CTL: -36% for 1-2 days, -56% for 3-4 days)
 {
   const LEVEL = [100, 64, 44];

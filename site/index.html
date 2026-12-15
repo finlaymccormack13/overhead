@@ -168,7 +168,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   <div class="hero"><div class="wrap">
     <p class="kicker">Overhead</p>
     <h1>“There’s nothing anyone can do, but someone should do something.”</h1>
-    <p class="lede">That sentence is climate apathy. Most of us care, and most of us have quietly decided it is out of our hands. This page is about why that feeling makes sense, why it is wrong, and what one person can <em class="emph">actually</em> do: in how you travel and shop, and above all in getting the people with power to act.</p>
+    <p class="lede">That sentence is climate apathy. Most of us care, and most of us have quietly decided it is out of our hands. This page is about why that feeling makes sense, why it is wrong, and what one person can <em class="emph">actually</em> do: in how you travel, shop and eat, and above all in getting the people with power to act.</p>
   </div></div>
 
   <div class="wrap story">
@@ -286,6 +286,24 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       </div>
     </article>
 
+    <article class="sec">
+      <div class="txt">
+        <h2>5. Eat less meat, or none</h2>
+        <p class="thought">“One burger won’t make a difference.”</p>
+        <p>Food is a third of the world’s greenhouse gas emissions: about <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10365988" target="_blank" rel="noopener">18 billion tonnes of CO₂ equivalent, 34% of the total, in 2015</a>. And what is on the plate matters far more than where it came from. Getting 100 g of protein from peas emits about <a href="https://ourworldindata.org/less-meat-or-sustainable-meat" target="_blank" rel="noopener">0.4 kg of CO₂ equivalent; from beef, about 35 kg, nearly 90 times as much</a>. Lamb comes next, at around 20 kg.</p>
+        <p>A study of 55,504 people in the UK compared what real vegans, vegetarians, fish-eaters and meat-eaters eat. <a href="https://pubmed.ncbi.nlm.nih.gov/37474804/" target="_blank" rel="noopener">Vegans’ diets had a quarter of the greenhouse gas emissions of high meat-eaters’</a>, and even eating meat less often cut emissions by about 30%. You don’t have to go all the way: swapping beef and lamb for anything else is the biggest single step.</p>
+      </div>
+      <div class="tool" id="diet-tool">
+        <h3>How much does your diet emit in a year?</h3>
+        <div class="seg small-seg" role="group" aria-label="Diet">
+          <button data-d="0" aria-pressed="true">Lots of meat</button><button data-d="1" aria-pressed="false">Some meat</button><button data-d="2" aria-pressed="false">A little meat</button><button data-d="3" aria-pressed="false">Fish, no meat</button><button data-d="4" aria-pressed="false">Vegetarian</button><button data-d="5" aria-pressed="false">Vegan</button>
+        </div>
+        <div class="tripbars" id="diet-bars"></div>
+        <p id="diet-line" class="dietline"></p>
+        <p class="small">kg of CO₂ equivalent a year, for a 2,000 kcal daily diet: the median for each group in <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10365988" target="_blank" rel="noopener">Scarborough et al. (2023)</a>, Nature Food, from 55,504 UK adults. Lots of meat is 100 g or more a day, some is 50 to 99 g, a little is under 50 g. Driving: an average car at 0.166 kg per km (UK government 2026 figures). Trees: 22 kg a year each (CPRE).</p>
+      </div>
+    </article>
+
     <article class="sec last">
       <div class="txt">
         <h2>Then make it political</h2>
@@ -308,6 +326,8 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         <li>Associated Press (2025) <a href="https://www.pbs.org/newshour/nation/fast-shipping-has-environmental-impact-as-delivery-becomes-more-polluting" target="_blank" rel="noopener">Fast shipping has environmental impact as delivery becomes more polluting</a>. PBS NewsHour.</li>
         <li>MIT Center for Transportation and Logistics (2025) <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">Fast shipping is increasing emissions</a>.</li>
         <li>Ofcom (2026) <a href="https://www.ofcom.org.uk/post/market-performance/ofcom-reviews-consumer-protections-for-parcel-deliveries" target="_blank" rel="noopener">Ofcom reviews consumer protections for parcel deliveries</a>. 4.6 billion parcels in 2025/26.</li>
+        <li>Scarborough, P. et al. (2023) <a href="https://doi.org/10.1038/s43016-023-00795-w" target="_blank" rel="noopener">Vegans, vegetarians, fish-eaters and meat-eaters in the UK show discrepant environmental impacts</a>. Nature Food 4, 565–574.</li>
+        <li>Poore, J. and Nemecek, T. (2018) <a href="https://doi.org/10.1126/science.aaq0216" target="_blank" rel="noopener">Reducing food’s environmental impacts through producers and consumers</a>. Science 360(6392), 987–992; figures per 100 g of protein via <a href="https://ourworldindata.org/less-meat-or-sustainable-meat" target="_blank" rel="noopener">Our World in Data</a>.</li>
         <li>Shahmohammadi, S., Steinmann, Z., Tambjerg, L., van Loon, P., King, J. and Huijbregts, M. (2020) <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7081612" target="_blank" rel="noopener">Comparative greenhouse gas footprinting of online versus traditional shopping for fast-moving consumer goods: a stochastic approach</a>. Environmental Science &amp; Technology. Carriers’ figures of 0.4 to 1.2 kg CO₂e per parcel.</li>
         <li>CPRE (2024) <a href="https://www.cpre.org.uk/discover/facts-about-trees/" target="_blank" rel="noopener">Facts about trees</a>. About 22 kg of CO₂ absorbed per mature tree per year.</li>
         <li>OECD (2022) <a href="https://www.oecd.org/en/publications/global-plastics-outlook_de747aef-en/full-report/component-5.html" target="_blank" rel="noopener">Global Plastics Outlook: executive summary</a>, and <a href="https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html" target="_blank" rel="noopener">press release</a>.</li>
@@ -344,6 +364,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .bars .hi i{background:var(--coral)}.bars .hi{font-weight:700}
 .small-seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.small-seg button{min-height:38px;font-size:14px;padding:0 12px}
 .small-seg button[aria-pressed=true]{background:var(--lime);color:#10201b;border-color:var(--lime)}
+.dietline{font-size:16px;margin:10px 0}.dietline b{color:var(--coral);font-size:1.25em}
 .tripbars{display:grid;gap:7px;margin:12px 0}
 .tripbars>div{display:grid;grid-template-columns:7.5em minmax(0,1fr) 5.2em;gap:10px;align-items:center;font-size:14px}
 .tripbars i{display:block;height:18px;border-radius:4px;background:var(--lime);transition:width .5s ease;min-width:2px}
@@ -376,11 +397,13 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private jets</button>
       <button class="chip" data-cat="cruise" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise ships</button>
       <button class="chip" data-cat="other" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#8aa894"></span>Other aircraft</button>
+      <button class="chip" data-cat="ships" aria-pressed="true" id="ships-chip" hidden><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fd3c4"></span>Cargo shipping</button>
     </div>
     <div class="mapgrid">
       <div>
         <svg id="map" viewBox="0 0 960 500" role="img" aria-label="World map of the aircraft in the air now"></svg>
         <p class="small" style="color:#b7d3be;margin:8px 0 0">Planes move at their real speed. Drag to turn the globe or scroll the map round, scroll or pinch to zoom, and tap a plane or ship for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
+        <p class="small" id="lanesnote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
         <p class="small" id="datanote" style="color:#b7d3be;margin:6px 0 0">Loading live aircraft…</p>
       </div>
       <aside class="panel" id="panel" aria-live="polite"></aside>
@@ -782,6 +805,7 @@ ol li{margin-bottom:6px}
       <li><a href="https://ourairports.com/data/">OurAirports</a> (public domain). Airport names, codes and locations: every airport with an IATA code, plus large and medium airports without one (9,663 in total).</li>
       <li><a href="https://openflights.org/data">OpenFlights</a> route database (Open Database Licence). Number of scheduled routes per airport, used only to decide which airports the map shows first.</li>
       <li>Lamb, W.F. et al. (2020) <a href="https://doi.org/10.1017/sus.2020.13">Discourses of climate delay</a>. Global Sustainability.</li>
+      <li><a href="https://globalfishingwatch.org/">Global Fishing Watch</a>: AIS vessel presence of cargo ships, for the shipping lanes on the live map (a few days behind real time; ship markers are illustrative). International Maritime Organization (2020) <a href="https://www.imo.org/en/ourwork/environment/pages/fourth-imo-greenhouse-gas-study-2020.aspx">Fourth IMO Greenhouse Gas Study</a>: shipping emitted 1,056 million tonnes of CO₂ in 2018, 2.89% of the world’s total.</li>
       <li><a href="https://www.cruisetimetables.com/">CruiseTimetables.com</a>: published itineraries for the cruise ships on the maps, read once a day. Positions between ports are estimated from the schedule. Passenger capacities are from each ship's published figures, linked in its panel.</li>
     </ol>
     <p class="small" style="margin-top:22px">Emission figures across this site use the UK government’s greenhouse gas conversion factors (Department for Energy Security and Net Zero) wherever they exist; other figures come from the sources above.</p>

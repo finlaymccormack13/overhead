@@ -82,6 +82,31 @@ jobs:
       # Not rebuilt in this run (cached today) or today's read failed: use the cached file if there is one
       - if: ${{ steps.cruises.outcome != 'success' }}
         run: if [ -f .cruise-cache/voyages.json ]; then cp .cruise-cache/voyages.json site/data/voyages.json; fi
+      # Cargo shipping lanes (Global Fishing Watch): once a day, cached like the cruise itineraries.
+      # Needs the GFW_TOKEN secret; without it the step does nothing and the map shows no lanes.
+      - id: lanescache
+        uses: actions/cache/restore@v4
+        with:
+          path: .lanes-cache
+          key: lanes-${{ steps.day.outputs.day }}
+          restore-keys: lanes-
+      - name: Update shipping lanes
+        id: lanes
+        if: ${{ steps.lanescache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        env:
+          GFW_TOKEN: ${{ secrets.GFW_TOKEN }}
+        run: |
+          mkdir -p .lanes-cache
+          python scripts/fetch_lanes.py
+          if [ -f site/data/lanes.json ]; then cp site/data/lanes.json .lanes-cache/lanes.json; fi
+      - if: ${{ steps.lanes.outcome == 'success' && hashFiles('.lanes-cache/lanes.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .lanes-cache
+          key: lanes-${{ steps.day.outputs.day }}
+      - if: ${{ steps.lanes.outcome != 'success' }}
+        run: if [ -f .lanes-cache/lanes.json ]; then cp .lanes-cache/lanes.json site/data/lanes.json; fi
       # Stamp this deploy's commit into the file addresses so browsers fetch the new files
       - run: sed -i "s/__V__/${GITHUB_SHA::7}/g" site/index.html
       - uses: actions/upload-pages-artifact@v3
