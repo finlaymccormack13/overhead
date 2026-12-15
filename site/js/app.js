@@ -3,8 +3,8 @@ const M = window.MODEL;
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
-const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166' };
-const CAT_NAME = { airline: 'Airliner', cargo: 'Cargo', private: 'Private jet', cruise: 'Cruise ship' };
+const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', other: '#8aa894' };
+const CAT_NAME = { airline: 'Airliner', cargo: 'Cargo', private: 'Private jet', cruise: 'Cruise ship', other: 'Other aircraft' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -81,7 +81,7 @@ const gRoute = root.append('g');
 const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true');   // CO2 puffs from the selected plane
 const gPlanes = root.append('g');
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
-const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true } : { airline: true, cargo: true, private: true, cruise: true };
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: true, other: true };
 
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
@@ -540,43 +540,83 @@ function visible(ll) {
   const r = projection.rotate();
   return d3.geoDistance(ll, [-r[0], -r[1]]) < Math.PI / 2 - 0.01;
 }
+// Where a plane is on the globe only changes when it moves (once a second), so that is
+// remembered; zooming and dragging then only re-project it
+function placeOf(f) {
+  if (f._prog !== f.progress) {
+    const p = Math.min(f.progress, 0.999);
+    f._ll = f.interp(p); f._ahead = f.interp(Math.min(p + 0.01, 1)); f._prog = f.progress;
+  }
+  return f._ll;
+}
 function position(f) {
-  const p = Math.min(f.progress, 0.999);
-  const ll = f.interp(p), ahead = f.interp(Math.min(p + 0.01, 1));
+  const ll = placeOf(f), ahead = f._ahead;
   if (!visible(ll)) return null;
   const a = projection(ll), b = projection(ahead);
   if (!a || !b) return null;
   return { x: a[0], y: a[1], deg: Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + 90 };
 }
 
+/* Planes and ships are painted on a canvas above the map: with every aircraft in the air on
+   the map (about ten thousand) they would be far too many SVG elements to move every second.
+   Each colour is filled as one batch, ships first so planes sit above them, then the hovered
+   and selected one on top with a glow. Clicking and hovering work as before, by finding the
+   nearest plane to the pointer (see pick). */
+const planeCanvas = document.createElement('canvas');
+planeCanvas.className = 'mapplanes'; planeCanvas.setAttribute('aria-hidden', 'true');
+svg.node().after(planeCanvas);
+const pctx = planeCanvas.getContext('2d');
+const SHAPE = { plane: [[0, -5], [3.5, 4], [0, 2], [-3.5, 4]], ship: [[0, -5.5], [2.6, -1.5], [2.6, 4.5], [-2.6, 4.5], [-2.6, -1.5]] };
+const DRAW_ORDER = ['cruise', 'other', 'airline', 'cargo', 'private'];
+const scratch = { lon: 0, lat: 0, _v: null };
+function addShape(c, f, size) {
+  const pts = SHAPE[f.cat === 'cruise' ? 'ship' : 'plane'], a = f._deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i], X = f._sx + (x * ca - y * sa) * size, Y = f._sy + (x * sa + y * ca) * size;
+    i ? c.lineTo(X, Y) : c.moveTo(X, Y);
+  }
+  c.closePath();
+}
 function drawPlanes() {
-  const vis = flights.filter(f => shown[f.cat]);
-  const sel = gPlanes.selectAll('path.plane').data(vis, f => f.id);
-  sel.exit().remove();
-  sel.enter().append('path').attr('class', 'plane')
-    // Planes are arrowheads; cruise ships a hull with a pointed bow
-    .attr('d', f => f.cat === 'cruise' ? 'M0,-5.5L2.6,-1.5L2.6,4.5L-2.6,4.5L-2.6,-1.5Z' : 'M0,-5L3.5,4L0,2L-3.5,4Z')
-    .attr('fill', f => CAT_COLOUR[f.cat])
-    .attr('stroke', '#1f3a27').attr('stroke-width', 0.6)
-    .attr('tabindex', 0).attr('role', 'button')
-    .attr('aria-label', f => `${CAT_NAME[f.cat]} ${f.callsign}${f.b ? `, ${f.from} to ${f.to}` : ''}`)
-    .on('keydown', (e, f) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(f); } })
-    .on('focus', (e, f) => setHover(f)).on('blur', () => setHover(null));
-  if (!sel.enter().empty()) gPlanes.selectAll('path.plane').sort((a, b) => (a.cat === 'cruise' ? 0 : 1) - (b.cat === 'cruise' ? 0 : 1));
-  // Planes off the edge of the frame are hidden and skipped, which matters when zoomed in on a phone
-  const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
-  gPlanes.selectAll('path.plane').each(function (f) {
-    let p = position(f);
-    if (p) { const sx = t.applyX(p.x), sy = t.applyY(p.y); if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) p = null; }
-    f._p = p;  // remembered for picking with the cursor
-    if (!p) { if (!f._hidden) { this.setAttribute('display', 'none'); f._hidden = true; } return; }
-    if (f._hidden) { this.removeAttribute('display'); f._hidden = false; }
-    const hov = f === hovered && f !== selected, sel = f === selected;
-    const s = PLANE_SIZE * (sel ? 1.4 : 1) * (f.cat === 'cruise' ? 0.8 : 1) * (hov ? 1.35 : 1) / k;  // planes all the same size; ships a little smaller
-    if (f._hov !== hov) { this.classList.toggle('hover', hov); f._hov = hov; }
-    if (f._sel !== sel) { this.classList.toggle('sel', sel); f._sel = sel; }
-    this.setAttribute('transform', `translate(${p.x.toFixed(2)},${p.y.toFixed(2)}) rotate(${p.deg.toFixed(1)}) scale(${s.toFixed(4)})`);
-  });
+  const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
+  if (!w || !h || !projection) return;
+  const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  if (planeCanvas.width !== cw || planeCanvas.height !== ch) { planeCanvas.width = cw; planeCanvas.height = ch; }
+  const s = cw / W, t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(node);
+  const onScreen = viewTest(viewCircle(), 10);
+  const groups = Object.fromEntries(DRAW_ORDER.map(c => [c, []]));
+  for (const f of flights) {
+    f._p = null;
+    if (!shown[f.cat]) continue;
+    // Cheap test first (one dot product on the globe), then the projection
+    const ll = placeOf(f);
+    scratch.lon = ll[0]; scratch.lat = ll[1]; scratch._v = null;
+    if (!onScreen(scratch)) continue;
+    const p = position(f); if (!p) continue;
+    const sx = (p.x * t.k + t.x) * s, sy = (p.y * t.k + t.y) * s;
+    if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) continue;
+    f._p = p; f._sx = sx; f._sy = sy; f._deg = p.deg;   // remembered for picking with the cursor
+    if (f !== selected && f !== hovered) groups[f.cat].push(f);
+  }
+  // With every aircraft in the air on the map, the world view gets crowded: arrows are a little
+  // smaller until you zoom in
+  const zl = zoomLevel(), c = pctx, unit = PLANE_SIZE * s * (zl < 1.5 ? 0.7 : zl < 3 ? 0.85 : 1);
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
+  c.lineJoin = 'round'; c.strokeStyle = '#1f3a27';
+  for (const cat of DRAW_ORDER) {
+    const list = groups[cat]; if (!list.length) continue;
+    const size = unit * (cat === 'cruise' ? 0.8 : 1);
+    c.beginPath(); for (const f of list) addShape(c, f, size);
+    c.fillStyle = CAT_COLOUR[cat]; c.fill(); c.lineWidth = 0.6 * size; c.stroke();
+  }
+  // The hovered and the selected plane last, larger and glowing
+  for (const [f, glow, line, grow] of [[hovered !== selected && hovered, '#ffffff', '#ffffff', 1.35], [selected, '#4ade80', '#4ade80', 1.4]]) {
+    if (!f || !f._p) continue;
+    const size = unit * (f.cat === 'cruise' ? 0.8 : 1) * grow;
+    c.save(); c.shadowColor = glow; c.shadowBlur = 8 * dpr;
+    c.beginPath(); addShape(c, f, size); c.fillStyle = CAT_COLOUR[f.cat]; c.fill();
+    c.lineWidth = 1.1 * size * 0.6; c.strokeStyle = line; c.stroke(); c.restore();
+  }
 }
 
 function drawRoute() {
@@ -599,7 +639,6 @@ function drawRoute() {
 
 function select(f) {
   selected = f; drawRoute(); drawPlanes(); renderPanel();
-  gPlanes.selectAll('path.plane').filter(d => d === f).raise();
   zoomToPlane(f); startEmissions();
 }
 
@@ -640,9 +679,10 @@ function startEmissions() {
 function stepEmissions(now) {
   const dt = Math.min(0.1, (now - lastEmit) / 1000); lastEmit = now;
   const f = selected;
-  if (f && shown[f.cat] && !$('#view-map').hidden) {
+  if (f && f.co2 && shown[f.cat] && !$('#view-map').hidden) {
     const kgPerKm = f.co2.total * 1000 / (f.open ? f.kmh : f.km);
-    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm))));   // puffs per second
+    // Puffs per second; jet trails need more, smaller puffs to read as continuous lines
+    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm)))) * (f.cat === 'cruise' ? 1 : 2.5);
     emitCarry += rate * dt;
     const step = f.kmh * SPEEDUP / 3600 / f.km;   // how far along the route it moves each second
     while (emitCarry >= 1) {
@@ -652,25 +692,50 @@ function stepEmissions(now) {
       const ll = f.interp(pr), ahead = f.interp(Math.min(pr + 0.01, 1));
       const a = projection(ll), b = projection(ahead);
       if (!a || !b || !visible(ll)) continue;
-      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), back = ang + Math.PI + (Math.random() - 0.5) * 0.5;
-      const sp = 22 + Math.random() * 16;
-      puffs.push({ ll, ox: -Math.cos(ang) * 5, oy: -Math.sin(ang) * 5, vx: Math.cos(back) * sp, vy: Math.sin(back) * sp,
-        age: 0, life: 2 + Math.random() * 1.4, r0: 2 + Math.random() * 1.5 });
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (f.cat === 'cruise') {
+        // Ships: a loose puff of smoke drifting back and spreading
+        const back = ang + Math.PI + (Math.random() - 0.5) * 0.5, sp = 22 + Math.random() * 16;
+        puffs.push({ ll, ox: -Math.cos(ang) * 5, oy: -Math.sin(ang) * 5, vx: Math.cos(back) * sp, vy: Math.sin(back) * sp,
+          age: 0, life: 2 + Math.random() * 1.4, r0: 2 + Math.random() * 1.5, grow: 4 });
+      } else {
+        // Planes: a jet trail, two thin parallel streams from either side of the plane that
+        // drift straight back and widen only slightly, like engine contrails
+        const px = -Math.sin(ang), py = Math.cos(ang), gap = 3.0, sp = 16 + Math.random() * 3;
+        for (const side of [-1, 1]) {
+          puffs.push({ ll, ox: -Math.cos(ang) * 3.5 + px * gap * side, oy: -Math.sin(ang) * 3.5 + py * gap * side,
+            vx: -Math.cos(ang) * sp + px * side * 0.25, vy: -Math.sin(ang) * sp + py * side * 0.25,
+            age: 0, life: 2.6 + Math.random() * 0.6, r0: 0.55 + Math.random() * 0.15, grow: 0.45 });
+        }
+      }
     }
   }
-  for (const q of puffs) { q.age += dt; q.ox += q.vx * dt; q.oy += q.vy * dt; q.vx *= 0.985; q.vy *= 0.985; }
+  // Ship smoke slows and spreads; jet trails keep streaming straight back
+  for (const q of puffs) { q.age += dt; q.ox += q.vx * dt; q.oy += q.vy * dt; if (q.grow >= 2) { q.vx *= 0.985; q.vy *= 0.985; } }
   puffs = puffs.filter(q => q.age < q.life);
   drawEmissions();
   if (puffs.length || selected) requestAnimationFrame(stepEmissions);
   else { emitRunning = false; emitCarry = 0; }
 }
+// Smoke and jet trails are painted on their own canvas, above the planes, every frame
+const fxCanvas = document.createElement('canvas');
+fxCanvas.className = 'mapplanes'; fxCanvas.setAttribute('aria-hidden', 'true');
+planeCanvas.after(fxCanvas);
+const fx = fxCanvas.getContext('2d');
 function drawEmissions() {
-  const kk = mode === 'globe' ? 1 : k;
-  const data = puffs.map(q => { const p = visible(q.ll) && projection(q.ll); return p ? [p, q] : null; }).filter(Boolean);
-  gEmit.selectAll('circle').data(data).join('circle')
-    .attr('cx', ([p, q]) => p[0] + q.ox / kk).attr('cy', ([p, q]) => p[1] + q.oy / kk)
-    .attr('r', ([, q]) => (q.r0 + q.age * 4) / kk)
-    .attr('opacity', ([, q]) => 0.5 * Math.min(1, q.age * 6) * (1 - q.age / q.life));
+  const node = svg.node(), cw = planeCanvas.width, ch = planeCanvas.height;
+  if (fxCanvas.width !== cw || fxCanvas.height !== ch) { fxCanvas.width = cw; fxCanvas.height = ch; }
+  fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, cw, ch);
+  if (!puffs.length || !cw) return;
+  const s = cw / W, t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(node);
+  for (const q of puffs) {
+    const p = visible(q.ll) && projection(q.ll); if (!p) continue;
+    const x = (p[0] * t.k + t.x) * s + q.ox * s, y = (p[1] * t.k + t.y) * s + q.oy * s;
+    fx.globalAlpha = (q.grow < 2 ? 0.75 : 0.5) * Math.min(1, q.age * 6) * (1 - q.age / q.life);
+    fx.fillStyle = q.grow < 2 ? '#eef7f0' : '#c9d6cc';
+    fx.beginPath(); fx.arc(x, y, (q.r0 + q.age * q.grow) * s, 0, 2 * Math.PI); fx.fill();
+  }
+  fx.globalAlpha = 1;
 }
 
 const carTime = y => y >= 1 ? `${fmt(y, 1)} years` : y * 12 >= 2 ? `${fmt(y * 12, 0)} months` : (y * 365 < 1.5 ? "about 1 day" : `${fmt(y * 365, 0)} days`);
@@ -692,6 +757,13 @@ function renderPanel() {
     return;
   }
   const f = selected, c = f.co2;
+  if (f.cat === 'other') {
+    el.innerHTML = `<div class="small" style="color:#a9cbbf">Other aircraft · ${esc(f.callsign)}</div>
+      <h3>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : 'Type not identified yet')}</h3>
+      <dl class="kv"><dt>Speed</dt><dd>${fmt(f.kmh, 0)} km/h</dd>${f.regCountry ? `<dt>Registered in</dt><dd>${esc(f.regCountry)}</dd>` : ''}</dl>
+      <p class="small" style="color:#a9cbbf">${f.model ? 'A type the site has no emissions estimate for (such as light aircraft, helicopters and military aircraft).' : 'Its aircraft type has not been looked up yet; the map identifies a few hundred more aircraft every ten minutes.'}</p>`;
+    return;
+  }
   if (f.cat === 'cruise') return renderShipPanel(el, f, c);
   const t = M.typeByCode[f.type];
   if (f.open) return renderOpenPanel(el, f, c, t);
@@ -776,7 +848,8 @@ function renderShipPanel(el, f, c) {
 }
 
 function renderSummary() {
-  const all = flights.filter(f => f.cat !== 'cruise');
+  const aircraft = flights.filter(f => f.cat !== 'cruise');
+  const all = aircraft.filter(f => f.cat !== 'other');   // identified aircraft, which have emissions estimates
   // Per-km comparisons and totals only use flights with a known route
   const vis = all.filter(f => !f.open);
   const priv = vis.filter(f => f.cat === 'private'), air = vis.filter(f => f.cat === 'airline');
@@ -790,8 +863,8 @@ function renderSummary() {
   const total = d3.sum(vis, f => f.co2.total);
   $('#finding').textContent = isFinite(ratio) ? `Private-jet passengers on this map emit at least ${fmt(ratio, 0)} times more per km than airline passengers.` : 'Flights overhead right now, and what they emit.';
   const figs = [
-    ['Flights on the map', all.length.toLocaleString('en-GB')],
-    ['of flights are private jets', `${fmt(all.filter(f => f.cat === 'private').length / all.length * 100, 0)}%`, true],
+    ['Aircraft in the air on the map', aircraft.length.toLocaleString('en-GB')],
+    ['of identified flights are private jets', `${fmt(all.filter(f => f.cat === 'private').length / all.length * 100, 0)}%`, true],
     [LIVE ? 'CO₂ from the journeys with known routes' : 'CO₂ emitted by these flights', `${fmt(total, 0)} tonnes`],
     ['Cargo flights', all.filter(f => f.cat === 'cargo').length]
   ];
@@ -804,7 +877,7 @@ function renderSummary() {
    between neighbours. Touch gets a larger radius than a mouse. */
 const PICK_PX = { mouse: 22, pen: 22, touch: 34 };
 const STICKY = 1.3;
-const hoverLabel = root.append('text').attr('class', 'hoverlabel');
+const hoverLabel = d3.select(svg.node().parentNode).append('div').attr('class', 'hoverlabel').attr('aria-hidden', 'true').style('display', 'none');
 function pick(event, pointerType) {
   const [mx, my] = d3.pointer(event, svg.node());                 // pointer in map units (viewBox)
   const unitsPerPx = W / svg.node().getBoundingClientRect().width;
@@ -825,15 +898,14 @@ function setHover(f) {
   if (f === hovered) return;
   hovered = f;
   svg.style('cursor', f ? 'pointer' : null);
-  if (f) gPlanes.selectAll('path.plane').filter(d => d === f).raise();
   drawPlanes(); drawHoverLabel();
 }
 function drawHoverLabel() {
   const f = hovered;
-  if (!f || !f._p) { hoverLabel.attr('display', 'none'); return; }
-  hoverLabel.attr('display', null).attr('x', f._p.x + 12 / k).attr('y', f._p.y - 10 / k)
-    .style('font-size', `${12 / k}px`).style('stroke-width', 3 / k)
-    .text(f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
+  if (!f || !f._p) { hoverLabel.style('display', 'none'); return; }
+  const dpr = planeCanvas.width / Math.max(1, svg.node().clientWidth);
+  hoverLabel.style('display', null).style('left', `${f._sx / dpr + 12}px`).style('top', `${f._sy / dpr - 10}px`)
+    .text(f.cat === 'other' ? (f.model || f.callsign) : f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
 }
 svg.on('pointermove', e => { if (!e.buttons) setHover(pick(e, e.pointerType)); })
   .on('pointerleave', () => setHover(null))
@@ -985,6 +1057,14 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     SPEEDUP = LIVE ? 1 : 20;   // live planes move at their real speed; sample ones faster so the map looks alive
     const ageH = LIVE ? Math.max(0, (Date.now() - Date.parse(data.generated)) / 3.6e6) : 0;
     flights = data.flights.map(f => {
+      // Aircraft not yet identified, or of a type the site has no emissions model for (light
+      // aircraft, helicopters, military): shown along their heading, with no emissions figure
+      if (f.cat === 'other') {
+        if (f.lat == null) return null;
+        const span = 3000, start = [f.lon, f.lat], kmh = f.kmh || 400;
+        return { ...f, a: null, b: null, km: span, kmh, progress: Math.min(0.999, kmh * ageH / span), open: true, co2: null,
+          interp: t => headingPoint(start, f.heading || 0, t * span) };
+      }
       if (!M.typeByCode[f.type]) return null;
       const a = M.airportByCode[f.from], b = M.airportByCode[f.to];
       if (a && b) {

@@ -34,8 +34,7 @@ STATES_URL = "https://opensky-network.org/api/states/all"
 ADSBDB = "https://api.adsbdb.com/v0/aircraft/{icao24}?callsign={callsign}"
 UA = {"User-Agent": "Overhead climate outreach site (University of Edinburgh student project)"}
 
-MAX_FLIGHTS = 700          # how many aircraft the map shows (it stays fast on phones)
-MAX_NEW_LOOKUPS = 250      # adsbdb lookups per run, spaced out to be polite
+MAX_NEW_LOOKUPS = 400      # adsbdb lookups per run, spaced out to be polite; the rest wait for later runs
 LOOKUP_GAP_S = 0.12
 CACHE_DAYS = 14            # forget cached answers after this long, so routes stay current
 
@@ -146,20 +145,26 @@ def main():
     flights = []
     # Aircraft already in the cache first, so each run builds on what it knows
     live.sort(key=lambda s: 0 if s[0] in cache else 1)
-    # Spread the places on the map across the world. Taking the first 700 aircraft in OpenSky's
-    # list fills the map with Europe and North America (where most planes, and most receivers,
-    # are) and leaves Africa, South America and much of Asia almost empty. So the world is cut
-    # into 10-degree squares and each square gets a share of the 700 in proportion to the square
-    # root of how many aircraft it has: busy skies still show more planes, but quiet ones always
-    # get some. Any places left over are then filled in the usual order.
+    # Every airborne aircraft goes on the map. Only so many can be looked up (type and route) in
+    # one run, so the order of lookups is spread across the world: it is cut into 10-degree
+    # squares, and each square's aircraft come first up to a share in proportion to the square
+    # root of its traffic. Otherwise Europe and North America, listed first by OpenSky, would use
+    # up every lookup. Aircraft not yet looked up are still shown, as unidentified.
     def cell(s):
         return (int((s[6] + 90) // 10), int((s[5] + 180) // 10))
+    # Within each square, aircraft keep their order (already-known ones first). Across squares
+    # they are interleaved: the r-th aircraft of a square with n aircraft is placed at r / sqrt(n),
+    # so a busy square comes up more often than a quiet one, but every square gets its turn early.
+    seen_in = {}
     counts = {}
-    for s in live:
-        counts[cell(s)] = counts.get(cell(s), 0) + 1
-    total_w = sum(math.sqrt(n) for n in counts.values()) or 1
-    quota = {c: max(1, math.ceil(MAX_FLIGHTS * math.sqrt(n) / total_w)) for c, n in counts.items()}
-    used, taken = {}, set()
+    for s_ in live:
+        counts[cell(s_)] = counts.get(cell(s_), 0) + 1
+    def priority(s_):
+        c = cell(s_)
+        r = seen_in[c] = seen_in.get(c, -1) + 1
+        return r / math.sqrt(counts[c])
+    keyed = [(priority(s_), n, s_) for n, s_ in enumerate(live)]
+    live = [s_ for _, _, s_ in sorted(keyed, key=lambda x: (x[0], x[1]))]
 
     def build(s):
         """The map entry for one aircraft, or None if it can't be shown."""
@@ -168,20 +173,29 @@ def main():
         key = icao24
         info = cache.get(key)
         if info is None or info.get("callsign") != callsign:
-            if new >= MAX_NEW_LOOKUPS:
-                return None
-            try:
-                info = lookup(icao24, callsign)
-            except requests.RequestException as e:
-                print(f"adsbdb lookup failed for {icao24}: {e}", file=sys.stderr)
-                return None
-            info.update(callsign=callsign, t=time.time())
-            cache[key] = info
-            new += 1
-            time.sleep(LOOKUP_GAP_S)
+            info = None
+            if new < MAX_NEW_LOOKUPS:
+                try:
+                    info = lookup(icao24, callsign)
+                except requests.RequestException as e:
+                    print(f"adsbdb lookup failed for {icao24}: {e}", file=sys.stderr)
+                if info is not None:
+                    info.update(callsign=callsign, t=time.time())
+                    cache[key] = info
+                    new += 1
+                    time.sleep(LOOKUP_GAP_S)
+        base = {"id": icao24, "callsign": callsign or icao24.upper(), "lat": round(s[6], 4), "lon": round(s[5], 4),
+                "heading": round(s[10] or 0, 1), "kmh": round(s[9] * 3.6)}
+        if info is None:
+            return {**base, "cat": "other"}     # not looked up yet: shown, with no emissions estimate
         model = TYPE_MAP.get(info.get("type") or "")
         if not model:
-            return None    # light aircraft, helicopters, military, unknown
+            # Light aircraft, helicopters, military and other types the site has no emissions model for
+            f = {**base, "cat": "other"}
+            for k in ("maker", "model", "regCountry"):
+                if info.get(k):
+                    f[k] = info[k]
+            return f
         cat = "private" if model in PRIVATE_TYPES else "airline"
         if cat == "airline" and callsign[:3] in CARGO_AIRLINES:
             cat, model = "cargo", CARGO_TYPES.get(model, "B763F")
@@ -201,30 +215,23 @@ def main():
                 f.update({"from": info["from"], "to": info["to"]})
         return f
 
-    for within_share in (True, False):
-        for s in live:
-            if len(flights) >= MAX_FLIGHTS:
-                break
-            c = cell(s)
-            if s[0] in taken or (within_share and used.get(c, 0) >= quota[c]):
-                continue
-            f = build(s)
-            if f:
-                flights.append(f)
-                taken.add(s[0])
-                used[c] = used.get(c, 0) + 1
+    for s_ in live:
+        f = build(s_)
+        if f:
+            flights.append(f)
 
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     with open(CACHE, "w") as fh:
         json.dump(cache, fh, separators=(",", ":"))
-    if len(flights) < 50:
+    if sum(1 for f in flights if f["cat"] != "other") < 50:
         sys.exit(f"Only {len(flights)} usable flights; keeping the previous data")
     with open(OUT, "w") as fh:
         json.dump({"sample": False, "source": "OpenSky Network, with types and routes from adsbdb.com",
                    "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(data["time"])),
                    "flights": flights}, fh, separators=(",", ":"))
     routed = sum(1 for f in flights if "from" in f)
-    print(f"Saved {len(flights)} flights ({routed} with routes); {new} new lookups, cache {len(cache)}")
+    other = sum(1 for f in flights if f["cat"] == "other")
+    print(f"Saved {len(flights)} aircraft ({routed} with routes, {other} unidentified or unmodelled); {new} new lookups, cache {len(cache)}")
 
 
 if __name__ == "__main__":

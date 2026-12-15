@@ -131,7 +131,8 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 @media(max-width:900px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
 #map{width:100%;height:auto;display:block;background:transparent;border-radius:12px;touch-action:none;cursor:grab;position:relative}
 .mapwrap{position:relative;border-radius:12px;overflow:hidden;background:#24422d}
-.mapbase{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mapbase,.mapplanes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mapwrap .hoverlabel{position:absolute;pointer-events:none;color:#fff;font:600 12px var(--mono);white-space:nowrap;transform:translateY(-100%);text-shadow:0 0 3px #1f3a27,0 0 3px #1f3a27,0 0 2px #1f3a27}
 #map .land{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5;vector-effect:non-scaling-stroke}
 #map .borders{fill:none;stroke:#5f8f6b;stroke-width:.6;stroke-dasharray:2 2;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .alldots{fill:none;stroke:#dcfce4;stroke-opacity:.38;stroke-width:2.2px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}
@@ -372,6 +373,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
       <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private jets</button>
       <button class="chip" data-cat="cruise" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise ships</button>
+      <button class="chip" data-cat="other" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#8aa894"></span>Other aircraft</button>
     </div>
     <div class="mapgrid">
       <div>
