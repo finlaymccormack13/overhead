@@ -146,27 +146,42 @@ def main():
     flights = []
     # Aircraft already in the cache first, so each run builds on what it knows
     live.sort(key=lambda s: 0 if s[0] in cache else 1)
+    # Spread the places on the map across the world. Taking the first 700 aircraft in OpenSky's
+    # list fills the map with Europe and North America (where most planes, and most receivers,
+    # are) and leaves Africa, South America and much of Asia almost empty. So the world is cut
+    # into 10-degree squares and each square gets a share of the 700 in proportion to the square
+    # root of how many aircraft it has: busy skies still show more planes, but quiet ones always
+    # get some. Any places left over are then filled in the usual order.
+    def cell(s):
+        return (int((s[6] + 90) // 10), int((s[5] + 180) // 10))
+    counts = {}
     for s in live:
-        if len(flights) >= MAX_FLIGHTS:
-            break
+        counts[cell(s)] = counts.get(cell(s), 0) + 1
+    total_w = sum(math.sqrt(n) for n in counts.values()) or 1
+    quota = {c: max(1, math.ceil(MAX_FLIGHTS * math.sqrt(n) / total_w)) for c, n in counts.items()}
+    used, taken = {}, set()
+
+    def build(s):
+        """The map entry for one aircraft, or None if it can't be shown."""
+        nonlocal new
         icao24, callsign = s[0], (s[1] or "").strip()
         key = icao24
         info = cache.get(key)
         if info is None or info.get("callsign") != callsign:
             if new >= MAX_NEW_LOOKUPS:
-                continue
+                return None
             try:
                 info = lookup(icao24, callsign)
             except requests.RequestException as e:
                 print(f"adsbdb lookup failed for {icao24}: {e}", file=sys.stderr)
-                continue
+                return None
             info.update(callsign=callsign, t=time.time())
             cache[key] = info
             new += 1
             time.sleep(LOOKUP_GAP_S)
         model = TYPE_MAP.get(info.get("type") or "")
         if not model:
-            continue    # light aircraft, helicopters, military, unknown
+            return None    # light aircraft, helicopters, military, unknown
         cat = "private" if model in PRIVATE_TYPES else "airline"
         if cat == "airline" and callsign[:3] in CARGO_AIRLINES:
             cat, model = "cargo", CARGO_TYPES.get(model, "B763F")
@@ -184,7 +199,20 @@ def main():
             total, done, left = gc_km(a, b), gc_km(a, pos), gc_km(pos, b)
             if done + left < total * 1.25 + 150:
                 f.update({"from": info["from"], "to": info["to"]})
-        flights.append(f)
+        return f
+
+    for within_share in (True, False):
+        for s in live:
+            if len(flights) >= MAX_FLIGHTS:
+                break
+            c = cell(s)
+            if s[0] in taken or (within_share and used.get(c, 0) >= quota[c]):
+                continue
+            f = build(s)
+            if f:
+                flights.append(f)
+                taken.add(s[0])
+                used[c] = used.get(c, 0) + 1
 
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     with open(CACHE, "w") as fh:
