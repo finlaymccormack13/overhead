@@ -414,11 +414,17 @@ function drawAirports() {
         .style('transition-delay', d => `${Math.round(labelRand(d.a.iata) * 250)}ms`); },
       update => update,
       exit => exit.classed('gone', true).style('opacity', 0)
-        .each(function () { setTimeout(() => this.remove(), 750); })
+        .each(function () { setTimeout(() => this.remove(), 260); })
     )
     .classed('quiet', d => !TOP_PER_COUNTRY.has(d.a.iata) && d.a.routes < 50)
     .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${ls / k})`)
     .attr('x', d => d.spot.x).attr('y', d => d.spot.y).text(d => d.text);
+  // Labels that are fading out keep following their airport as the map zooms or the globe turns
+  gAirports.selectAll('text.aplabel.gone').each(function (d) {
+    const ll = [d.a.lon, d.a.lat], p = visible(ll) && projection(ll);
+    if (!p) { this.remove(); return; }
+    this.setAttribute('transform', `translate(${p[0]},${p[1]}) scale(${ls / k})`);
+  });
   // New labels need their starting opacity of 0 applied before the target, or there is nothing to fade from
   const apply = () => gAirports.selectAll('text.aplabel:not([visibility]):not(.gone)').style('opacity', 1);
   if (entering) requestAnimationFrame(apply); else apply();

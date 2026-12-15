@@ -120,7 +120,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 #map .alldots{fill:none;stroke:#dcfce4;stroke-opacity:.38;stroke-width:2.2px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .apdot.quiet{opacity:.75;stroke-width:.9}
 #map .apdot{fill:#1f3a27;stroke:var(--lime);stroke-width:1.2;pointer-events:none}
-@media (prefers-reduced-motion:reduce){#map .apdot.port{fill:var(--gold);stroke:#1f3a27;stroke-width:1}#map .aplabel{transition:none}}#map .aplabel.quiet{fill:#b9d6c1;font-weight:500}
+#map .apdot.port{fill:var(--gold);stroke:#1f3a27;stroke-width:1}#map .aplabel.gone{transition:opacity .18s ease-out!important;transition-delay:0s!important}@media (prefers-reduced-motion:reduce){#map .aplabel{transition:none!important}}#map .aplabel.quiet{fill:#b9d6c1;font-weight:500}
 #map .aplabel{transition:opacity .45s ease;pointer-events:none;fill:var(--lime);font:600 10.5px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px;stroke-linejoin:round}
 #map .sphere{fill:#1f3a27}#map .grat{fill:none;stroke:#dcfce4;stroke-opacity:.12;stroke-width:.5}
 #map .emit circle{fill:#c9d6cc;pointer-events:none}#map .plane{transition:filter .15s;outline:none}#map .plane.hover{filter:url(#glow);stroke:#fff;stroke-width:1}#map .plane.sel{filter:url(#glow-sel);stroke:#4ade80;stroke-width:1.2}
