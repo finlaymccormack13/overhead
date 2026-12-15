@@ -1306,9 +1306,20 @@ function renderGuesses() {
    each zoom step redraws the map with a larger projection, so dots, arrows and labels stay the
    same size. On touch screens one finger still scrolls the page; two fingers zoom, and once
    zoomed in one finger pans. */
-let gameT = d3.zoomIdentity, gameMapArgs = null;
-// Allow panning well beyond the fitted view, so the map can be dragged at any zoom
-const gameZoom = d3.zoom().scaleExtent([1, 24]).translateExtent([[-1800, -1000], [2400, 1340]])
+let gameT = d3.zoomIdentity, gameMapArgs = null, gameBase = null;
+/* Panning east or west turns the world (it wraps round, with no edge); panning north or south
+   stops where the top of the Arctic or the bottom of Antarctica meets the frame. EE holds Equal
+   Earth's half-height (pole to equator) and width per radian of longitude at the equator, at
+   scale 1, used to turn pixels into degrees and to find the poles. */
+const GAME_W = 600, GAME_H = 340;
+const EE = (() => { const p = d3.geoEqualEarth().scale(1).translate([0, 0]); return { pole: -p([0, 90])[1], perRad: p([180 / Math.PI, 0])[0] }; })();
+// The equator's height on screen for a zoom transform, kept so the poles never come inside the frame
+function gameEquatorY(t) {
+  const s = gameBase.s0 * t.k, half = s * EE.pole, y = t.y + gameBase.ty * t.k;
+  return 2 * half <= GAME_H ? GAME_H / 2 : Math.min(half, Math.max(GAME_H - half, y));
+}
+const gameZoom = d3.zoom().scaleExtent([1, 24])
+  .constrain(t => gameBase ? d3.zoomIdentity.translate(t.x, gameEquatorY(t) - gameBase.ty * t.k).scale(t.k) : t)
   .filter(e => !e.button && (e.type !== 'touchstart' || e.touches.length > 1 || gameT.k > 1.01))
   .on('zoom', e => { gameT = e.transform; if (gameMapArgs) drawGameMap(...gameMapArgs); });
 d3.select('#game-map').call(gameZoom).on('dblclick.zoom', null);
@@ -1325,9 +1336,13 @@ function drawGameMap(land, over) {
     [Math.max(-180, d3.min(lons) - 20), Math.max(-75, d3.min(lats) - 15)],
     [Math.min(180, d3.max(lons) + 20), Math.min(80, d3.max(lats) + 15)]] };
   const proj = d3.geoEqualEarth().fitExtent([[16, 16], [GW - 16, GH - 16]], box);
-  // Apply the user's zoom and pan on top of the fitted view
+  // Apply the user's zoom and pan on top of the fitted view: sideways movement turns the world
+  // (so it wraps), up and down moves it, kept between the poles
   const [tx, ty] = proj.translate();
-  proj.scale(proj.scale() * gameT.k).translate([gameT.x + tx * gameT.k, gameT.y + ty * gameT.k]);
+  gameBase = { s0: proj.scale(), ty };
+  const s = proj.scale() * gameT.k;
+  proj.scale(s).translate([tx * gameT.k, gameEquatorY(gameT)])
+    .rotate([(gameT.x / (s * EE.perRad)) * 180 / Math.PI % 360, 0]);
   proj.clipExtent([[-4, -4], [GW + 4, GH + 4]]);   // nothing outside the frame is drawn
   const gp = d3.geoPath(proj);
   const P = a => proj([a.lon, a.lat]);
