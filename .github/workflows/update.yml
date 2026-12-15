@@ -31,6 +31,26 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install requests
+      # OpenSky's aircraft database (type of each aircraft by transponder code), refreshed weekly:
+      # identifies aircraft that adsbdb hasn't looked up yet, so they can go on the map
+      - id: week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - id: acdbcache
+        uses: actions/cache/restore@v4
+        with:
+          path: .acdb-cache
+          key: acdb-${{ steps.week.outputs.week }}
+          restore-keys: acdb-
+      - name: Update aircraft database
+        id: acdb
+        if: ${{ steps.acdbcache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: python scripts/fetch_aircraft_db.py
+      - if: ${{ steps.acdb.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .acdb-cache
+          key: acdb-${{ steps.week.outputs.week }}
       # Lookups (aircraft types and routes) and the last good snapshot are kept between runs
       - uses: actions/cache/restore@v4
         with:

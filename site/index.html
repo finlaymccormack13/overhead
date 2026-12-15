@@ -121,6 +121,10 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .seg{display:inline-flex;border:1px solid #4a7a57;border-radius:10px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:transparent;color:var(--lime)}
 .seg button[aria-pressed=true]{background:var(--lime);color:var(--g)}
+.playbanner{display:flex;align-items:center;gap:8px;background:var(--coral);color:#132a1b;padding:10px 14px;font-weight:600}
+.playbanner a{flex:1;color:inherit;text-decoration:none;text-align:center}.playbanner a:hover b{text-decoration:underline}
+.playbanner button{background:transparent;border:0;color:inherit;font-size:24px;line-height:1;cursor:pointer;padding:0 4px}
+.chipgroup{font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:#a9cbbf;align-self:center;margin:0 2px 0 8px}.chipgroup:first-child{margin-left:0}
 .chip{background:transparent;color:var(--lime);border:1px solid #4a7a57;display:inline-flex;gap:8px;align-items:center}
 .chip[aria-pressed=false]{opacity:.65}
 .box{width:18px;height:18px;border:2px solid currentColor;border-radius:4px;display:inline-grid;place-items:center;font-size:13px;line-height:1}
@@ -167,6 +171,10 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 </style>
 <main>
 <section id="view-start" data-view="start" hidden>
+  <div class="playbanner" id="playbanner" hidden>
+    <a href="#play">✈ Try out the daily puzzle: <b>guess where today’s flight is going</b> →</a>
+    <button type="button" id="playbanner-x" aria-label="Hide this banner">×</button>
+  </div>
   <div class="hero"><div class="wrap">
     <p class="kicker">Overhead</p>
     <h1>“There’s nothing anyone can do, but someone should do something.”</h1>
@@ -394,12 +402,13 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       <div class="seg" role="group" aria-label="Map projection" hidden>
         <button id="p-ee" aria-pressed="false">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="true">3D globe</button>
       </div>
-      <button class="chip" data-cat="airline" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Airliners</button>
+      <span class="chipgroup">Planes</span>
+      <button class="chip" data-cat="airline" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Passenger</button>
       <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
-      <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private jets</button>
-      <button class="chip" data-cat="cruise" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise ships</button>
-      <button class="chip" data-cat="other" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#8aa894"></span>Other aircraft</button>
-      <button class="chip" data-cat="ships" aria-pressed="true" id="ships-chip" hidden><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fd3c4"></span>Cargo shipping</button>
+      <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private</button>
+      <span class="chipgroup">Ships</span>
+      <button class="chip" data-cat="cruise" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise</button>
+      <button class="chip" data-cat="ships" aria-pressed="false" id="ships-chip" hidden><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fd3c4"></span>Cargo</button>
     </div>
     <div class="mapgrid">
       <div>
@@ -732,6 +741,7 @@ ol li{margin-bottom:6px}
       <tr><td>Today's game guesses, and your games played, won and streak</td><td>Essential to the daily game you are playing, so a reload doesn't lose your progress.</td><td>Until you clear it.</td></tr>
       <tr><td>Your MP letter draft (your postcode, the points you picked and what you wrote)</td><td>So a reload doesn't lose what you typed.</td><td>Only this browser tab: wiped when you close it.</td></tr>
       <tr><td>Whether you have answered or skipped "how did you hear about us"</td><td>So you are not asked again. Part of the anonymous statistics, which you can object to below.</td><td>Until you clear it.</td></tr>
+      <tr><td>That you closed the daily puzzle banner, if you do</td><td>So it stays closed.</td><td>Until you clear it.</td></tr>
       <tr><td>Your choice not to be counted, if you make it</td><td>So the choice is remembered.</td><td>Until you clear it.</td></tr>
     </table>
 

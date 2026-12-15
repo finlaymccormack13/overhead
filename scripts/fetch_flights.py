@@ -34,6 +34,7 @@ TOKEN_URL = "https://auth.opensky-network.org/auth/realms/opensky-network/protoc
 STATES_URL = "https://opensky-network.org/api/states/all"
 ADSBDB = "https://api.adsbdb.com/v0/aircraft/{icao24}?callsign={callsign}"
 ADSBDB_AIRCRAFT = "https://api.adsbdb.com/v0/aircraft/{icao24}"
+ACDB = os.path.join(ROOT, ".acdb-cache", "acdb.json")
 UA = {"User-Agent": "Overhead climate outreach site (University of Edinburgh student project)"}
 
 MAX_NEW_LOOKUPS = 5000     # adsbdb lookups per run (in practice the time budget below is the limit)
@@ -271,13 +272,28 @@ def main():
                 cache[s_[0]] = fresh
                 new += 1
 
+    # OpenSky's aircraft database (scripts/fetch_aircraft_db.py, refreshed weekly): identifies the
+    # type of aircraft adsbdb hasn't (yet), so they can go on the map with an emissions estimate
+    try:
+        with open(ACDB) as fh:
+            acdb = json.load(fh)
+    except (OSError, ValueError):
+        acdb = {}
+    from_db = 0
+
     def build(s):
         """The map entry for one aircraft, or None if it can't be shown."""
+        nonlocal from_db
         icao24, callsign = s[0], (s[1] or "").strip()
         info = cache.get(icao24)
         if info is not None and info.get("callsign") != callsign and not info.get("unknown"):
             # The aircraft is known but is now on another flight: keep what it is, drop the old route
             info = {**info, "from": None, "to": None}
+        if (info is None or not TYPE_MAP.get(info.get("type") or "")) and icao24 in acdb:
+            t, reg, maker, model = acdb[icao24]
+            info = {**(info or {}), "type": t, "reg": reg or None, "maker": maker or None, "model": model or None}
+            info.setdefault("from", None); info.setdefault("to", None)
+            from_db += 1
         base = {"id": icao24, "callsign": callsign or icao24.upper(), "lat": round(s[6], 4), "lon": round(s[5], 4),
                 "heading": round(s[10] or 0, 1), "kmh": round(s[9] * 3.6)}
         if info is None:
@@ -331,7 +347,7 @@ def main():
                    "flights": flights}, fh, separators=(",", ":"))
     routed = sum(1 for f in flights if "from" in f)
     other = sum(1 for f in flights if f["cat"] == "other")
-    print(f"Saved {len(flights)} aircraft ({routed} with routes, {other} unidentified or unmodelled, {len(estimated)} estimated); {new} new lookups, cache {len(cache)}")
+    print(f"Saved {len(flights)} aircraft ({routed} with routes, {other} unidentified or unmodelled, {len(estimated)} estimated, {from_db} typed from the OpenSky database); {new} new lookups, cache {len(cache)}")
 
 
 if __name__ == "__main__":

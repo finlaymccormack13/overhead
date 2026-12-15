@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
 const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', other: '#8aa894' };
-const CAT_NAME = { airline: 'Airliner', cargo: 'Cargo', private: 'Private jet', cruise: 'Cruise ship', other: 'Other aircraft' };
+const CAT_NAME = { airline: 'Passenger plane', cargo: 'Cargo plane', private: 'Private plane', cruise: 'Cruise ship', other: 'Unidentified aircraft' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -82,7 +82,7 @@ const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true')
 const gPlanes = root.append('g');
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
 // The grey "other aircraft" (unidentified, or with no emissions estimate) start switched off
-const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: true, other: false, ships: true };
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: false, other: false, ships: false };
 
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
@@ -1327,13 +1327,8 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     const ageH = LIVE ? Math.max(0, (Date.now() - Date.parse(data.generated)) / 3.6e6) : 0;
     flights = data.flights.map(f => {
       // Aircraft not yet identified, or of a type the site has no emissions model for (light
-      // aircraft, helicopters, military): shown along their heading, with no emissions figure
-      if (f.cat === 'other') {
-        if (f.lat == null) return null;
-        const span = 3000, start = [f.lon, f.lat], kmh = f.kmh || 400;
-        return { ...f, a: null, b: null, km: span, kmh, progress: Math.min(0.999, kmh * ageH / span), open: true, co2: null,
-          interp: t => headingPoint(start, f.heading || 0, t * span) };
-      }
+      // aircraft, helicopters, military), are not shown: every plane on the map has an estimate
+      if (f.cat === 'other') return null;
       if (!M.typeByCode[f.type]) return null;
       const a = M.airportByCode[f.from], b = M.airportByCode[f.to];
       if (a && b) {
@@ -1596,7 +1591,7 @@ function playApproach(km, hit, ship, destOnly) {
   cv.width = S * dpr; cv.height = S * dpr;
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const r = hit ? 26 : 26 + 150 * Math.min(1, Math.log(1 + km / 40) / Math.log(1 + 20000 / 40));
-  const T_IN = 650, T_ORBIT = 1300, T_SPIRAL = 1300, T_FINAL = 900, T_ROLL = 1300;
+  const T_IN = 400, T_ORBIT = 800, T_SPIRAL = 800, T_FINAL = 550, T_ROLL = 800;   // about 3.3 s in all (was 5.5 s)
   const total = hit ? T_IN + T_ORBIT + T_SPIRAL + T_FINAL + T_ROLL + 500 : T_IN + T_ORBIT + 250;
   const th0 = Math.PI * 1.15, w = 2 * Math.PI / 1700;   // starting angle, and one lap every 1.7 s
   const cx = S / 2, cy = S / 2;
@@ -2022,6 +2017,14 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
   $('#trip-tool').querySelectorAll('[data-km]').forEach(b => b.onclick = () => { km.value = b.dataset.km; draw(); });
   draw();
 }
+/* Start page banner inviting visitors to the daily puzzle; closing it is remembered on this device */
+{
+  const bar = $('#playbanner');
+  if (bar && !store.get('overhead-hide-playbanner')) bar.hidden = false;
+  $('#playbanner-x')?.addEventListener('click', () => { bar.hidden = true; store.set('overhead-hide-playbanner', 1); track('banner/closed'); });
+  bar?.querySelector('a')?.addEventListener('click', () => track('banner/play'));
+}
+
 /* Diet tool: a year of each diet's greenhouse gas emissions, from Scarborough et al. (2023), Nature
    Food, Table 3 (median kg CO2e a day, standardised to 2,000 kcal), with the difference from the
    chosen diet to a vegetarian one in driving and in trees */
