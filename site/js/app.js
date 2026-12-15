@@ -268,6 +268,10 @@ function drawCanvas() {
   c.setTransform(unit, 0, 0, unit, s * t.x, s * t.y);
   c.lineJoin = 'round';
   let dots;
+  // The faint dots for every airport fade in as you zoom in, and aren't drawn at all when zoomed
+  // right out, where thousands of them would only blur together and cost time on every frame
+  const dotAlpha = Math.max(0, Math.min(1, (zoomLevel() - 1.6) / 1.4));
+  const wantDots = showDots() && dotAlpha > 0;
   if (mode === 'globe') {
     const gp = d3.geoPath(projection, c), [tx, ty] = projection.translate(), R = projection.scale();
     // The globe's shading, as the old SVG gradient: centred 38% across and 32% down, 70% wide
@@ -277,7 +281,7 @@ function drawCanvas() {
     c.beginPath(); gp(graticule); c.strokeStyle = BASE.grat; c.lineWidth = 0.5 / t.k; c.stroke();
     if (baseGeo && baseGeo.land) { c.beginPath(); gp(baseGeo.land); c.fillStyle = BASE.land; c.fill(); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(); }
     if (baseGeo && baseGeo.borders) { c.beginPath(); gp(baseGeo.borders); c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(); c.setLineDash([]); }
-    if (showDots()) {
+    if (wantDots) {
       const onScreen = viewTest(viewCircle()); dots = [];
       for (const a of M.AIRPORTS) if (onScreen(a)) { const p = projection([a.lon, a.lat]); if (p) dots.push(p); }
     }
@@ -286,7 +290,7 @@ function drawCanvas() {
     c.fillStyle = BASE.sea; c.fill(f.sphere);
     if (f.land) { c.fillStyle = BASE.land; c.fill(f.land); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(f.land); }
     if (f.borders) { c.strokeStyle = BASE.coast; c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(f.borders); c.setLineDash([]); }
-    if (showDots()) {
+    if (wantDots) {
       // Only the dots inside the window
       const x0 = -t.x / t.k - 5 * px, y0 = -t.y / t.k - 5 * px, x1 = x0 + W / t.k + 10 * px, y1 = y0 + H / t.k + 10 * px;
       dots = f.dots.filter(p => p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1);
@@ -295,7 +299,7 @@ function drawCanvas() {
   if (dots && dots.length) {
     const r = 1.1 * px; c.beginPath();
     for (const p of dots) { c.moveTo(p[0] + r, p[1]); c.arc(p[0], p[1], r, 0, 2 * Math.PI); }
-    c.fillStyle = BASE.dot; c.fill();
+    c.globalAlpha = dotAlpha; c.fillStyle = BASE.dot; c.fill(); c.globalAlpha = 1;
   }
 }
 new ResizeObserver(() => drawCanvas()).observe(svg.node());
@@ -905,7 +909,7 @@ function renderShipPanel(el, f, c) {
 
     </dl>${treesBlock(c.total, true)}
     <p>Per passenger, that is at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which roughly doubles their impact. Count only CO₂ for both and the cruise is about ${fmt(1.7 * c.share / fly.share, 1)}×.</p>
-    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Sample ship, not live data.</p>
+    <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
@@ -1334,7 +1338,7 @@ function startPuzzle(idx, daily) {
   $('#g-type').innerHTML = '<option value="">Choose a size</option>' +
     (cruise ? M.CRUISE_SIZES : M.SIZES).map(z => `<option value="${z.id}">${esc(z.name)} · ${esc(z.desc)}</option>`).join('');
   game.guesses = daily ? store.get(game.key, []) : [];
-  $('#puzzle-meta').textContent = (cruise ? 'Cruise puzzle · ' : '') + (daily ? `Daily puzzle · a new one every day · sample puzzles` : `Practice puzzle · not counted in your stats`);
+  $('#puzzle-meta').textContent = (cruise ? 'Cruise puzzle · ' : '') + (daily ? `Daily puzzle · a new one every day` : `Practice puzzle · not counted in your stats`);
   $('#clue-from').textContent = label(a);
   $('#clue-co2').textContent = fmt(game.co2.total, cruise ? 0 : 1);
   resetGameZoom();
@@ -1548,6 +1552,36 @@ function playApproach(km, hit, ship, destOnly) {
   return promise;
 }
 
+/* After each guess, one more fact about the journey appears above the game, each a little more
+   telling than the last: what its CO2 means in trees, in driving, per person, how long it took,
+   and finally how far it went. They are not labelled as hints; they are the point of the game. */
+const CAR_KG_PER_KM = 0.17;   // average UK petrol or diesel car (UK government conversion factors: 0.165 petrol, 0.170 diesel)
+function gameFacts() {
+  const c = game.co2, cruise = isCruise(), t = c.total;
+  const trees = t * 1000 / TREE_KG_PER_YEAR, carKm = t * 1000 / CAR_KG_PER_KM;
+  const kmh = cruise ? 33 : (M.typeByCode[game.p.type] || {}).kmh || 800, hours = game.km / kmh;
+  const dur = hours >= 48 ? `${fmt(hours / 24, 0)} days` : hours >= 1.5 ? `${fmt(hours, 0)} hours` : `${fmt(hours * 60, 0)} minutes`;
+  const per = c.unit === 'tonne of cargo' ? 'per tonne of cargo' : 'per passenger';
+  return [
+    [`${fmt(trees, 0)} trees`, `would take a year to absorb ${cruise ? 'this voyage' : 'this flight'}'s CO₂.`, 'A mature tree absorbs about 22 kg of CO₂ a year (CPRE).'],
+    [`${fmt(carKm, 0)} km`, `of driving an average car gives off the same CO₂${carKm > 40075 ? `: ${fmt(carKm / 40075, 1)} times round the Earth` : ''}.`, 'About 0.17 kg of CO₂ per km (UK government conversion factors).'],
+    [`${c.atLeast ? 'at least ' : ''}${fmt(c.share, c.share < 1 ? 2 : 1)} tonnes`, `${per}, the same as about ${fmt(c.share * 1000 / CAR_KG_PER_KM, 0)} km of driving.`, null],
+    [`About ${dur}`, cruise ? 'at sea from port to port.' : 'in the air, at a typical cruising speed for this aircraft.', null],
+    [`${fmt(game.km, 0)} km`, cruise ? 'sailed between the two ports.' : 'flown, the shortest way between the two airports.', null]
+  ];
+}
+function renderFacts(over) {
+  const n = over ? 5 : Math.min(5, game.guesses.length), list = $('#game-facts');
+  const facts = gameFacts().slice(0, n);
+  // Only the new ones are added, so earlier facts don't replay their entrance
+  if (list.children.length > n || list.dataset.game !== String(game.idx) + game.daily) { list.innerHTML = ''; list.dataset.game = String(game.idx) + game.daily; }
+  for (let i = list.children.length; i < facts.length; i++) {
+    const [big, text, src] = facts[i], li = document.createElement('li');
+    li.innerHTML = `<b>${esc(big)}</b>${esc(text)}${src ? `<span class="src">${esc(src)}</span>` : ''}`;
+    list.append(li);
+  }
+}
+
 function renderGuesses() {
   const anim = game.animate != null && !reduceMotionGame ? game.animate : -1;
   game.animate = null;
@@ -1579,6 +1613,8 @@ function renderGuesses() {
   }
   const settle = anim >= 0 ? FLIP_STAGGER + FLIP_MS : 0;   // let the tiles land before the result shows
   if (over) { if (anim >= 0) track(won ? 'game/won' : 'game/lost'); setTimeout(() => renderReveal(won), settle); }
+  // A new fact appears once the tiles have landed (straight away when the puzzle is loaded)
+  setTimeout(() => renderFacts(over), anim >= 0 ? settle + 300 : 0);
   setTimeout(() => worldP.then(land => {
     if (anim >= 0) resetGameZoom();   // a new guess refits the view
     drawGameMap(land, over);
