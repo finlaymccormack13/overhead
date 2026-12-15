@@ -5,6 +5,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
 // A figure described as "at least" is rounded down, never up
 const atLeastFmt = (n, d = 1) => fmt(Math.floor(n * 10 ** d + 1e-9) / 10 ** d, d);
+const timesFmt = n => atLeastFmt(n, n < 10 ? 1 : 0);
 const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', ships: '#5fd3c4', other: '#8aa894' };
 const CAT_NAME = { airline: 'Passenger plane', cargo: 'Cargo plane', private: 'Private plane', cruise: 'Cruise ship', other: 'Unidentified aircraft' };
 const store = {
@@ -1028,7 +1029,7 @@ function renderPanelInner() {
   // with an airline seat on the same route: that is the point about private jets
   const pj = f.cat === 'private';
   const head = pj
-    ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${atLeastFmt(c.share / airline.share, 0)}×</div><div>the CO₂ per passenger of an airline seat on the same route</div>`
+    ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${timesFmt(c.share / airline.share)}×</div><div>the CO₂ per passenger of an airline seat on the same route</div>`
     : `<div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ emitted on this journey</div>`;
   el.innerHTML = `
     <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
@@ -1038,8 +1039,9 @@ function renderPanelInner() {
       <dt>Aircraft</dt><dd>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : t.name)}</dd>${f.reg ? `<dt>Registration</dt><dd>${esc(f.reg)}${f.regCountry ? ` (${esc(f.regCountry)})` : ''}</dd>` : ''}
       <dt>Distance</dt><dd>${fmt(f.km, 0)} km</dd>
       ${pj ? `<dt>Fuel burn</dt><dd>${fmt(M.specOf(f.type, f.icao).burn / M.FUEL_KG_PER_LITRE, 1)} L/km</dd>` : ''}
-      <dt>Per ${esc(c.unit)}</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
-    </dl>${treesBlock(c.total, c.atLeast)}
+      <dt>Per ${esc(c.unit)}, whole journey</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
+      <dt>Per ${esc(c.unit)}, per hour</dt><dd>${tonnes(c.share / f.km * (pj ? M.specOf(f.type, f.icao).cruiseKmh : t.kmh), 2, c.atLeast)}</dd>
+    </dl>${pj ? likeForLike(c.share / airline.share) : ''}${treesBlock(c.total, c.atLeast)}
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. ${TREE_NOTE}</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
@@ -1049,20 +1051,23 @@ function renderPanelInner() {
 // compares with flying the same trip, per passenger, using the government's flight figures
 // Live aircraft with no published route (mostly private jets): what is known about the aircraft,
 // and its CO2 per hour of flying rather than per journey
+/* The airline figure counts contrail warming and the private one doesn't (there is no official figure
+   for private jets), which flatters the private jet: this gives the comparison with both counting it */
+const likeForLike = x => `<p class="small">The airline figure counts the extra warming from contrails; the private one leaves it out, to stay a safe minimum. Counting it for both, at the government's rate for airliners, makes it about ${fmt(x * M.GOV.rf, 1)}×.</p>`;
 function renderOpenPanel(el, f, c, t) {
-  const air = M.hourlyCO2('A20N', f.kmh);
+  const air = M.hourlyCO2('A20N', M.typeByCode.A20N.kmh);   // an airliner's seat for an hour at its own cruising speed
   el.innerHTML = `
     <div class="small" style="color:#a9cbbf">${esc(CAT_NAME[f.cat])} · ${esc(f.callsign)}</div>
     <h3>Route not published</h3>
     ${f.cat === 'private'
-      ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${atLeastFmt(c.share / air.share, 0)}×</div><div>the CO₂ per passenger of an airline seat flying for the same hour</div>`
+      ? `<div class="big" style="color:var(--coral)">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${timesFmt(c.share / air.share)}×</div><div>the CO₂ per passenger of an airline seat flying for the same hour</div>`
       : `<div class="big">${c.atLeast ? '<span style="font-size:.45em">at least </span>' : ''}${fmt(c.total, 2)}<span style="font-size:.45em"> tonnes</span></div><div>CO₂ for every hour it flies</div>`}
     <dl class="kv">${f.cat === 'private' ? `<dt>CO₂ per hour of flying</dt><dd>${tonnes(c.total, 2, c.atLeast)}</dd><dt>Airline seat, same hour</dt><dd>${tonnes(air.share, 2)}</dd>` : ''}
       <dt>Aircraft</dt><dd>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : t.name)}</dd>
       ${f.reg ? `<dt>Registration</dt><dd>${esc(f.reg)}</dd>` : ''}${f.regCountry ? `<dt>Registered in</dt><dd>${esc(f.regCountry)}</dd>` : ''}
       <dt>Speed</dt><dd>${fmt(f.kmh, 0)} km/h</dd>
-      <dt>Per ${esc(c.unit)} (per hour)</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
-    </dl>${treesBlock(c.total, c.atLeast).replace('would take a year to absorb this', 'would take a year to absorb one hour of its flying')}
+      <dt>Per ${esc(c.unit)}, per hour</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
+    </dl>${f.cat === 'private' ? likeForLike(c.share / air.share) : ''}${treesBlock(c.total, c.atLeast).replace('would take a year to absorb this', 'would take a year to absorb one hour of its flying')}
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>`;
 }
 // A CO2 amount whose number and unit never break apart ("0.08 tonnes" stays together)
@@ -1121,7 +1126,7 @@ function renderShipPanel(el, f, c) {
       <dt>Flying the same trip</dt><dd>${tonnes(fly.share, 2)}</dd>
 
     </dl>${treesBlock(c.total, true)}
-    <p>Per passenger, that is at least <b style="color:var(--gold)">${atLeastFmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which adds about 70% to their impact. Count only CO₂ for both and the cruise is about ${fmt(1.69 * c.share / fly.share, 1)}×.</p>
+    <p>Per passenger, that is at least <b style="color:var(--gold)">${atLeastFmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which adds about 70% to their impact. Count only CO₂ for both and the cruise is about ${fmt(M.GOV.rf * c.share / fly.share, 1)}×.</p>
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
@@ -1162,7 +1167,7 @@ function renderSummary() {
   // Live data: most private jets have no published route, so compare them per hour of flying
   if (!(priv.length >= 3 && isFinite(ratio))) {
     const op = all.filter(f => f.cat === 'private');
-    ratio = op.length ? d3.mean(op, f => f.open ? f.co2.share / f.kmh : f.co2.share / f.km) / (M.GOV.pax.intl / 1000) : NaN;
+    ratio = op.length ? d3.mean(op, f => f.open ? f.co2.share / M.specOf(f.type, f.icao).cruiseKmh : f.co2.share / f.km) / (M.GOV.pax.intl / 1000) : NaN;
   }
   const total = d3.sum(vis, f => f.co2.total);
   $('#finding').textContent = isFinite(ratio) ? `Private-jet passengers on this map emit at least ${atLeastFmt(ratio, 0)} times as much per km as airline passengers.` : 'Flights overhead right now, and what they emit.';

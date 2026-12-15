@@ -27,6 +27,8 @@
     cargo: { domestic: 4.60397, short: 1.27835, long: 0.89939, intl: 0.89939 },
     // Average container ship, kg CO2e per tonne-km
     sea: 0.01612,
+    // How much counting contrails and other non-CO2 warming raises a flight's figure (with RF / without)
+    rf: 1.69,
     // Average car, fuel unknown, kg CO2e per km
     car: 0.16591,
     rail: 0.03092
@@ -239,9 +241,9 @@
      Private jets: no government factor, so a conservative estimate, flagged atLeast:
        CO2 from fuel only (no non-CO2 warming, no fuel production), 4.7 passengers, empty legs ignored. */
   /* CO2 per hour of flying, for live aircraft whose route is not published (most private jets).
-     Same sources as journeyCO2, applied to the aircraft's speed over the ground: airliners and
-     cargo use the government's international factors (no UK link known); private jets use fuel
-     burn, with no contrail warming, shared between 4.7 passengers ("at least"). */
+     Same sources as journeyCO2: airliners and cargo use the government's international factors (no
+     UK link known) at the aircraft's speed over the ground; private jets use their average fuel
+     burn per hour, with no contrail warming, shared between 4.7 passengers ("at least"). */
   function hourlyCO2(typeCode, kmh, icao) {
     const t = specOf(typeCode, icao);
     let share, total, unit = 'passenger', atLeast = false, basis;
@@ -252,7 +254,9 @@
       share = GOV.cargo.intl * kmh / 1000; total = share * t.payload * CARGO_LOAD_FACTOR; unit = 'tonne of cargo';
       basis = `Route not known, so per hour: UK government air freight factor, ${GOV.cargo.intl} kg of CO₂ per tonne-km, at its current speed`;
     } else {
-      total = t.burn * kmh * CO2_PER_KG_FUEL / 1000; share = total / Math.min(PRIVATE_JET_PAX, t.seats); atLeast = true;
+      // The source gives fuel per hour, so it is used as it is, whatever the speed: a jet flying slowly
+      // (climbing, descending) covers less ground but does not burn proportionally less
+      total = t.gph * KG_PER_US_GALLON * CO2_PER_KG_FUEL / 1000; share = total / Math.min(PRIVATE_JET_PAX, t.seats); atLeast = true;
       basis = `Private jets rarely publish their route, so this is per hour of flying. Conservative estimate: CO₂ from fuel only, with no contrail warming (${t.gph} US gallons per hour), shared between ${PRIVATE_JET_PAX} passengers`;
     }
     return { total, share, unit, atLeast, basis, perHour: true };
