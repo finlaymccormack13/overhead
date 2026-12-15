@@ -163,6 +163,7 @@ let allDotsFor = null;
 const mobileMap = matchMedia('(max-width: 820px), (pointer: coarse)');
 mobileMap.addEventListener('change', () => { allDotsFor = null; drawAllDots(); });
 function drawAllDots() {
+  if (EMBED === 'cruise') { gAllDots.attr('d', null); return; }
   if (mobileMap.matches) { if (allDotsFor !== 'off') gAllDots.attr('d', null); allDotsFor = 'off'; return; }
   if (mode !== 'globe' && allDotsFor === projection) return;
   allDotsFor = projection;
@@ -299,7 +300,49 @@ function buildLabelPlan() {
 }
 let planJob = null;
 
+// The cruise-only map (on the Start page) shows the ports cruise ships sail between, not airports.
+// Port names follow the same rule as airport names: each port has a fixed zoom and side, worked
+// out once (busiest ports first), so names appear and go cleanly as you zoom.
+let portPlan = null;
+function buildPortPlan() {
+  const proj = d3.geoEqualEarth().fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' });
+  const use = new Map();
+  for (const f of flights) if (f.cat === 'cruise') { use.set(f.from, (use.get(f.from) || 0) + 1); use.set(f.to, (use.get(f.to) || 0) + 1); }
+  const items = M.PORTS.slice().sort((x, y) => (use.get(y.iata) || 0) - (use.get(x.iata) || 0)).map(pt => {
+    const text = `${pt.flag} ${pt.city}`, m = measureLabel(text);
+    return { pt, p: proj([pt.lon, pt.lat]), text, sides: LABEL_SPOTS.map(sp => { const b = spotLayout(sp, m).box; return [b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1]; }), z: Infinity, side: 0 };
+  });
+  const box = (it, side, f) => { const b = it.sides[side]; return [it.p[0] + b[0] * f, it.p[1] + b[1] * f, it.p[0] + b[2] * f, it.p[1] + b[3] * f]; };
+  const hit = (b, o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1];
+  const placed = [];
+  for (const it of items) {
+    found: for (const z of PLAN_LEVELS.concat([1.2, 1.4, 1.7]).sort((x, y) => x - y)) {
+      const f = labelScale(z) / z;
+      for (let side = 0; side < 8; side++) {
+        const b = box(it, side, f);
+        if (placed.every(o => z < o.z || !hit(b, box(o, o.side, f)))) { it.z = z; it.side = side; break found; }
+      }
+    }
+    placed.push(it);
+  }
+  portPlan = new Map(items.map(it => [it.pt.iata, it]));
+}
+function drawPorts() {
+  if (!portPlan) buildPortPlan();
+  const zl = zoomLevel(), ls = labelScale(zl);
+  const ports = M.PORTS.filter(pt => visible([pt.lon, pt.lat])).map(pt => ({ a: pt, p: projection([pt.lon, pt.lat]), plan: portPlan.get(pt.iata) })).filter(d => d.p);
+  gAirportDots.selectAll('circle.apdot').data(ports, d => d.a.iata).join('circle').attr('class', 'apdot port')
+    .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${1 / k})`).attr('r', 2.4);
+  const named = ports.filter(d => zl >= d.plan.z);
+  gAirports.selectAll('text.aplabel:not([visibility])').data(named, d => d.a.iata).join(
+      enter => enter.append('text').attr('class', 'aplabel quiet').style('opacity', 0).call(t => requestAnimationFrame(() => t.style('opacity', 1))),
+      update => update, exit => exit.remove())
+    .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${ls / k})`)
+    .each(function (d) { const L = spotLayout(LABEL_SPOTS[d.plan.side], measureLabel(d.plan.text)); this.setAttribute('x', L.x); this.setAttribute('y', L.y); })
+    .text(d => d.plan.text);
+}
 function drawAirports() {
+  if (EMBED === 'cruise') { if (flights.length) drawPorts(); return; }
   // Nothing to do while the map is hidden (on the Start page or the game); onShowMap draws it
   if (!flights.length || $('#view-map').hidden) return;
   drawAllDots();
