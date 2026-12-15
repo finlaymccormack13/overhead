@@ -19,7 +19,8 @@ if (/[?&]embed=cruise\b/.test(location.search)) document.documentElement.classLi
 .embed header,.embed footer,.embed #splash,.embed [data-view]:not(#view-map),.embed #finding,.embed #figs,.embed .chip[data-cat]{display:none!important}
 .embed #view-map{padding:10px 0 4px}.embed #view-map .wrap{padding:0 10px;max-width:none}
 .embed .mapgrid{display:block;position:relative}.embed .mapgrid>div>p{display:none}
-.embed #panel{position:static;width:auto;margin-top:10px;font-size:14px}.embed #panel:not(:has(h3)){display:none}
+.embed #panel{position:static;width:auto;margin-top:10px;font-size:14px}
+@media(min-width:760px){.embed .mapgrid:has(#panel:not(.closed) h3){display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}.embed .mapgrid:has(#panel:not(.closed) h3) #panel{margin-top:0}}.embed #panel:not(:has(h3)),.embed #panel.closed{display:none}
 </style>
 <style>
 :root{color-scheme:dark;--mono:"Twemoji Country Flags","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
@@ -259,9 +260,11 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         // The cruise map frame grows to fit its content, so a ship's details sit below the map instead of covering it
         addEventListener('message', e => {
           if (e.origin !== location.origin || !e.data || e.data.type !== 'overhead-embed-height') return;
-          const f = document.querySelector('.tool-map iframe'), grew = e.data.h > f.offsetHeight + 40;
+          // While a ship's details are open, the cruise section goes full width (text above, map below)
+          const f = document.querySelector('.tool-map iframe'), sec = f.closest('.sec'), was = sec.classList.contains('wide');
           f.style.height = e.data.h + 'px';
-          if (grew && e.data.panel) setTimeout(() => f.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 260);
+          sec.classList.toggle('wide', !!e.data.panel);
+          if (e.data.panel && !was) setTimeout(() => f.closest('.tool').scrollIntoView({ block: 'start', behavior: 'smooth' }), 320);
         });
         </script>
         <p class="small">Example ships on real cruise routes, not live positions. <a href="#map">Open the full live map</a>.</p>
@@ -339,6 +342,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .dots i{aspect-ratio:1;border-radius:50%;background:#55705d;transition:background .5s,transform .5s}
 .legend{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:4px;font-size:14px}.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 .informed{border:0;padding:0;margin:12px 0 0}.informed legend{padding:0;margin-bottom:8px}.informed .seg{border:0}.informed .seg label{cursor:pointer;min-height:38px;display:flex;align-items:center;font-size:14px;padding:0 12px;border:1px solid #4a7a57;border-radius:10px;color:var(--lime)}.informed input{position:absolute;opacity:0;pointer-events:none}.informed .seg label span{display:block}.informed .seg label:has(input:checked){background:var(--lime,#dcfce4);color:#1f3a27}.informed .seg label:has(input:focus-visible){outline:2px solid var(--coral)}
+.sec.wide{grid-template-columns:minmax(0,1fr)}.sec.wide .txt p{max-width:none}.sec.wide .tool{position:static}
 .tool-map{padding:10px}.tool-map iframe{width:100%;height:clamp(420px,62vh,640px);transition:height .25s;border:0;border-radius:10px;display:block;background:var(--g)}
 .tool-map .small{margin:8px 4px 2px}
 .ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.btnlink.primary{background:var(--coral);border-color:var(--coral);color:#22100c}

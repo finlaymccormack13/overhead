@@ -1635,7 +1635,7 @@ let pcTimer;
 $('#l-place').addEventListener('input', () => { clearTimeout(pcTimer); if (POSTCODE.test($('#l-place').value.trim())) pcTimer = setTimeout(findMP, 500); });
 // Cruise embed: tell the Start page how tall the content is, so the frame fits the map plus any open ship panel
 if (EMBED === 'cruise' && parent !== window) {
-  const report = () => parent.postMessage({ type: 'overhead-embed-height', h: Math.ceil($('#view-map').getBoundingClientRect().bottom + scrollY + 6), panel: !!$('#panel h3') }, location.origin);
+  const report = () => parent.postMessage({ type: 'overhead-embed-height', h: Math.ceil($('#view-map').getBoundingClientRect().bottom + scrollY + 6), panel: !!$('#panel:not(.closed) h3') }, location.origin);
   const ro = new ResizeObserver(report); ro.observe($('#view-map')); ro.observe($('#panel')); report();
 }
 }
