@@ -277,7 +277,15 @@
     return { iata: p.id, city: p.city, name: '', lat: p.at[1], lon: p.at[0], iso: p.iso, country, flag: flagOf(p.iso),
       label: p.city, port: true, search: [p.id, p.city, country, COUNTRY_ALIASES[country] || '', 'port'].join(' ') };
   });
-  const portById = Object.fromEntries(PORTS.map(p => [p.iata, p]));
+  // Every port that can be guessed in the cruise game: the ports above, plus about 335 more real
+  // cruise ports (data/extra_ports.js). Answers always come from the ports above, which have routes.
+  const EXTRA = (typeof module !== 'undefined') ? (() => { try { return require('../data/extra_ports.js'); } catch { return []; } })() : (root.EXTRA_PORTS || []);
+  const GUESS_PORTS = PORTS.concat(EXTRA.map(p => {
+    const country = DATA.countries[p.iso] || p.iso;
+    return { iata: p.id, city: p.city, name: '', lat: p.at[1], lon: p.at[0], iso: p.iso, country, flag: flagOf(p.iso),
+      label: p.city, port: true, search: [p.id, p.city, country, COUNTRY_ALIASES[country] || '', 'port'].join(' ') };
+  }));
+  const portById = Object.fromEntries(GUESS_PORTS.map(p => [p.iata, p]));
   const seaRoute = (from, to) => {
     if (!CDATA) return null;
     const r = CDATA.routes[`${from}-${to}`] || CDATA.routes[`${to}-${from}`];
@@ -286,6 +294,6 @@
   };
 
   const MODEL = { CO2_PER_KG_FUEL, FUEL_KG_PER_LITRE, litresPerKm, AIRLINE_LOAD_FACTOR, CARGO_LOAD_FACTOR, CAR_TONNES_PER_YEAR,
-    GOV, haul, hourlyCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
+    GOV, haul, hourlyCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, PORTS, GUESS_PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
   if (typeof module !== 'undefined') module.exports = MODEL; else root.MODEL = MODEL;
 })(this);

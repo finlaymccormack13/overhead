@@ -976,7 +976,7 @@ const label = a => `${a.flag} ${a.label}`;
 // Airport search: case- and accent-insensitive, matches code, city, airport name or country.
 const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const INDEX = M.AIRPORTS.map(a => ({ a, words: norm(a.search).split(/\s+/), all: norm(a.search) }));
-const PORT_INDEX = M.PORTS.map(a => ({ a, words: norm(a.search).split(/\s+/), all: norm(a.search) }));
+const PORT_INDEX = M.GUESS_PORTS.map(a => ({ a, words: norm(a.search).split(/\s+/), all: norm(a.search) }));
 function searchAirports(q) {
   q = norm(q); if (!q) return [];
   const terms = q.split(/\s+/);
@@ -1441,7 +1441,7 @@ function renderReveal(won) {
 $('#guess-form').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('#g-dest').value.trim();
-  const dest = destChosen || (isCruise() ? M.PORTS : M.AIRPORTS).find(a => norm(label(a)) === norm(v) || norm(a.label) === norm(v) || norm(a.iata) === norm(v)) || (searchAirports(v).length === 1 ? searchAirports(v)[0] : null);
+  const dest = destChosen || (isCruise() ? M.GUESS_PORTS : M.AIRPORTS).find(a => norm(label(a)) === norm(v) || norm(a.label) === norm(v) || norm(a.iata) === norm(v)) || (searchAirports(v).length === 1 ? searchAirports(v)[0] : null);
   const type = sizeSolved() ? answerSize().id : $('#g-type').value;
   if (!dest) { $('#g-msg').textContent = 'Pick a destination from the suggestions.'; return; }
   if (!type) { $('#g-msg').textContent = isCruise() ? 'Pick a ship size.' : 'Pick an aircraft size.'; return; }
