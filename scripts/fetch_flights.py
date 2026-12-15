@@ -23,6 +23,7 @@ import math
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
@@ -35,7 +36,8 @@ ADSBDB = "https://api.adsbdb.com/v0/aircraft/{icao24}?callsign={callsign}"
 ADSBDB_AIRCRAFT = "https://api.adsbdb.com/v0/aircraft/{icao24}"
 UA = {"User-Agent": "Overhead climate outreach site (University of Edinburgh student project)"}
 
-MAX_NEW_LOOKUPS = 900      # adsbdb lookups per run, spaced out to be polite; the rest wait for later runs
+MAX_NEW_LOOKUPS = 5000     # adsbdb lookups per run (in practice the time budget below is the limit)
+LOOKUP_WORKERS = 3         # lookups in flight at once: about three a second, still gentle on adsbdb
 LOOKUP_BUDGET_S = 330      # and stop looking up after this long, so a run ends well before the next one starts
 LOOKUP_GAP_S = 0.12
 TRACKS = os.path.join(ROOT, ".cache", "tracks.json")
@@ -114,9 +116,10 @@ def lookup(icao24, callsign):
              "unknown": True}
     url = ADSBDB.format(icao24=icao24, callsign=callsign) if callsign else ADSBDB_AIRCRAFT.format(icao24=icao24)
     r = requests.get(url, headers=UA, timeout=20)
-    if r.status_code == 404 and callsign:
+    if r.status_code in (400, 404) and callsign:
         # adsbdb answers "not found" for the whole request when it knows the aircraft but not the
-        # callsign (private flights, light aircraft, new routes): ask again for the aircraft alone
+        # callsign (private flights, light aircraft, new routes), and "bad request" for callsigns it
+        # can't read (OpenSky sometimes gives just "8" or "WP5"): ask again for the aircraft alone
         time.sleep(LOOKUP_GAP_S)
         r = requests.get(ADSBDB_AIRCRAFT.format(icao24=icao24), headers=UA, timeout=20)
     if r.status_code == 404:
@@ -247,25 +250,34 @@ def main():
     keyed = [(priority(s_), n, s_) for n, s_ in enumerate(live)]
     live = [s_ for _, _, s_ in sorted(keyed, key=lambda x: (x[0], x[1]))]
 
+    # Look up what needs looking up, a few at a time, in the order above, until the time budget
+    # runs out. Each worker waits a moment between its own requests.
+    todo = [s_ for s_ in live if need(s_) < 2][:MAX_NEW_LOOKUPS]
+    def fetch(s_):
+        if time.time() - started > LOOKUP_BUDGET_S:
+            return s_, None
+        callsign = (s_[1] or "").strip()
+        try:
+            fresh = lookup(s_[0], callsign)
+            fresh.update(callsign=callsign, t=time.time())
+        except requests.RequestException as e:
+            print(f"adsbdb lookup failed for {s_[0]}: {e}", file=sys.stderr)
+            fresh = None
+        time.sleep(LOOKUP_GAP_S)
+        return s_, fresh
+    with ThreadPoolExecutor(max_workers=LOOKUP_WORKERS) as pool:
+        for s_, fresh in pool.map(fetch, todo):
+            if fresh is not None:
+                cache[s_[0]] = fresh
+                new += 1
+
     def build(s):
         """The map entry for one aircraft, or None if it can't be shown."""
-        nonlocal new
         icao24, callsign = s[0], (s[1] or "").strip()
-        key = icao24
-        info = cache.get(key)
-        if info is None or (info.get("callsign") != callsign and not info.get("unknown")):
-            if new < MAX_NEW_LOOKUPS and time.time() - started < LOOKUP_BUDGET_S:
-                try:
-                    fresh = lookup(icao24, callsign)
-                    fresh.update(callsign=callsign, t=time.time())
-                    cache[key] = info = fresh
-                    new += 1
-                except requests.RequestException as e:
-                    print(f"adsbdb lookup failed for {icao24}: {e}", file=sys.stderr)
-                time.sleep(LOOKUP_GAP_S)
-            if info is not None and info.get("callsign") != callsign:
-                # The aircraft is known but is now on another flight: keep what it is, drop the old route
-                info = {**info, "from": None, "to": None}
+        info = cache.get(icao24)
+        if info is not None and info.get("callsign") != callsign and not info.get("unknown"):
+            # The aircraft is known but is now on another flight: keep what it is, drop the old route
+            info = {**info, "from": None, "to": None}
         base = {"id": icao24, "callsign": callsign or icao24.upper(), "lat": round(s[6], 4), "lon": round(s[5], 4),
                 "heading": round(s[10] or 0, 1), "kmh": round(s[9] * 3.6)}
         if info is None:
