@@ -575,9 +575,8 @@ function renderPanel() {
       <dt>Distance</dt><dd>${fmt(f.km, 0)} km</dd>
       <dt>Fuel burn</dt><dd>${fmt(M.litresPerKm(f.type), 1)} L/km</dd>
       <dt>Per ${esc(c.unit)}</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} tonnes</dd>
-      <dt>Like driving a car for</dt><dd>${carTime(c.shareCarYears)}</dd>
-    </dl>${compare}
-    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Car comparison is per ${esc(c.unit)} and still a placeholder.</p>
+    </dl>${treesBlock(c.total, c.atLeast)}${compare}
+    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. ${TREE_NOTE}</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
@@ -597,9 +596,27 @@ function renderOpenPanel(el, f, c, t) {
       ${f.reg ? `<dt>Registration</dt><dd>${esc(f.reg)}</dd>` : ''}${f.regCountry ? `<dt>Registered in</dt><dd>${esc(f.regCountry)}</dd>` : ''}
       <dt>Speed</dt><dd>${fmt(f.kmh, 0)} km/h</dd>
       <dt>Per ${esc(c.unit)}, per hour</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} tonnes</dd>
-    </dl>
+    </dl>${treesBlock(c.total, c.atLeast).replace('would take a year to absorb this', 'would take a year to absorb one hour of its flying')}
     ${f.cat === 'private' ? `<p>Per passenger, that is at least <b style="color:var(--coral)">${fmt(c.share / air.share, 0)}×</b> an airline seat flying for the same hour.</p>` : ''}
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Owners are not shown: this site is about the emissions of private flying, not about tracking people.</p>`;
+}
+/* Trees needed to absorb a mass of CO2 in a year, as oak silhouettes. A typical mature tree takes
+   up around 22 kg of CO2 a year (CPRE, the countryside charity); real trees range widely with
+   species and age. Each icon stands for 1, 10, 100, 1,000 or 10,000 trees, so a row never runs
+   past about 40 icons; the last icon is cut to show a part. */
+const TREE_KG_PER_YEAR = 22;
+const TREE_NOTE = 'Trees: a typical mature tree absorbs around 22 kg of CO₂ a year, according to the CPRE.';
+const OAK = '<svg viewBox="0 0 18 20" aria-hidden="true"><path d="M8 20v-6.2C6 14.4 4 13.9 3 12.6 1 12.4 0 10.8.7 9.2-.3 7.6.6 5.6 2.4 5.4 2.6 3.3 4.5 2.3 6.2 3 7-.3 11-.6 12.2 2.2c2-.6 3.9 1 3.6 3 2 .7 2.7 3 1.4 4.5.6 1.7-.6 3.3-2.4 3.3-1 1.3-2.8 1.5-4.5.9V20z"/></svg>';
+function treesBlock(tonnes, atLeast) {
+  const n = tonnes * 1000 / TREE_KG_PER_YEAR;
+  if (!(n > 0)) return '';
+  let unit = 1; while (n / unit > 40) unit *= 10;
+  const whole = Math.floor(n / unit), part = n / unit - whole;
+  const icons = OAK.repeat(whole) + (part > 0.05 ? `<span style="display:inline-block;width:${Math.round(18 * part)}px;overflow:hidden">${OAK}</span>` : '');
+  const shown = n >= 100 ? Math.round(n / 10 ** (String(Math.round(n)).length - 2)) * 10 ** (String(Math.round(n)).length - 2) : Math.round(n);
+  return `<p class="treeline">${atLeast ? 'At least ' : ''}<b>${shown.toLocaleString('en-GB')}</b> mature trees would take a year to absorb this.</p>
+    <div class="trees" role="img" aria-label="${shown.toLocaleString('en-GB')} trees">${icons}</div>
+    <p class="small" style="color:#a9cbbf;margin:0">${unit === 1 ? 'Each tree is one tree.' : `Each tree stands for ${unit.toLocaleString('en-GB')} trees.`}</p>`;
 }
 function addPanelX() {
   const el = $('#panel');
@@ -616,8 +633,8 @@ function renderShipPanel(el, f, c) {
       <dt>Distance by sea</dt><dd>${fmt(f.km, 0)} km</dd>
       <dt>Per passenger</dt><dd>at least ${fmt(c.share, 2)} tonnes</dd>
       <dt>Flying the same trip</dt><dd>${fmt(fly.share, 2)} tonnes</dd>
-      <dt>Like driving a car for</dt><dd>${carTime(c.shareCarYears)}</dd>
-    </dl>
+
+    </dl>${treesBlock(c.total, true)}
     <p>Per passenger, that is at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which roughly doubles their impact. Count only CO₂ for both and the cruise is about ${fmt(1.7 * c.share / fly.share, 1)}×.</p>
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Sample ship, not live data.</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
