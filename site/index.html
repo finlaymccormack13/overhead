@@ -647,7 +647,11 @@ ol li{margin-bottom:6px}
   <div class="wrap privacy">
     <h2>Privacy</h2>
     <p class="small">Last updated 15 December 2026.</p>
-    <p>This site collects as little as possible. There are no cookies, no advertising and no tracking across other sites. This page explains, in plain terms, what is collected, why, who sees it and what you can do about it, as UK data protection law (the UK GDPR, the Data Protection Act 2018 and the Privacy and Electronic Communications Regulations) requires.</p>
+    <div class="pvdelete">
+      <p><button id="pv-clear">Delete everything this site keeps on this device</button> <span class="small" id="pv-msg" role="status"></span></p>
+      <p class="small">This removes your game progress and streak, your MP letter draft and your privacy choices from this browser, straight away. Anything you have sent us (a review, a survey answer or an email) is held elsewhere: to have it deleted, email <a href="mailto:contactus@whatsoverhead.co.uk">contactus@whatsoverhead.co.uk</a>.</p>
+    </div>
+    <p>This site collects as little as possible. It sets no cookies, shows no advertising and does no tracking across other sites. It does keep a few things in your browser's own storage, such as your daily game progress and streak; the law treats this storage like cookies, so it is listed in full below. This page explains, in plain terms, what is collected, why, who sees it and what you can do about it, as UK data protection law (the UK GDPR, the Data Protection Act 2018 and the Privacy and Electronic Communications Regulations) requires.</p>
 
     <h3>Who is responsible</h3>
     <p>Overhead is operated by Finlay McCormack, who is responsible for your data on this site (the "controller"). Contact: <a href="mailto:contactus@whatsoverhead.co.uk">contactus@whatsoverhead.co.uk</a>.</p>
@@ -659,7 +663,7 @@ ol li{margin-bottom:6px}
         <td>To measure the site's reach, for its evaluation. Legitimate interests: the counts are anonymous and you can opt out below.</td>
         <td><a href="https://www.goatcounter.com/help/privacy">GoatCounter</a>, servers in Finland and Germany. It does not store your IP address and puts nothing on your device.</td>
         <td>Until 31 August 2027, then deleted.</td></tr>
-      <tr><td><b>How you heard about the site</b>, if you answer: one category such as "a friend" or "Instagram".</td>
+      <tr><td><b>How you heard about the site</b>, if you answer: one category such as "word of mouth" or "Instagram".</td>
         <td>To learn which outreach works. Legitimate interests; answering is optional.</td>
         <td>Counted anonymously by GoatCounter, as above, and sent with any survey answers to the Google Form below.</td><td>Until 31 August 2027, then deleted.</td></tr>
       <tr><td><b>Reviews and the short survey</b> you choose to answer: how you heard about the site, whether you feel more informed, a star rating and an optional comment.</td>
@@ -674,7 +678,7 @@ ol li{margin-bottom:6px}
     <p>The MP letter itself never leaves your device unless you copy it and send it yourself, for example through <a href="https://www.writetothem.com/about-privacy">WriteToThem</a>, which has its own privacy policy.</p>
 
     <h3>What is stored on your device</h3>
-    <p>The site keeps a few things in your browser's storage. No cookies are used.</p>
+    <p>The site keeps a few things in your browser's storage (local storage, not cookies; UK law treats the two the same way). None of it is sent anywhere.</p>
     <table class="pvt">
       <tr><th>What</th><th>Why</th><th>How long</th></tr>
       <tr><td>Today's game guesses, and your games played, won and streak</td><td>Essential to the daily game you are playing, so a reload doesn't lose your progress.</td><td>Until you clear it.</td></tr>
@@ -686,7 +690,6 @@ ol li{margin-bottom:6px}
     <h3>Your choices</h3>
     <label class="pvopt"><input type="checkbox" id="pv-optout"> Don't count my visits (and don't ask how I heard about the site)</label>
     <p class="small" id="pv-gpc" hidden>Your browser sends a Global Privacy Control signal, so your visits are already not counted.</p>
-    <p><button id="pv-clear">Clear everything this site keeps on this device</button> <span class="small" id="pv-msg" role="status"></span></p>
 
     <h3>Your rights</h3>
     <p>You can ask for a copy of any personal data held about you, ask for it to be corrected or deleted, or object to how it is used, by emailing <a href="mailto:contactus@whatsoverhead.co.uk">contactus@whatsoverhead.co.uk</a>. Visit counts and reviews are anonymous, so they usually can't be linked back to you; if you included something identifying in a review, tell us roughly when you sent it and what it said and it will be deleted. If you are unhappy with how your data is handled, you can complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a> (0303 123 1113).</p>
@@ -698,6 +701,8 @@ ol li{margin-bottom:6px}
 <style>
 #view-privacy{padding-block:28px}
 .privacy{max-width:900px}.privacy h3{margin-top:26px}.privacy a{color:var(--lime);text-decoration-color:var(--coral);text-underline-offset:3px}
+.pvdelete button{border:2px solid var(--coral);color:var(--coral);background:transparent;border-radius:8px;padding:8px 14px;font-weight:700;cursor:pointer}.pvdelete button:hover{background:var(--coral);color:#132a1b}
+.pvdelete{background:var(--card);border-left:4px solid var(--coral);border-radius:10px;padding:12px 16px;margin:10px 0 18px}.pvdelete p{margin:.3em 0}
 .pvt{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
 .pvt th,.pvt td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
 .pvt th{color:var(--mute);font-weight:600}

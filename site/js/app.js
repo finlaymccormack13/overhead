@@ -355,15 +355,16 @@ const labelFadeStart = code => 3 * Math.pow(2, (labelRand(code) - 0.5) * 0.75);
 
    How the levels are chosen: airports are taken in priority order (each country's two
    best-connected airports first, then the rest by number of scheduled routes). Each has its own
-   starting zoom: about 3x for a country's top two, 5x for airports with 100+ routes, 8x for 30+,
-   12x for 10+, 18x for the rest with scheduled routes and 28x for airfields with none, each
-   shifted by a small fixed random amount. It is then given the lowest zoom from there at which one
+   starting zoom: about 3x for a country's top two, 4x for airports with 100+ routes, 5x for 30+,
+   6x for 10+, 7x for the rest with scheduled routes and 10x for airfields with none, each
+   shifted by a small fixed random amount (so an airport with nothing near it is named early). It is then given the lowest zoom from there at which one
    of its eight sides is clear of every higher-priority label already showing at that zoom. Labels
    keep their size on screen as the map grows, so a clash that exists at one zoom goes away
    further in: less important airports simply wait until you are close enough. A label may
    overlap another by up to a tenth before it counts as a clash. Full names follow the same rule,
-   from 8x zoom for a country's top two and airports with 50 or more routes, and from 30x for the
-   rest. */
+   from 8x zoom for a country's top two and airports with 50 or more routes, 12x for other
+   airports with routes and 16x for airfields. An airport that never finds a clear side is still
+   named at the deepest zoom, on its least crowded side, so every dot has a name fully zoomed in. */
 const LABEL_FONT_PX = 10.5;
 const labelScale = z => Math.min(1.8, 1 + 0.24 * Math.log2(Math.max(1, z)));   // labels grow a little as you zoom
 const PLAN_LEVELS = (() => { const l = []; for (let z = 2; z <= 90; z *= Math.pow(2, 1 / 4)) l.push(z); return l; })();
@@ -387,19 +388,19 @@ function buildLabelPlan() {
   const items = [];
   for (const a of PLAN_ORDER) {
     const top = TOP_PER_COUNTRY.has(a.iata);
-    // Airfields with no scheduled routes get no label (they still get a dot when zoomed right in)
-    if (!top && a.routes < 1) continue;
     const p = proj([a.lon, a.lat]); if (!p) continue;
     // Starting zoom by importance; the random offset (0.77x to 1.3x) staggers airports of the same rank
     const jitter = labelFadeStart(a.iata) / 3;
-    const base = jitter * (top ? 3 : a.routes >= 100 ? 5 : a.routes >= 30 ? 8 : a.routes >= 10 ? 12 : a.routes >= 1 ? 18 : 28);
+    // Small airports used to wait until 18x (28x for airfields) even when nothing else was near;
+    // now any airport is named as soon as its label has room, from 5x to 10x depending on size
+    const base = jitter * (top ? 3 : a.routes >= 100 ? 4 : a.routes >= 30 ? 5 : a.routes >= 10 ? 6 : a.routes >= 1 ? 7 : 10);
     const short = `${a.flag} ${a.iata}`, long = `${a.flag} ${a.label}`;
     const ms = measureLabel(short), ml = measureLabel(long);
     // The label's box at each side of the dot, relative to the dot, at base size (with 1 unit of margin)
     const sides = LABEL_SPOTS.map(sp => { const b = spotLayout(sp, ms).box; return [b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1]; });
     const sidesL = LABEL_SPOTS.map(sp => { const b = spotLayout(sp, ml).box; return [b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1]; });
     items.push({ a, p, base, short, long, ms, ml, sides, sidesL, reach: Math.max(ml.w, 40) + 2 * GAP,
-      fullFrom: a.routes >= 50 || top ? 8 : 30, zShort: Infinity, zFull: Infinity, side: 0 });
+      fullFrom: a.routes >= 50 || top ? 8 : a.routes >= 1 ? 12 : 16, zShort: Infinity, zFull: Infinity, side: 0 });
   }
   const CELL = 70, grid = new Map(), key = (x, y) => x + ',' + y;
   const near = it => {
@@ -432,7 +433,19 @@ function buildLabelPlan() {
       for (let side = 0; side < 8; side++)
         if (free(it, at(it.p, it.sides[side], f, A), others, z, f)) { it.zShort = z; it.side = side; break found; }
     }
-    if (it.zShort === Infinity) return;
+    if (it.zShort === Infinity) {
+      // Crowded spots (several airfields close together) may never find a clear side. Fully zoomed
+      // in, every dot still gets its name: on the side that overlaps the fewest labels
+      const z = PLAN_LEVELS[PLAN_LEVELS.length - 1], f = labelScale(z) / z;
+      let best = 0, fewest = Infinity;
+      for (let side = 0; side < 8; side++) {
+        const b = at(it.p, it.sides[side], f, A);
+        let n = 0;
+        for (const o of others) if (z >= o.zShort && clash(b, at(o.p, (z >= o.zFull ? o.sidesL : o.sides)[o.side], f, B))) n++;
+        if (n < fewest) { fewest = n; best = side; }
+      }
+      it.zShort = z; it.side = best;
+    }
     for (const z of PLAN_LEVELS) {
       if (z < Math.max(it.zShort, it.fullFrom)) continue;
       const f = labelScale(z) / z;
@@ -445,16 +458,25 @@ function buildLabelPlan() {
   // Built in slices of about 8 ms between frames, so the page never freezes; labels fade in when done
   const t0 = performance.now();
   planJob = { key: forKey };
-  let i = 0;
+  // Airports with scheduled routes come first in the order and take a fraction of a second; the
+  // plan is put to use as soon as they are done. The thousands of airfields with none (named only
+  // from about 10x zoom) are then worked out in the background and added when finished.
+  const firstPart = items.findIndex(it => it.a.routes < 1 && !TOP_PER_COUNTRY.has(it.a.iata));
+  let i = 0, published = false;
+  const publish = () => {
+    labelPlan = new Map(items.slice(0, i).filter(it => it.zShort < Infinity).map(it => [it.a.iata, it]));
+    labelPlanFor = forKey;
+    drawAirports();
+  };
   const slice = () => {
     if (!planJob || planJob.key !== forKey) return;
     const until = performance.now() + 8;
     while (i < items.length && performance.now() < until) placeOne(items[i++]);
+    if (!published && firstPart >= 0 && i >= firstPart) { published = true; window.__planFirstMs = Math.round(performance.now() - t0); publish(); }
     if (i < items.length) return setTimeout(slice, 0);
-    labelPlan = new Map(items.filter(it => it.zShort < Infinity).map(it => [it.a.iata, it]));
-    labelPlanFor = forKey; planJob = null;
+    planJob = null;
     window.__planMs = Math.round(performance.now() - t0);
-    drawAirports();
+    publish();
   };
   slice();
 }
@@ -520,7 +542,9 @@ function drawAirports() {
   const zq = Math.pow(2, Math.floor(Math.log2(Math.max(1, zl))));
   const minRoutes = zl < 1.5 ? Infinity : zl < 12 ? 1 : 0;
   const cells = new Set(), out = [], vc = viewCircle(), onScreen = viewTest(vc, 80);
-  for (const a of AIRPORT_LIST) {
+  // Fully zoomed out there are no airport dots or names at all: they would only crowd the world
+  // view, and skipping them saves work on every frame
+  for (const a of zl < 1.5 ? [] : AIRPORT_LIST) {
     const plan = labelPlan.get(a.iata), labelled = plan && zl >= plan.zShort;
     const isBusy = traffic.has(a.iata), isTop = TOP_PER_COUNTRY.has(a.iata);
     if (!labelled && !isBusy && !isTop && a.routes < minRoutes) continue;
@@ -542,7 +566,7 @@ function drawAirports() {
   }
   const at = d => `translate(${d.p[0]},${d.p[1]}) scale(${1 / k})`;
   gAirportDots.selectAll('circle.apdot').data(out, d => d.a.iata).join('circle')
-    .attr('class', d => d.busy ? 'apdot' : 'apdot quiet')
+    .attr('class', d => d.busy ? 'apdot' : 'apdot quiet').attr('display', null)
     .attr('transform', at).attr('r', d => (traffic.get(d.a.iata) || 0) > 15 ? 2.6 : d.busy ? 2 : 1.6);
   /* Labels fade in and out (CSS), keyed by airport and wording, so switching to the full name
      crossfades. Leaving labels fade out and are then removed. */
@@ -570,6 +594,16 @@ function drawAirports() {
   if (entering) requestAnimationFrame(apply); else apply();
 }
 
+// Mid-gesture on phones: move the airport dots already drawn to where the map now puts them
+// (hiding any that have turned to the far side of the globe), without choosing dots or names again
+function moveDots() {
+  gAirportDots.selectAll('circle.apdot').each(function (d) {
+    const ll = [d.a.lon, d.a.lat], p = visible(ll) && projection(ll);
+    if (!p) { this.setAttribute('display', 'none'); return; }
+    this.removeAttribute('display');
+    this.setAttribute('transform', `translate(${p[0]},${p[1]}) scale(${1 / k})`);
+  });
+}
 // On the globe, a point is hidden when it is on the far side
 function visible(ll) {
   if (mode !== 'globe') return true;
@@ -1055,10 +1089,12 @@ function scheduleRedraw() {
     redrawQueued = false;
     // (The cruise embed only has a few dozen ports, so they always follow the globe as it turns)
     const labelsNow = !(MOBILE && gesturing) || EMBED === 'cruise';
-    // On the globe the labels would be left behind as it turns, so they are hidden mid-gesture
-    gAirports.attr('display', !labelsNow ? 'none' : null); gAirportDots.attr('display', !labelsNow && mode !== 'globe' ? 'none' : null);
+    // On phones the names are hidden mid-gesture (placing them every frame is the slow part), but
+    // the dots keep following the map, or they would sit still and then jump when the finger lifts
+    gAirports.attr('display', !labelsNow ? 'none' : null);
     if (needBase) { needBase = false; drawBase(!labelsNow); }
     else { if (mode !== 'globe') drawCanvas(); if (labelsNow) drawAirports(); }
+    if (!labelsNow) moveDots();
     drawPlanes(); drawRoute(); drawHoverLabel();
   });
 }
