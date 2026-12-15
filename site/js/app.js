@@ -584,7 +584,7 @@ function drawPlanes() {
   if (planeCanvas.width !== cw || planeCanvas.height !== ch) { planeCanvas.width = cw; planeCanvas.height = ch; }
   const s = cw / W, t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(node);
   const onScreen = viewTest(viewCircle(), 10);
-  const groups = Object.fromEntries(DRAW_ORDER.map(c => [c, []]));
+  const groups = Object.fromEntries(DRAW_ORDER.map(c => [c, []])), estList = [];
   for (const f of flights) {
     f._p = null;
     if (!shown[f.cat]) continue;
@@ -596,7 +596,7 @@ function drawPlanes() {
     const sx = (p.x * t.k + t.x) * s, sy = (p.y * t.k + t.y) * s;
     if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) continue;
     f._p = p; f._sx = sx; f._sy = sy; f._deg = p.deg;   // remembered for picking with the cursor
-    if (f !== selected && f !== hovered) groups[f.cat].push(f);
+    if (f !== selected && f !== hovered) (f.est != null ? estList : groups[f.cat]).push(f);
   }
   // With every aircraft in the air on the map, the world view gets crowded: arrows are a little
   // smaller until you zoom in
@@ -609,12 +609,17 @@ function drawPlanes() {
     c.beginPath(); for (const f of list) addShape(c, f, size);
     c.fillStyle = CAT_COLOUR[cat]; c.fill(); c.lineWidth = 0.6 * size; c.stroke();
   }
+  // Planes whose signal has been lost, at an estimated position: hollow, in their category's colour
+  for (const f of estList) {
+    c.beginPath(); addShape(c, f, unit); c.fillStyle = 'rgba(19,42,27,.75)'; c.fill();
+    c.lineWidth = 0.45 * unit; c.strokeStyle = CAT_COLOUR[f.cat]; c.stroke();
+  }
   // The hovered and the selected plane last, larger and glowing
   for (const [f, glow, line, grow] of [[hovered !== selected && hovered, '#ffffff', '#ffffff', 1.35], [selected, '#4ade80', '#4ade80', 1.4]]) {
     if (!f || !f._p) continue;
     const size = unit * (f.cat === 'cruise' ? 0.8 : 1) * grow;
     c.save(); c.shadowColor = glow; c.shadowBlur = 8 * dpr;
-    c.beginPath(); addShape(c, f, size); c.fillStyle = CAT_COLOUR[f.cat]; c.fill();
+    c.beginPath(); addShape(c, f, size); c.fillStyle = f.est != null ? '#132a1b' : CAT_COLOUR[f.cat]; c.fill();
     c.lineWidth = 1.1 * size * 0.6; c.strokeStyle = line; c.stroke(); c.restore();
   }
 }
@@ -747,6 +752,17 @@ $('#panel').addEventListener('click', e => {
   else $('#panel').classList.add('closed');
 });
 function renderPanel() {
+  renderPanelInner();
+  const f = selected;
+  if (f && f.est != null && f._lost) {
+    const mins = Math.round(f.est + (Date.now() - f._lost) / 6e4);
+    const note = document.createElement('p');
+    note.className = 'small estnote';
+    note.textContent = `Estimated position. This plane flew out of range of the volunteer receivers ${mins < 90 ? mins + ' minutes' : 'about ' + Math.round(mins / 60) + ' hours'} ago, so it is shown moving along its route to ${f.b.city || f.to} at its last speed. Large parts of the world, including most of Africa and the oceans, have no receivers.`;
+    const h = $('#panel h3'); h ? h.after(note) : $('#panel').prepend(note);
+  }
+}
+function renderPanelInner() {
   const el = $('#panel');
   el.classList.remove('closed');
   setTimeout(addPanelX);
@@ -1061,7 +1077,7 @@ function renderDataNote(data) {
   const el = $('#datanote'); if (!el) return;
   if (data.sample === false) {
     const t = new Date(data.generated);
-    el.innerHTML = `Live aircraft positions from the <a href="https://opensky-network.org/" target="_blank" rel="noopener" style="color:inherit">OpenSky Network</a>, updated about every ten minutes (last update ${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}). Aircraft types and routes from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener" style="color:inherit">adsbdb.com</a>. ${CRUISE_SOURCE === 'real' ? 'Cruise ships are real ships placed on their published itineraries (estimated positions, not tracked).' : 'Cruise ships are examples on real routes.'}`;
+    el.innerHTML = `Live aircraft positions from the <a href="https://opensky-network.org/" target="_blank" rel="noopener" style="color:inherit">OpenSky Network</a>, updated about every ten minutes (last update ${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}). Aircraft types and routes from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener" style="color:inherit">adsbdb.com</a>. Hollow planes have flown out of receiver range (most of Africa and the oceans have none), so their positions are estimated along their route for up to four hours. ${CRUISE_SOURCE === 'real' ? 'Cruise ships are real ships placed on their published itineraries (estimated positions, not tracked).' : 'Cruise ships are examples on real routes.'}`;
   }
 }
 // Position at fraction t of the way along a route made of points (each step a short great circle)
@@ -1153,6 +1169,8 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
       return { ...f, a: null, b: null, km: span, kmh, progress: Math.min(0.999, kmh * ageH / span), open: true,
         co2: M.hourlyCO2(f.type, kmh), interp };
     }).filter(Boolean);
+    const loaded = Date.parse(data.generated) || Date.now();
+    flights.forEach(f => { if (f.est != null) f._lost = loaded; });
     flights.forEach(f => { if (f.from && f.b) { traffic.set(f.from, (traffic.get(f.from) || 0) + 1); traffic.set(f.to, (traffic.get(f.to) || 0) + 1); } });
     // Real cruise ships on their published itineraries (see voyageState); the example ships are
     // only used if that file is missing or has no ship at sea or in port right now

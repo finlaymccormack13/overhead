@@ -36,6 +36,8 @@ UA = {"User-Agent": "Overhead climate outreach site (University of Edinburgh stu
 
 MAX_NEW_LOOKUPS = 400      # adsbdb lookups per run, spaced out to be polite; the rest wait for later runs
 LOOKUP_GAP_S = 0.12
+TRACKS = os.path.join(ROOT, ".cache", "tracks.json")
+ESTIMATE_H = 4             # keep showing a flight with a known route for up to this long after its signal is lost
 CACHE_DAYS = 14            # forget cached answers after this long, so routes stay current
 
 # Real ICAO type designators -> the nearest of the site's modelled aircraft (js/model.js TYPES).
@@ -126,6 +128,67 @@ def gc_km(a, b):
     la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
     return 2 * 6371 * math.asin(min(1, math.sqrt(h)))
+
+
+def gc_step(a, b, km):
+    """The point km along the great circle from a towards b (both (lat, lon)), and the bearing there."""
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    d = gc_km(a, b) / 6371
+    t = min(1.0, km / 6371 / d) if d > 0 else 1.0
+    A, B = math.sin((1 - t) * d) / math.sin(d), math.sin(t * d) / math.sin(d)
+    x = A * math.cos(la1) * math.cos(lo1) + B * math.cos(la2) * math.cos(lo2)
+    y = A * math.cos(la1) * math.sin(lo1) + B * math.cos(la2) * math.sin(lo2)
+    z = A * math.sin(la1) + B * math.sin(la2)
+    la, lo = math.atan2(z, math.hypot(x, y)), math.atan2(y, x)
+    brg = math.degrees(math.atan2(math.sin(lo2 - lo) * math.cos(la2),
+                                  math.cos(la) * math.sin(la2) - math.sin(la) * math.cos(la2) * math.cos(lo2 - lo)))
+    return (math.degrees(la), math.degrees(lo)), brg % 360
+
+
+def estimate_lost(flights, all_ids, now, airports):
+    """Flights with a known route that were seen in an earlier run but not in this one.
+
+    Large parts of the world (most of Africa, the oceans) have no volunteer receivers, so a plane
+    flying from Europe to Lagos disappears from OpenSky soon after leaving the Mediterranean. As
+    Flightradar24 does, such a plane is kept on the map at an estimated position: from where and when
+    it was last received, moved along the great circle to its destination at its last speed, for up
+    to ESTIMATE_H hours, and never past the point where it should have arrived. It is marked "est"
+    with the minutes since it was last received. Planes last seen close to their destination are
+    taken to have landed, and planes seen this run (even on the ground) are never estimated.
+    """
+    try:
+        with open(TRACKS) as fh:
+            tracks = json.load(fh)
+    except (OSError, ValueError):
+        tracks = {}
+    # Remember every live flight that has a route
+    for f in flights:
+        if "to" in f:
+            tracks[f["id"]] = {"t": now, "f": f}
+    added = []
+    for icao, tr in list(tracks.items()):
+        if icao in all_ids and tr["t"] != now:
+            del tracks[icao]                      # seen this run without a route (or on the ground): not lost
+            continue
+        if tr["t"] == now:
+            continue
+        f, age_h = tr["f"], (now - tr["t"]) / 3600
+        dest = airports.get(f["to"])
+        last = (f["lat"], f["lon"])
+        if not dest or age_h > ESTIMATE_H or gc_km(last, dest) < 80:
+            del tracks[icao]
+            continue
+        kmh = min(950, max(450, f.get("kmh") or 800))
+        left = gc_km(last, dest) - kmh * age_h
+        if left < 30:                             # should have landed by now
+            del tracks[icao]
+            continue
+        pos, brg = gc_step(last, dest, kmh * age_h)
+        added.append({**f, "lat": round(pos[0], 4), "lon": round(pos[1], 4), "heading": round(brg, 1),
+                      "kmh": kmh, "est": round(age_h * 60)})
+    with open(TRACKS, "w") as fh:
+        json.dump(tracks, fh, separators=(",", ":"))
+    return added
 
 
 def main():
@@ -220,6 +283,12 @@ def main():
         if f:
             flights.append(f)
 
+    # Flights with a known route whose signal has been lost: kept at an estimated position
+    os.makedirs(os.path.dirname(TRACKS), exist_ok=True)
+    all_ids = {s_[0] for s_ in (data.get("states") or [])}
+    estimated = estimate_lost(flights, all_ids, data["time"], airports)
+    flights += estimated
+
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     with open(CACHE, "w") as fh:
         json.dump(cache, fh, separators=(",", ":"))
@@ -231,7 +300,7 @@ def main():
                    "flights": flights}, fh, separators=(",", ":"))
     routed = sum(1 for f in flights if "from" in f)
     other = sum(1 for f in flights if f["cat"] == "other")
-    print(f"Saved {len(flights)} aircraft ({routed} with routes, {other} unidentified or unmodelled); {new} new lookups, cache {len(cache)}")
+    print(f"Saved {len(flights)} aircraft ({routed} with routes, {other} unidentified or unmodelled, {len(estimated)} estimated); {new} new lookups, cache {len(cache)}")
 
 
 if __name__ == "__main__":
