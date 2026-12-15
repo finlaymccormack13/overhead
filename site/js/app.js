@@ -87,12 +87,38 @@ let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 96
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
 function homeView() {
   if (mode === 'globe' || minK === 1) return d3.zoomIdentity;
-  const c = projection([10, 48]), [x0, y0, x1, y1] = mapBox;
-  // Centre on Europe, then slide so no edge of the frame shows past the edge of the map
-  let tx = W / 2 - minK * c[0], ty = H / 2 - minK * c[1];
-  tx = Math.min(-minK * x0, Math.max(W - minK * x1, tx));
+  projection.rotate([0, 0]);   // the flat maps wrap east-west, so measure from the unturned map
+  const c = projection([10, 48]), [, y0, , y1] = mapBox;
+  // Centre on Europe, then slide up or down so no edge of the frame shows past the top or bottom
+  const tx = W / 2 - minK * c[0];
+  let ty = H / 2 - minK * c[1];
   ty = Math.min(-minK * y0, Math.max(H - minK * y1, ty));
   return d3.zoomIdentity.translate(tx, ty).scale(minK);
+}
+/* East-west wrapping on the flat maps, as in the daily game. Dragging sideways doesn't slide the
+   picture: it turns the projection about the poles, so the world scrolls round without end and
+   there is never an edge on the left or right. The zoom keeps its usual transform t (so zooming
+   towards the cursor works as before); its horizontal part is turned into that rotation, and the
+   map itself is drawn with flatT, which keeps the horizontal translation that leaves the centre
+   of the frame fixed. For a point on the equator the two give exactly the same picture. */
+let flatT = d3.zoomIdentity, flatPPR = 1;   // flatPPR: map units per radian of longitude, at the equator
+const flatHomeX = kk => W / 2 * (1 - kk);
+function flatRotation(t) {   // degrees, in [-180, 180)
+  const deg = (t.x - flatHomeX(t.k)) / (t.k * flatPPR) * 180 / Math.PI;
+  return ((deg + 180) % 360 + 360) % 360 - 180;
+}
+// The same view, with its horizontal part brought back within one turn of the world
+function wrapT(t) {
+  const turn = 2 * Math.PI * t.k * flatPPR, n = Math.round((t.x - flatHomeX(t.k)) / turn);
+  return n ? d3.zoomIdentity.translate(t.x - n * turn, t.y).scale(t.k) : t;
+}
+// What the drawing code applies: the zoom on the globe is in the projection itself
+function viewT() { return mode === 'globe' ? d3.zoomIdentity : flatT; }
+function applyFlat(t) {
+  const rot = flatRotation(t);
+  if (projection.rotate()[0] !== rot) projection.rotate([rot, 0]);
+  flatT = d3.zoomIdentity.translate(flatHomeX(t.k), t.y).scale(t.k);
+  k = t.k; root.attr('transform', flatT);
 }
 const GLOBE_START = [10, -35];  // rotation that centres the globe on Europe and the Atlantic
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -122,9 +148,11 @@ function setProjection(name) {
     mapBox = [x0, y0, x1, y1];
     const need = Math.max(W / (x1 - x0), H / (y1 - y0));
     minK = need < 1.1 ? 1 : need;
-    zoom.translateExtent(minK === 1 ? [[0, 0], [W, H]] : [[x0, y0], [x1, y1]]).scaleExtent([minK, 80 * minK]);
+    // No limit east or west: the map wraps round (see flatRotation)
+    zoom.translateExtent(minK === 1 ? [[-Infinity, 0], [Infinity, H]] : [[-Infinity, y0], [Infinity, y1]]).scaleExtent([minK, 80 * minK]);
+    flatPPR = projection([180 / Math.PI, 0])[0] - projection([0, 0])[0];
   }
-  prevT = d3.zoomIdentity; k = minK; root.attr('transform', null); svg.call(zoom.transform, homeView());
+  prevT = d3.zoomIdentity; k = minK; flatT = d3.zoomIdentity; root.attr('transform', null); svg.call(zoom.transform, homeView());
   spinning = name === 'globe' && !reduceMotion; if (spinning) requestAnimationFrame(spin);
   $('#mercnote').hidden = name !== 'merc';
   puffs = []; gEmit.selectAll('*').remove();
@@ -215,10 +243,14 @@ const BASE = { bg: '#24422d', sea: '#1f3a27', land: '#3f6b4b', coast: '#5f8f6b',
 // current zoom; the airport dots are projected once and only culled to the window each frame
 let flatCache = null;
 function flatShapes() {
-  const key = projection, det = baseGeo && baseGeo.detail;
-  if (flatCache && flatCache.key === key && flatCache.det === det) return flatCache;
+  const key = projection, rot = projection.rotate()[0];
+  // Mid-drag, the map turns every frame and every shape has to be rebuilt: the detailed outline
+  // (used past 3x zoom) is swapped for the light one until the drag ends
+  const coarse = gesturing && baseGeo && baseGeo.detail && !(flatCache && flatCache.rot === rot && flatCache.det);
+  const det = !coarse && baseGeo && baseGeo.detail;
+  if (flatCache && flatCache.key === key && flatCache.rot === rot && flatCache.det === det) return flatCache;
   const P = g => g ? new Path2D(path(g) || '') : null;
-  flatCache = { key, det, sphere: P({ type: 'Sphere' }), land: P(baseGeo && baseGeo.land), borders: P(baseGeo && baseGeo.borders),
+  flatCache = { key, rot, det, sphere: P({ type: 'Sphere' }), land: P(coarse ? world : baseGeo && baseGeo.land), borders: P(coarse ? null : baseGeo && baseGeo.borders),
     dots: M.AIRPORTS.map(a => projection([a.lon, a.lat])).filter(Boolean) };
   return flatCache;
 }
@@ -228,7 +260,7 @@ function drawCanvas() {
   if (!w || !h || !projection) return;   // the map is hidden: drawn when it is shown
   const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (baseCanvas.width !== cw || baseCanvas.height !== ch) { baseCanvas.width = cw; baseCanvas.height = ch; }
-  const s = cw / W, t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(node);
+  const s = cw / W, t = viewT();
   const unit = s * t.k, px = dpr / unit;   // one screen pixel, in map units
   const c = bctx;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
@@ -474,7 +506,7 @@ function drawAirports() {
   drawAllDots();
   if (!labelPlan || labelPlanFor !== mode + W) { buildLabelPlan(); if (!labelPlan || labelPlanFor !== mode + W) return; }
   const zl = zoomLevel();
-  const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
+  const t = viewT();
   const ls = labelScale(zl);
   /* Dots: which airports get a dot. Every airport whose label is showing, plus the best-connected
      airport in each cell of a grid about 64 units across on screen. The cells are fixed to the map
@@ -582,7 +614,7 @@ function drawPlanes() {
   if (!w || !h || !projection) return;
   const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (planeCanvas.width !== cw || planeCanvas.height !== ch) { planeCanvas.width = cw; planeCanvas.height = ch; }
-  const s = cw / W, t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(node);
+  const s = cw / W, t = viewT();
   const onScreen = viewTest(viewCircle(), 10);
   const groups = Object.fromEntries(DRAW_ORDER.map(c => [c, []])), estList = [];
   for (const f of flights) {
@@ -665,9 +697,14 @@ function zoomToPlane(f) {
       if (t >= 1) timer.stop();
     });
   } else {
-    const p = projection(ll); if (!p) return;
-    const k1 = Math.max(d3.zoomTransform(svg.node()).k, 6);
-    const target = d3.zoomIdentity.translate(W / 2, H / 2).scale(k1).translate(-p[0], -p[1]);
+    const rot = projection.rotate(); projection.rotate([0, 0]);
+    const p = projection(ll); projection.rotate(rot); if (!p) return;
+    const node = svg.node(), cur = wrapT(node.__zoom); node.__zoom = cur;
+    const k1 = Math.max(cur.k, 6);
+    let target = d3.zoomIdentity.translate(W / 2, H / 2).scale(k1).translate(-p[0], -p[1]);
+    // Go the short way round the world
+    const d = flatRotation(target) - flatRotation(cur), turns = d > 180 ? -1 : d < -180 ? 1 : 0;
+    if (turns) target = d3.zoomIdentity.translate(target.x - turns * 2 * Math.PI * k1 * flatPPR, target.y).scale(k1);
     svg.interrupt().transition().duration(dur).ease(d3.easeCubicInOut).call(zoom.transform, target);
   }
 }
@@ -739,7 +776,7 @@ function drawEmissions() {
   if (fxCanvas.width !== cw || fxCanvas.height !== ch) { fxCanvas.width = cw; fxCanvas.height = ch; }
   fx.setTransform(1, 0, 0, 1, 0, 0); fx.clearRect(0, 0, cw, ch);
   if (!puffs.length || !cw) return;
-  const s = cw / W, t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(node);
+  const s = cw / W, t = viewT();
   for (const q of puffs) {
     const p = visible(q.ll) && projection(q.ll); if (!p) continue;
     const x = (p[0] * t.k + t.x) * s + q.ox * s, y = (p[1] * t.k + t.y) * s + q.oy * s;
@@ -932,7 +969,7 @@ function pick(event, pointerType) {
   const [mx, my] = d3.pointer(event, svg.node());                 // pointer in map units (viewBox)
   const unitsPerPx = W / svg.node().getBoundingClientRect().width;
   const radius = (PICK_PX[pointerType] || 22) * unitsPerPx;
-  const t = mode === 'globe' ? d3.zoomIdentity : d3.zoomTransform(svg.node());
+  const t = viewT();
   let best = null, bestD = Infinity, curD = Infinity;
   for (const f of flights) {
     if (!shown[f.cat] || !f._p) continue;
@@ -989,14 +1026,19 @@ const zoom = d3.zoom().scaleExtent([1, 80]).translateExtent([[0, 0], [W, H]])
       }
       prevT = t; needBase = true;
     } else {
-      k = t.k; root.attr('transform', t);
+      applyFlat(t);
       // Flat maps only redraw the coastline when crossing the detail threshold
       if ((k > 3) !== drawnDetail && (k <= 3 || detail) || (k > 3 && !detail)) needBase = true;
     }
     gesturing = !!e.sourceEvent;
     scheduleRedraw();
   })
-  .on('end', () => { gesturing = false; if (mode === 'globe') needBase = true; scheduleRedraw(); });   // redraw at full precision once settled
+  .on('end', () => {
+    gesturing = false;
+    if (mode === 'globe') needBase = true;
+    else { const n = svg.node(), w = wrapT(n.__zoom); if (w !== n.__zoom) n.__zoom = w; }   // same view, numbers kept small
+    scheduleRedraw();
+  });   // redraw at full precision once settled
 
 /* Zoom and drag events can arrive several times per screen frame; the map is redrawn at most
    once per frame. On phones the airport labels (the costliest part to lay out) are left as
@@ -1010,7 +1052,7 @@ function scheduleRedraw() {
     // (The cruise embed only has a few dozen ports, so they always follow the globe as it turns)
     const labelsNow = !(MOBILE && gesturing) || EMBED === 'cruise';
     // On the globe the labels would be left behind as it turns, so they are hidden mid-gesture
-    gAirports.attr('display', !labelsNow && mode === 'globe' ? 'none' : null);
+    gAirports.attr('display', !labelsNow ? 'none' : null); gAirportDots.attr('display', !labelsNow && mode !== 'globe' ? 'none' : null);
     if (needBase) { needBase = false; drawBase(!labelsNow); }
     else { if (mode !== 'globe') drawCanvas(); if (labelsNow) drawAirports(); }
     drawPlanes(); drawRoute(); drawHoverLabel();
