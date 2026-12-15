@@ -1696,17 +1696,26 @@ function playApproach(km, hit, ship, destOnly) {
 /* After each guess, one more fact about the journey appears above the game, each a little more
    telling than the last: what its CO2 means in trees, in driving, per person, how long it took,
    and finally how far it went. They are not labelled as hints; they are the point of the game. */
-const CAR_KG_PER_KM = 0.17;   // average UK petrol or diesel car (UK government conversion factors: 0.165 petrol, 0.170 diesel)
+const CAR_KG_PER_KM = 0.17;
+const SEA_KG_PER_TKM = 0.0161;   // container ship, average (UK government conversion factors 2023)   // average UK petrol or diesel car (UK government conversion factors: 0.165 petrol, 0.170 diesel)
 function gameFacts() {
   const c = game.co2, cruise = isCruise(), t = c.total;
   const trees = t * 1000 / TREE_KG_PER_YEAR, carKm = t * 1000 / CAR_KG_PER_KM;
   const kmh = cruise ? 33 : (M.typeByCode[game.p.type] || {}).kmh || 800, hours = game.km / kmh;
   const dur = hours >= 48 ? `${fmt(hours / 24, 0)} days` : hours >= 1.5 ? `${fmt(hours, 0)} hours` : `${fmt(hours * 60, 0)} minutes`;
-  const per = c.unit === 'tonne of cargo' ? 'per tonne of cargo' : 'per passenger';
+  const cargo = c.unit === 'tonne of cargo', per = 'per passenger';
   return [
     [`${fmt(trees, 0)} trees`, `would take a year to absorb ${cruise ? 'this voyage' : 'this flight'}'s CO₂.`, 'A mature tree absorbs about 22 kg of CO₂ a year (CPRE).'],
     [`${fmt(carKm, 0)} km`, `of driving an average car gives off the same CO₂${carKm > 40075 ? `: ${fmt(carKm / 40075, 1)} times round the Earth` : ''}.`, 'About 0.17 kg of CO₂ per km (UK government conversion factors).'],
-    [`${c.atLeast ? 'at least ' : ''}${fmt(c.share, c.share < 1 ? 2 : 1)} tonnes`, `${per}, the same as about ${fmt(c.share * 1000 / CAR_KG_PER_KM, 0)} km of driving.`, null],
+    cargo
+      // Cargo: the same goods by container ship instead. Sea routes follow the coasts, so the voyage
+      // is taken as a third longer than the flight; 0.0161 kg CO2e per tonne-km is the UK government's
+      // average for a container ship (conversion factors 2023)
+      ? (() => {
+          const goods = t / c.share, sea = goods * game.km * 1.33 * SEA_KG_PER_TKM / 1000;
+          return [`${fmt(sea, sea < 1 ? 2 : 1)} tonnes by sea`, `if its ${fmt(goods, 0)} tonnes of cargo went by container ship instead: ${fmt(t / sea, 0)} times less CO₂, saving ${fmt(t - sea, t - sea < 10 ? 1 : 0)} tonnes.`, 'Container ship: about 0.016 kg of CO₂ per tonne per km (UK government conversion factors); the sea route is taken as a third longer than the flight.'];
+        })()
+      : [`${c.atLeast ? 'at least ' : ''}${fmt(c.share, c.share < 1 ? 2 : 1)} tonnes`, `${per}, the same as about ${fmt(c.share * 1000 / CAR_KG_PER_KM, 0)} km of driving.`, null],
     [`About ${dur}`, cruise ? 'at sea from port to port.' : 'in the air, at a typical cruising speed for this aircraft.', null],
     [`${fmt(game.km, 0)} km`, cruise ? 'sailed between the two ports.' : 'flown, the shortest way between the two airports.', null]
   ];
