@@ -520,6 +520,8 @@ function drawRoute() {
   gRoute.selectAll('*').remove();
   if (!selected || !shown[selected.cat]) return;
   const f = selected;
+  // A flight with no published route gets no line: where it is going isn't known
+  if (f.open) return;
   // Sizes are set as styles, not attributes: the stylesheet would override attributes, and these
   // must shrink as you zoom in so they stay the same size on screen
   gRoute.append('path').attr('class', 'route').style('stroke-width', 0.8 / k).style('stroke-dasharray', `${3 / k} ${2.5 / k}`)
@@ -667,7 +669,7 @@ function renderOpenPanel(el, f, c, t) {
       <dt>Per ${esc(c.unit)}, per hour</dt><dd>${c.atLeast ? 'at least ' : ''}${fmt(c.share, 2)} tonnes</dd>
     </dl>${treesBlock(c.total, c.atLeast).replace('would take a year to absorb this', 'would take a year to absorb one hour of its flying')}
     ${f.cat === 'private' ? `<p>Per passenger, that is at least <b style="color:var(--coral)">${fmt(c.share / air.share, 0)}×</b> an airline seat flying for the same hour.</p>` : ''}
-    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Owners are not shown: this site is about the emissions of private flying, not about tracking people.</p>`;
+    <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>`;
 }
 /* Trees needed to absorb a mass of CO2 in a year, as oak silhouettes. A typical mature tree takes
    up around 22 kg of CO2 a year (CPRE, the countryside charity); real trees range widely with
