@@ -97,7 +97,8 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function setProjection(name) {
   mode = name;
   if (name === 'globe') {
-    projection = d3.geoOrthographic().fitExtent([[10, 10], [W - 10, H - 10]], { type: 'Sphere' }).rotate(GLOBE_START);
+    projection = d3.geoOrthographic().fitExtent([[10, 10], [W - 10, H - 10]], { type: 'Sphere' }).rotate(GLOBE_START)
+      .clipExtent([[-4, -4], [W + 4, H + 4]]);   // shapes are cut at the window edge, so nothing off screen is drawn
     globeBase = projection.scale();
   } else if (name === 'merc') {
     projection = d3.geoMercator().scale(W / (2 * Math.PI)).translate([W / 2, H > W * 0.6 ? H / 2 + W * 0.07 : H * 0.6]).clipExtent([[0, 0], [W, H]]);
@@ -139,18 +140,55 @@ function loadDetail(then) {
   detailLoading = true;
   fetch('vendor/countries-50m.json').then(r => r.json()).then(topo => {
     detail = { land: topojson.feature(topo, topo.objects.land), borders: topojson.mesh(topo, topo.objects.countries, (a, b) => a !== b) };
+    // Each island or landmass, and each stretch of border, gets a bounding circle (centre and
+    // angular radius) so pieces wholly outside the window can be skipped before projecting
+    const circle = (pts) => { const c = d3.geoCentroid({ type: 'MultiPoint', coordinates: pts }); let r = 0; for (const q of pts) r = Math.max(r, d3.geoDistance(c, q)); return { c, r }; };
+    const land = detail.land.type === 'FeatureCollection' ? detail.land.features.map(f => f.geometry) : [detail.land.geometry || detail.land];
+    detail.landParts = land.flatMap(g => g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : []).map(poly => ({ coords: poly, ...circle(poly[0]) }));
+    detail.borderParts = (detail.borders.type === 'MultiLineString' ? detail.borders.coordinates : [detail.borders.coordinates]).map(line => ({ coords: line, ...circle(line) }));
     then(); if (gameMapArgs) drawGameMap(...gameMapArgs);
   });
 }
+/* The part of the globe inside the window, as a circle on the globe: its centre (the point under
+   the middle of the window) and angular radius. Anything outside it is not drawn at all. */
+function viewCircle() {
+  if (mode !== 'globe') return null;
+  const s = projection.scale(), half = Math.hypot(W, H) / 2, c = projection.invert([W / 2, H / 2]);
+  return { c, r: half >= s ? Math.PI / 2 : Math.asin(half / s), s };
+}
+// pad is in screen units, for things drawn beside a point (labels)
+/* Fast version for the thousands of airports checked every frame: each place gets a 3D unit
+   vector once, and "is it in the window?" becomes one dot product against the view centre,
+   instead of a great-circle distance (several sines and cosines) per airport per frame. */
+const unitVec = (lon, lat) => { const l = lon * Math.PI / 180, p = lat * Math.PI / 180, c = Math.cos(p); return [c * Math.cos(l), c * Math.sin(l), Math.sin(p)]; };
+function viewTest(vc, pad = 0) {
+  if (!vc) return () => true;
+  const [x, y, z] = unitVec(vc.c[0], vc.c[1]), lim = Math.cos(Math.min(Math.PI / 2 - 0.01, vc.r + pad / vc.s));
+  return o => { const v = o._v || (o._v = unitVec(o.lon, o.lat)); return v[0] * x + v[1] * y + v[2] * z > lim; };
+}
+function inView(ll, vc, pad = 0) {
+  if (!vc) return true;
+  return d3.geoDistance(ll, vc.c) < Math.min(Math.PI / 2 - 0.01, vc.r + pad / vc.s);
+}
 function zoomLevel() { return mode === 'globe' ? projection.scale() / globeBase : k; }
+let gesturing = false;   // a drag or zoom is under way
 function drawBase(skipLabels) {
   gSphere.attr('d', path({ type: 'Sphere' }));
   gGrat.attr('d', mode === 'globe' ? path(graticule) : null);
   const zl = zoomLevel();
   if (zl > 3) loadDetail(drawBase);
   const useDetail = !!(detail && zl > 3);
-  if (world) gLand.attr('d', path(useDetail ? detail.land : world));
-  gBorders.attr('d', useDetail ? path(detail.borders) : null);
+  const vc = viewCircle();
+  if (vc) {
+    // Clip on the globe itself to a circle just bigger than the window, before projecting: d3
+    // then never projects or resamples coastline that is off screen. While a drag or zoom is
+    // under way, curves are resampled more coarsely (2 px instead of 0.5 px); the exact shape is
+    // drawn once the map settles.
+    projection.clipAngle(Math.min(90, (vc.r + 0.06) * 180 / Math.PI)).precision(gesturing ? 2 : 0.5);
+  }
+  const near = parts => parts.filter(p => !vc || d3.geoDistance(p.c, vc.c) < vc.r + p.r + 0.01).map(p => p.coords);
+  if (world) gLand.attr('d', path(useDetail ? (vc ? { type: 'MultiPolygon', coordinates: near(detail.landParts) } : detail.land) : world));
+  gBorders.attr('d', useDetail ? path(vc ? { type: 'MultiLineString', coordinates: near(detail.borderParts) } : detail.borders) : null);
   drawnDetail = useDetail;
   if (!skipLabels) drawAirports();
 }
@@ -191,11 +229,11 @@ function drawAllDots() {
   if (mobileMap.matches) { if (allDotsFor !== 'off') gAllDots.attr('d', null); allDotsFor = 'off'; return; }
   if (mode !== 'globe' && allDotsFor === projection) return;
   allDotsFor = projection;
+  const onScreen = viewTest(viewCircle());
   let d = '';
   for (const a of M.AIRPORTS) {
-    const ll = [a.lon, a.lat];
-    if (!visible(ll)) continue;
-    const p = projection(ll); if (!p) continue;
+    if (!onScreen(a)) continue;
+    const p = projection([a.lon, a.lat]); if (!p) continue;
     d += `M${p[0].toFixed(1)},${p[1].toFixed(1)}h0`;
   }
   gAllDots.attr('d', d);
@@ -354,7 +392,9 @@ function buildPortPlan() {
 function drawPorts() {
   if (!portPlan) buildPortPlan();
   const zl = zoomLevel(), ls = labelScale(zl);
-  const ports = M.PORTS.filter(pt => visible([pt.lon, pt.lat])).map(pt => ({ a: pt, p: projection([pt.lon, pt.lat]), plan: portPlan.get(pt.iata) })).filter(d => d.p);
+  const vc = viewCircle();
+  const onScreen = viewTest(vc, 80);
+  const ports = M.PORTS.filter(onScreen).map(pt => ({ a: pt, p: projection([pt.lon, pt.lat]), plan: portPlan.get(pt.iata) })).filter(d => d.p);
   gAirportDots.selectAll('circle.apdot').data(ports, d => d.a.iata).join('circle').attr('class', 'apdot port')
     .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${1 / k})`).attr('r', 2.4);
   const named = ports.filter(d => zl >= d.plan.z);
@@ -381,14 +421,13 @@ function drawAirports() {
   const CELL = 64;
   const zq = Math.pow(2, Math.floor(Math.log2(Math.max(1, zl))));
   const minRoutes = zl < 1.5 ? Infinity : zl < 12 ? 1 : 0;
-  const cells = new Set(), out = [];
+  const cells = new Set(), out = [], vc = viewCircle(), onScreen = viewTest(vc, 80);
   for (const a of AIRPORT_LIST) {
     const plan = labelPlan.get(a.iata), labelled = plan && zl >= plan.zShort;
     const isBusy = traffic.has(a.iata), isTop = TOP_PER_COUNTRY.has(a.iata);
     if (!labelled && !isBusy && !isTop && a.routes < minRoutes) continue;
-    const ll = [a.lon, a.lat];
-    if (!visible(ll)) continue;
-    const p = projection(ll); if (!p) continue;
+    if (!onScreen(a)) continue;
+    const p = projection([a.lon, a.lat]); if (!p) continue;
     const [sx, sy] = t.apply(p);
     if (sx < -60 || sx > W + 60 || sy < -30 || sy > H + 30) continue;
     const cell = mode === 'globe' ? `${Math.floor(sx / CELL)},${Math.floor(sy / CELL)}`
@@ -424,7 +463,7 @@ function drawAirports() {
     .attr('x', d => d.spot.x).attr('y', d => d.spot.y).text(d => d.text);
   // Labels that are fading out keep following their airport as the map zooms or the globe turns
   gAirports.selectAll('text.aplabel.gone').each(function (d) {
-    const ll = [d.a.lon, d.a.lat], p = visible(ll) && projection(ll);
+    const ll = [d.a.lon, d.a.lat], p = visible(ll) && inView(ll, vc, 80) && projection(ll);
     if (!p) { this.remove(); return; }
     this.setAttribute('transform', `translate(${p[0]},${p[1]}) scale(${ls / k})`);
   });
@@ -770,12 +809,12 @@ const zoom = d3.zoom().scaleExtent([1, 80]).translateExtent([[0, 0], [W, H]])
     gesturing = !!e.sourceEvent;
     scheduleRedraw();
   })
-  .on('end', () => { gesturing = false; scheduleRedraw(); });
+  .on('end', () => { gesturing = false; if (mode === 'globe') needBase = true; scheduleRedraw(); });   // redraw at full precision once settled
 
 /* Zoom and drag events can arrive several times per screen frame; the map is redrawn at most
    once per frame. On phones the airport labels (the costliest part to lay out) are left as
    they are while a finger is moving, and placed again as soon as it lifts. */
-let needBase = false, redrawQueued = false, gesturing = false;
+let needBase = false, redrawQueued = false;
 function scheduleRedraw() {
   if (redrawQueued) return;
   redrawQueued = true;
@@ -816,6 +855,7 @@ svg.on('wheel.smooth', e => {
 let lastSpin = 0;
 function spin(now) {
   if (!spinning || mode !== 'globe') return;
+  if (zoomLevel() > 1.05) { spinning = false; return; }   // only spins while showing the whole globe
   if (now - lastSpin > 33) {
     const r = projection.rotate(); projection.rotate([r[0] + 0.12, r[1]]);
     drawBase(); drawPlanes(); drawRoute(); drawHoverLabel(); lastSpin = now;
@@ -854,10 +894,10 @@ function headingPoint([lon, lat], heading, d) {
 }
 // The strip under the header says whether the planes are live or sample data
 function renderDataNote(data) {
-  const el = document.querySelector('.proto .wrap'); if (!el) return;
+  const el = $('#datanote'); if (!el) return;
   if (data.sample === false) {
     const t = new Date(data.generated);
-    el.textContent = `Live aircraft positions from the OpenSky Network, updated about every ten minutes (last update ${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}). Types and routes from adsbdb.com. Cruise ships are examples on real routes. Emission figures use UK government factors where they exist.`;
+    el.innerHTML = `Live aircraft positions from the <a href="https://opensky-network.org/" target="_blank" rel="noopener" style="color:inherit">OpenSky Network</a>, updated about every ten minutes (last update ${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}). Aircraft types and routes from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener" style="color:inherit">adsbdb.com</a>. Cruise ships are examples on real routes.`;
   }
 }
 // Position at fraction t of the way along a route made of points (each step a short great circle)
@@ -1285,6 +1325,7 @@ function drawGameMap(land, over) {
   // Apply the user's zoom and pan on top of the fitted view
   const [tx, ty] = proj.translate();
   proj.scale(proj.scale() * gameT.k).translate([gameT.x + tx * gameT.k, gameT.y + ty * gameT.k]);
+  proj.clipExtent([[-4, -4], [GW + 4, GH + 4]]);   // nothing outside the frame is drawn
   const gp = d3.geoPath(proj);
   const P = a => proj([a.lon, a.lat]);
   if (gameT.k > 2) loadDetail(() => {});
@@ -1443,12 +1484,25 @@ onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); })
 }
 // 3. Delivery speed: relative emissions for the same deliveries (MIT CTL: -36% for 1-2 days, -56% for 3-4 days)
 {
-  const LEVEL = [100, 64, 44], N = 25;
-  // Each tree drawn = 4% of the trees needed to absorb a year of UK parcels sent next day
+  const LEVEL = [100, 64, 44];
   const PARCELS = 4.6e9, KG_PER_PARCEL = 0.4, TREES = PARCELS * KG_PER_PARCEL / TREE_KG_PER_YEAR;
-  $('#ship-vans').innerHTML = OAK.repeat(N);
-  const vans = [...$('#ship-vans').children];
+  /* Two full rows of trees, as many per row as fit the width (so phones get fewer, wide screens
+     more). All the trees together are the next-day total; each one is an equal share of it. */
+  const box = $('#ship-vans'), TREE_W = 30, GAP = 6;
+  let N = 0, vans = [], current = 0;
+  const layout = () => {
+    const perRow = Math.max(5, Math.min(24, Math.floor((box.clientWidth + GAP) / (TREE_W + GAP))));
+    if (perRow * 2 === N) return;
+    N = perRow * 2;
+    box.style.gridTemplateColumns = `repeat(${perRow}, ${TREE_W}px)`;
+    box.innerHTML = OAK.repeat(N);
+    vans = [...box.children];
+    const each = TREES / N / 1e6;
+    $('#ship-each').textContent = `${each >= 10 ? Math.round(each) : each.toFixed(1)} million trees (${+(100 / N).toFixed(1)}% of the next-day total)`;
+    set(current);
+  };
   const set = i => {
+    current = i;
     const keep = Math.round(N * LEVEL[i] / 100);
     vans.forEach((v, j) => v.classList.toggle('gone', j >= keep));
     $('#ship-trees').textContent = Math.round(TREES * LEVEL[i] / 100 / 1e6) + ' million';
@@ -1459,7 +1513,7 @@ onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); })
     $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
   };
   $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.onclick = () => set(+b.dataset.i));
-  set(0);
+  new ResizeObserver(layout).observe(box); layout();
 }
 // 4. Where plastic goes (OECD 2019): guess, then the 100 dots sort themselves
 {
