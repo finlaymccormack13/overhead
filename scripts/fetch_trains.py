@@ -7,20 +7,29 @@ GTFS format, keeps the trains, and writes site/data/trains/:
     <block>.json     every train running during one three-hour block (block = hours since 1970 / 3)
 
 The browser works out each train's position from the clock: between two stops it is the share of the
-time between them that has passed, along a straight line. It is the timetable, not a tracked position.
+time between them that has passed, along the track. It is the timetable, not a tracked position.
 
 A country is either covered here, when every feed listed for it loads, or shown with estimated
 trains on its real railway lines (scripts/build_trainlines.py), never both. Feeds that fail are
 taken from the last good copy in .trains-cache for up to three weeks.
 
-To keep the files small, stops are left out where the train is within about 2 km of where the
-straight line between the stops that are kept would put it.
+The railway itself is worked out from the timetables too. Every pair of stations with a train running
+straight from one to the other is taken, shortest first: if the track already found joins them without
+going more than 1.3 times the distance, the train is put on that track (an express runs along the line
+through the stations it skips); if not, a new piece of track is drawn between them. So the rails the map
+draws (rails.json) are exactly where its trains run. It is the shape of the network, station to station,
+not a survey of the line.
+
+To keep the files small, stops are left out where the train is within about 2 km of where an even speed
+along the track between the stops that are kept would put it. Each block's "via" says which way the track
+goes between them.
 
     python scripts/fetch_trains.py            download and build
     python scripts/fetch_trains.py --local D  use D/<feed id>.zip instead of downloading (for testing)
 """
 import csv
 import datetime as dt
+import heapq
 import io
 import json
 import math
@@ -40,9 +49,12 @@ CACHE = os.path.join(ROOT, ".trains-cache")
 UA = {"User-Agent": "Overhead climate outreach site (contactus@whatsoverhead.co.uk)"}
 BLOCK_H, AHEAD_H = 3, 39          # three-hour files, for the next day and a half (a late run leaves no gap)
 MAX_AGE_D = 21                    # how old a saved copy may be when a download fails
-MAX_MB = 400                      # the largest download accepted
+MAX_MB = 700                      # the largest download accepted
 BUDGET_S = 40 * 60                # stop downloading after this long; the rest use their saved copies
 TOL_KM = 2.0
+
+
+VICTORIA = "https://opendata.transport.vic.gov.au/dataset/3f4e292e-7f8a-4ffe-831f-1953be0fe448/resource/8af7737c-5c9e-4022-aa98-911aa04370a7/download/gtfs.zip"
 
 
 def swiss():
@@ -67,7 +79,7 @@ FEEDS = [
     ("ch", "CHE", "Open data platform mobility Switzerland", swiss),
     ("nl", "NLD", "OVapi", "http://gtfs.ovapi.nl/gtfs-nl.zip"),
     ("be", "BEL", "SNCB/NMBS, via gtfs.be", "https://data.gtfs.be/sncb/gtfs/be-sncb-gtfs.zip"),
-    ("lu", "LUX", "OpenOV Luxembourg", "http://openov.lu/data/gtfs/gtfs-openov-lu.zip"),
+    ("lu", "LUX", "Luxembourg open data", "https://data.public.lu/en/datasets/r/10d05f8a-40a9-4bf2-bd8d-d7f783145b36"),
     ("dk", "DNK", "Rejseplanen", "https://www.rejseplanen.info/labs/GTFS.zip"),
     ("no", "NOR", "Entur", "https://storage.googleapis.com/marduk-production/outbound/gtfs/rb_norway-aggregated-gtfs.zip"),
     ("fi", "FIN", "Fintraffic Digitraffic", "https://rata.digitraffic.fi/api/v1/trains/gtfs-passenger.zip"),
@@ -98,19 +110,32 @@ FEEDS = [
     ("us-trirail", "USA", "Tri-Rail", "https://gtfs.tri-rail.com/gtfs.zip"),
     ("us-sunrail", "USA", "SunRail", "https://corporate.sunrail.com/gtfs/google_transit.zip"),
     ("us-sound", "USA", "Sound Transit", "https://feeds.soundtransit.org/schedule.zip"),
+    ("fr-idf", "FRA", "Île-de-France Mobilités", "https://data.iledefrance-mobilites.fr/explore/dataset/offre-horaires-tc-gtfs-idfm/files/a925e164271e4bca93433756d6a340d1/download/"),
+    ("au-nsw", "AUS", "Transport for NSW", "https://opendata.transport.nsw.gov.au/data/dataset/d1f68d4f-b778-44df-9823-cf2fa922e47f/resource/67974f14-01bf-47b7-bfa5-c7f2f8a950ca/download/full_greater_sydney_gtfs_static_0.zip"),
+    ("au-vline", "AUS", "Transport Victoria (V/Line)", VICTORIA + "#1/"),
+    ("au-melb", "AUS", "Transport Victoria (Melbourne)", VICTORIA + "#2/"),
+    ("au-seq", "AUS", "Translink Queensland", "https://gtfsrt.api.translink.com.au/GTFS/SEQ_GTFS.zip"),
+    ("au-sa", "AUS", "Adelaide Metro", "https://gtfs.adelaidemetro.com.au/v1/static/latest/google_transit.zip"),
+    ("au-wa", "AUS", "Transperth", "http://www.transperth.wa.gov.au/TimetablePDFs/GoogleTransit/Production/google_transit.zip"),
+    ("nz-akl", "NZL", "Auckland Transport", "https://gtfs.at.govt.nz/gtfs.zip"),
+    ("nz-wlg", "NZL", "Metlink Wellington", "https://static.opendata.metlink.org.nz/v1/gtfs/full.zip"),
+    ("il", "ISR", "Israel Ministry of Transport", "https://gtfs.mot.gov.il/gtfsfiles/israel-public-transportation.zip"),
     ("ca-via", "CAN", "VIA Rail", "https://www.viarail.ca/sites/all/files/gtfs/viarail.zip"),
     ("ca-go", "CAN", "GO Transit", "https://assets.metrolinx.com/raw/upload/Documents/Metrolinx/Open%20Data/GO-GTFS.zip"),
     ("ca-exo", "CAN", "Exo", "https://exo.quebec/xdata/trains/google_transit.zip"),
 ]
 # A country counts as covered without these, the small ones of many
 OPTIONAL = {"us-lirr", "us-mnr", "us-njt", "us-mbta", "us-metra", "us-septa", "us-marc", "us-caltrain", "us-metrolink",
-            "us-brightline", "us-trirail", "us-sunrail", "us-sound", "ca-go", "ca-exo", "italo"}
+            "us-brightline", "us-trirail", "us-sunrail", "us-sound", "ca-go", "ca-exo", "italo",
+            "fr-idf", "au-vline", "au-melb", "au-seq", "au-sa", "au-wa"}
+# Feeds that file their suburban trains under "urban railway", which elsewhere means a metro
+URBAN = {"au-nsw", "au-vline", "au-melb"}
 
 
-def is_train(route_type):
+def is_train(route_type, urban=False):
     """Trains between places: plain rail (2) and the extended types for it. Not metros or trams."""
     t = int(route_type or -1)
-    return t == 2 or 100 <= t <= 109 or t in (116, 117)
+    return urban and t == 400 or t == 2 or 100 <= t <= 109 or t in (116, 117)
 
 
 def rows(z, name):
@@ -123,10 +148,10 @@ def rows(z, name):
             yield {(k or "").strip(): (v or "").strip() if isinstance(v, str) else "" for k, v in r.items()}
 
 
-def strip(src, dst):
+def strip(src, dst, urban=False):
     """Copy a feed keeping only what its trains need, so a national bus timetable becomes a small file."""
     with zipfile.ZipFile(src) as z:
-        routes = {r["route_id"]: r for r in rows(z, "routes.txt") if is_train(r.get("route_type"))}
+        routes = {r["route_id"]: r for r in rows(z, "routes.txt") if is_train(r.get("route_type"), urban)}
         trips = {t["trip_id"]: t for t in rows(z, "trips.txt") if t["route_id"] in routes}
         if not trips:
             raise ValueError("no trains in it")
@@ -166,7 +191,8 @@ def download(fid, url, deadline):
             raise RuntimeError("out of time for downloads")
         with tempfile.TemporaryDirectory() as tmp:
             raw, size = os.path.join(tmp, "raw.zip"), 0
-            with requests.get(url() if callable(url) else url, headers=UA, timeout=(20, 120), stream=True) as r:
+            url, _, inner = (url() if callable(url) else url).partition("#")
+            with requests.get(url, headers=UA, timeout=(20, 120), stream=True) as r:
                 r.raise_for_status()
                 with open(raw, "wb") as fh:
                     for chunk in r.iter_content(1 << 20):
@@ -175,7 +201,13 @@ def download(fid, url, deadline):
                             raise RuntimeError("too large")
                         fh.write(chunk)
             small = os.path.join(tmp, "small.zip")
-            strip(raw, small)
+            if inner:       # several feeds in one zip, each a zip in its own folder
+                with zipfile.ZipFile(raw) as z:
+                    part = os.path.join(tmp, "part.zip")
+                    with z.open(next(n for n in z.namelist() if n.startswith(inner) and n.endswith(".zip"))) as a, open(part, "wb") as b:
+                        shutil.copyfileobj(a, b)
+                raw = part
+            strip(raw, small, fid in URBAN)
             shutil.move(small, saved)
             print(f"{fid}: {size >> 20} MB downloaded, {os.path.getsize(saved) >> 10} KB of trains")
     except Exception as e:  # noqa: BLE001  any one feed may fail in any way; the others go on
@@ -197,8 +229,8 @@ def km(a, b):
 
 
 def thin(pts):
-    """The points (minute, stop, place) to keep so that going straight between them, by the clock,
-    is never more than TOL_KM from where the full timetable puts the train."""
+    """The points (minute, stop, km along the track) to keep so that an even speed between them is
+    never more than TOL_KM from where the full timetable puts the train."""
     keep, stack = {0, len(pts) - 1}, [(0, len(pts) - 1)]
     while stack:
         i, j = stack.pop()
@@ -206,14 +238,98 @@ def thin(pts):
         (t0, _, a), (t1, _, b) = pts[i], pts[j]
         for n in range(i + 1, j):
             t, _, p = pts[n]
-            f = (t - t0) / (t1 - t0) if t1 > t0 else 0
-            d = km(p, (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f))
+            d = abs(p - (a + (b - a) * ((t - t0) / (t1 - t0) if t1 > t0 else 0)))
             if d > worst:
                 worst, at = d, n
         if at is not None:
             keep.add(at)
             stack += [(i, at), (at, j)]
-    return [pts[n] for n in sorted(keep)]
+    return sorted(keep)
+
+
+class Track:
+    """The railway, as stations joined by track: see the note at the top."""
+    DETOUR, NEAR_KM = 1.3, 0.45
+
+    def __init__(self):
+        self.at, self.grid, self.known, self.joins, self.paths = [], {}, {}, [], {}
+
+    def node(self, place):
+        """The station at a place. Platforms, and the same station in two timetables, become one."""
+        if place in self.known:
+            return self.known[place]
+        gy, gx = int(place[0] // 0.005), int(place[1] // 0.01)
+        best, near = None, self.NEAR_KM
+        for y in range(gy - 1, gy + 2):
+            for x in range(gx - 1, gx + 2):
+                for n in self.grid.get((y, x), ()):
+                    d = km(place, self.at[n])
+                    if d < near:
+                        best, near = n, d
+        if best is None:
+            best = len(self.at)
+            self.at.append(place)
+            self.joins.append({})
+            self.grid.setdefault((gy, gx), []).append(best)
+        self.known[place] = best
+        return best
+
+    def way(self, a, b, most):
+        """The shortest way along the track from a to b, if there is one no longer than most km."""
+        goal, at, joins = self.at[b], self.at, self.joins
+        gone, came, heap = {a: 0.0}, {}, [(km(at[a], goal), a)]
+        while heap:
+            _, n = heapq.heappop(heap)
+            if n == b:
+                out = [b]
+                while out[-1] != a:
+                    out.append(came[out[-1]])
+                return out[::-1]
+            g = gone[n]
+            for m, d in joins[n].items():
+                h = g + d
+                if h < gone.get(m, 1e9):
+                    f = h + km(at[m], goal)
+                    if f <= most:
+                        gone[m], came[m] = h, n
+                        heapq.heappush(heap, (f, m))
+        return None
+
+    def build(self, pairs):
+        for d, a, b in sorted((km(self.at[a], self.at[b]), a, b) for a, b in pairs):
+            p = self.way(a, b, max(d * self.DETOUR, d + 0.3))
+            if p is None:
+                p, self.joins[a][b], self.joins[b][a] = [a, b], d, d
+            self.paths[a, b] = p
+
+    def path(self, a, b):
+        return self.paths[a, b] if a < b else self.paths[b, a][::-1]
+
+    def lines(self, used):
+        """The joins in use, strung together into lines: [[lon, lat, then differences]] in 1/1000 degree."""
+        left = {}
+        for a, b in used:
+            left.setdefault(a, set()).add(b)
+            left.setdefault(b, set()).add(a)
+        out = []
+        for start in sorted(left, key=lambda n: len(left[n]) == 2):      # from ends and junctions first
+            while left[start]:
+                run, n = [start], start
+                while left[n]:
+                    m = min(left[n])
+                    left[n].discard(m)
+                    left[m].discard(n)
+                    run.append(m)
+                    n = m
+                    if len(left[n]) != 1:
+                        break
+                enc, px, py = [], 0, 0
+                for n in run:
+                    y, x = (round(v * 1e3) for v in self.at[n])
+                    enc += [x - px, y - py]
+                    px, py = x, y
+                out.append(enc)
+        return out
 
 
 def trains_of(path, start, end):
@@ -275,7 +391,7 @@ def trains_of(path, start, end):
         dist = sum(km(p[2], q[2]) for p, q in zip(pts, pts[1:]))
         if dist < 5 or dist / ((pts[-1][0] - pts[0][0]) / 60) > 400:      # a stub, or a mistake in the data
             continue
-        t, thinned = trips[tid], None
+        t = trips[tid]
         r = routes[t["route_id"]]
         label = t.get("trip_short_name") or r.get("route_short_name") or r.get("route_long_name") or ""
         short = r.get("route_short_name") or ""
@@ -289,8 +405,7 @@ def trains_of(path, start, end):
             if key in seen:
                 continue
             seen.add(key)
-            thinned = thinned or thin(pts)
-            yield agencies.get(r.get("agency_id", ""), ""), label[:40], round(dist), zero[d], thinned
+            yield agencies.get(r.get("agency_id", ""), ""), label[:40], zero[d], pts
 
 
 def main():
@@ -300,7 +415,7 @@ def main():
     start = now - now % (BLOCK_H * 60)
     end = start + AHEAD_H * 60
     deadline = time.time() + BUDGET_S
-    blocks = {b: {"op": {}, "st": {}, "tr": []} for b in range(start // (BLOCK_H * 60), end // (BLOCK_H * 60))}
+    blocks = {b: {"op": {}, "st": {}, "tr": [], "via": {}} for b in range(start // (BLOCK_H * 60), end // (BLOCK_H * 60))}
     got, failed = {}, set()
     for fid, iso, who, url in FEEDS:
         path = os.path.join(local, fid + ".zip") if local else download(fid, url, deadline)
@@ -310,7 +425,7 @@ def main():
                 raise ValueError("no copy of it")
             if local:
                 small = os.path.join(tempfile.gettempdir(), f"strip-{fid}.zip")
-                strip(path, small)
+                strip(path, small, fid in URBAN)
                 path = small
             found = list(trains_of(path, start, end))
             if not found:
@@ -323,25 +438,68 @@ def main():
                 failed.add(iso)
         if n:
             print(f"{fid}: {n} trains")
-    covered = {}
-    for fid, (iso, who, found) in got.items():
-        if iso in failed:
-            continue         # part of the country would be missing: it is shown with estimates instead
+    # SNCF's own regional trains are in the Paris region's timetable as well
+    if "fr-idf" in got and "fr" in got:
+        iso, who, found = got["fr-idf"]
+        got["fr-idf"] = (iso, who, [f for f in found if "TER" not in f[0].upper().split()])
+    covered, track, pairs = {}, Track(), set()
+    got = {fid: g for fid, g in got.items() if g[0] not in failed}     # else part of the country would be missing
+    for iso, who, found in got.values():
         covered.setdefault(iso, []).append(who)
-        for op, label, dist, zero, pts in found:
+        for _, _, _, pts in found:
+            for p, q in zip(pts, pts[1:]):
+                a, b = track.node(p[2]), track.node(q[2])
+                if a != b:
+                    pairs.add((min(a, b), max(a, b)))
+    print(f"{len(track.at)} stations, {len(pairs)} pairs of them with a train between")
+    began = time.time()
+    track.build(pairs)
+    used, laid, day = set(), {}, {}
+    print(f"track worked out in {time.time() - began:.0f} s")
+    for iso, who, found in got.values():
+        for op, label, zero, pts in found:
+            # The same stops at the same times on another day need working out only once
+            nodes = [track.node(p[2]) for p in pts]
+            key = (id(pts),)
+            if key not in laid:
+                at, along = 0.0, [0.0]
+                for a, b in zip(nodes, nodes[1:]):
+                    if a != b:
+                        p = track.path(a, b)
+                        at += sum(km(track.at[x], track.at[y]) for x, y in zip(p, p[1:]))
+                        used.update((min(x, y), max(x, y)) for x, y in zip(p, p[1:]))
+                    along.append(at)
+                kept = thin([(p[0], None, d) for p, d in zip(pts, along)])
+                legs = []
+                for i, j in zip(kept, kept[1:]):
+                    w = [nodes[i]]
+                    for a, b in zip(nodes[i:j], nodes[i + 1:j + 1]):
+                        if a != b:
+                            w += track.path(a, b)[1:]
+                    legs.append(w)
+                laid[key] = (kept, legs, round(at))
+            kept, legs, dist = laid[key]
+            if len(kept) < 2 or dist < 1:
+                continue
             dep, arr = zero + pts[0][0], zero + pts[-1][0]
+            for b in range(int(max(dep, start) // 60), int(min(arr, start + 1440) // 60)):
+                day.setdefault(iso, [0] * 24)[b - start // 60] += 1 if b - start // 60 < 24 else 0
             for b in range(max(min(blocks), int(dep // (BLOCK_H * 60))), min(max(blocks), int(arr // (BLOCK_H * 60))) + 1):
                 B, t0 = blocks[b], b * BLOCK_H * 60
 
-                def st(name, place, named):
-                    k = (round(place[0] * 1e3), round(place[1] * 1e3))
-                    i = B["st"].setdefault(k, [len(B["st"]), ""])
-                    if named:
+                def st(node, name=""):
+                    i = B["st"].setdefault(node, [len(B["st"]), ""])
+                    if name:
                         i[1] = name
                     return i[0]
                 row = [B["op"].setdefault((op or who, iso), len(B["op"])), label, dist, round(dep - t0)]
-                for j, (t, name, place) in enumerate(pts):
-                    row += [round(t - pts[0][0]), st(name, place, j in (0, len(pts) - 1))]
+                for n, i in enumerate(kept):
+                    row += [round(pts[i][0] - pts[0][0]), st(nodes[i], pts[i][1] if i in (0, len(pts) - 1) else "")]
+                # The way between two kept stops, said once for every train in this file that makes the
+                # same hop (where two go by different lines, the first one's way is used for both)
+                for w in legs:
+                    if len(w) > 2 and (w[0], w[-1]) not in B["via"] and (w[-1], w[0]) not in B["via"]:
+                        B["via"][w[0], w[-1]] = [st(x) for x in w]
                 B["tr"].append(row)
     if not covered:
         sys.exit("No timetable could be used; keeping the last files")
@@ -351,9 +509,14 @@ def main():
     for b, B in blocks.items():
         with open(os.path.join(OUT, f"{b}.json"), "w") as fh:
             json.dump({"t0": b * BLOCK_H * 60, "op": [list(k) for k in B["op"]],
-                       "st": [[k[0], k[1], v[1]] if v[1] else [k[0], k[1]] for k, v in B["st"].items()], "tr": B["tr"]},
+                       "st": [[round(c * 1e3) for c in track.at[k]] + ([v[1]] if v[1] else []) for k, v in B["st"].items()],
+                       "via": list(B["via"].values()), "tr": B["tr"]},
                       fh, separators=(",", ":"), ensure_ascii=False)
             size += fh.tell()
+    with open(os.path.join(OUT, "rails.json"), "w") as fh:
+        json.dump({"lines": track.lines(used)}, fh, separators=(",", ":"))
+        print(f"rails.json: {fh.tell() >> 10} KB, {len(used)} joins")
+    print("average running at once, next 24 h:", {c: round(sum(h) / 24) for c, h in day.items()})
     running = {}
     B = blocks[min(blocks)]
     for r in B["tr"]:

@@ -29,6 +29,7 @@ Then open http://localhost:8000.
 | `scripts/fetch_flights.py` | Starting point for fetching live data from OpenSky |
 | `scripts/fetch_trains.py` | Trains by timetable: downloads open railway timetables and works out every train (daily, `trains.yml`) |
 | `scripts/build_trainlines.py` | Railway lines and estimated trains per country, for everywhere else (`site/data/trainlines.json`) |
+| `scripts/build_places.py` | Towns and cities for the journey planner (`site/data/places.json`) |
 | `.github/workflows/update.yml` | Ten-minute scheduled fetch and GitHub Pages deploy, for later |
 
 ## The CO2 model

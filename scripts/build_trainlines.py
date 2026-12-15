@@ -10,10 +10,11 @@ Lines: Natural Earth, 1:10m (public domain).
 
 Trains running at an average moment = passenger-km a year / (8,760 hours x passengers per train x
 average speed). Passenger-km are published for most countries (PKM below). Passengers per train and
-average speed including stops are assumptions, by region (LOAD, SPEED). Checked in December 2026
-against the real timetables of India, Italy and Morocco, the result was 1.3, 1.6 and 1.1 times too
-high, so it is divided by their (geometric) mean, 1.33 (CORRECTION). The counts are estimates, good to
-perhaps a factor of two, and the site says they are estimated. HOURS is how the number running varies
+average speed including stops are assumptions, by region (LOAD, SPEED). In Europe
+the count comes instead from a curve fitted to the real timetables of 17 countries (December 2026:
+36.7 x (billion passenger-km) ^ 0.786 trains at an average moment; 15 of the 17 are within 1.7 times
+of it), because small networks run many lightly loaded trains. Elsewhere the sum above came within
+1.35 times of the real timetables of India, Morocco and the USA. HOURS is how the number running varies
 through the day, local time, averaged over the same three timetables. Countries below about one
 train at a time get one, if they have a railway in regular use.
 """
@@ -43,11 +44,11 @@ PKM = {
     "CMR": 0.23, "SRB": 0.19, "NGA": 0.17, "SAU": 0.13, "KEN": 0.11, "AZE": 0.1, "IRQ": 0.1, "MNG": 0.09, "GAB": 0.09, "PER": 0.13,
     "ARM": 0.06, "MNE": 0.03, "MKD": 0.03, "MDA": 0.02, "KGZ": 0.02, "TJK": 0.02, "BIH": 0.02, "ZWE": 0.02, "BOL": 0.01, "ETH": 0.05,
 }
-EUROPE = "DEU FRA GBR ITA POL ESP CHE NLD AUT HUN SWE BEL CZE DNK ROU FIN PRT SVK NOR BGR IRL GRC SVN HRV LVA LTU LUX EST SRB MNE MKD MDA BIH".split()
+EUROPE = "DEU FRA GBR ITA POL ESP CHE NLD AUT HUN SWE BEL CZE DNK ROU FIN PRT SVK NOR BGR IRL GRC SVN HRV LVA LTU LUX EST SRB MNE MKD MDA BIH UKR BLR".split()
 # Passengers on an average train, and average speed in km/h with stops
 LOAD = {"CHN": 585, "IND": 1200, "JPN": 320, "RUS": 450, "KOR": 400, "PAK": 800, "BGD": 1000, "EGY": 900, "IDN": 500, "LKA": 500, **{c: 130 for c in EUROPE}}
 SPEED = {"CHN": 110, "IND": 45, "JPN": 50, "RUS": 55, "KOR": 60, "TWN": 60, **{c: 60 for c in EUROPE}}
-CORRECTION = 1.33
+FIT = (36.7, 0.786)
 HOURS = [0.56, 0.42, 0.38, 0.37, 0.4, 0.61, 0.94, 1.25, 1.32, 1.27, 1.15, 1.08, 1.08, 1.17, 1.21, 1.22, 1.28, 1.32, 1.36, 1.4, 1.33, 1.2, 0.94, 0.75]
 TOL = 0.025      # degrees: how far the drawn line may stray from the original
 MIN_KM = 12      # leave out fragments shorter than this
@@ -88,7 +89,8 @@ def main(src):
     res, total = {}, 0
     for iso, lines in sorted(out.items()):
         speed = SPEED.get(iso, 50)
-        n = max(1, round(PKM[iso] * 1e9 / (8760 * LOAD.get(iso, 350) * speed * CORRECTION)))
+        n = FIT[0] * PKM[iso] ** FIT[1] if iso in EUROPE else PKM[iso] * 1e9 / (8760 * LOAD.get(iso, 350) * speed)
+        n = max(1, round(n))
         total += n
         # Coordinates in hundredths of a degree, each point as the difference from the one before
         enc = []

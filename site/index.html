@@ -11,14 +11,14 @@
 <link rel="icon" href="favicon.svg?v=__V__" type="image/svg+xml">
 <link rel="icon" href="favicon-32.png?v=__V__" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=__V__">
-<meta name="theme-color" content="#2f5439">
+<meta name="theme-color" content="#12301d">
 <link rel="stylesheet" href="css/flags.css?v=__V__">
 <script>
-// ?embed=cruise shows just the live map with cruise ships only, for the frame on the Start page
-if (/[?&]embed=cruise\b/.test(location.search)) document.documentElement.classList.add('embed');
+// ?embed=cruise and ?embed=shipping show just the live map, with cruise ships or goods only, for the frames on the Start page
+if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElement.classList.add('embed');
 </script>
 <style>
-.embed body{background:var(--g)}
+.embed body{background:var(--map)}
 .embed header,.embed footer,.embed #splash,.embed [data-view]:not(#view-map),.embed #finding,.embed #figs,.embed .mapkey{display:none!important}
 .embed #view-map{padding:10px 0 4px}.embed #view-map .wrap{padding:0 10px;max-width:none}
 .embed .mapgrid{display:block;position:relative}.embed .mapgrid>div>p{display:none}
@@ -26,7 +26,7 @@ if (/[?&]embed=cruise\b/.test(location.search)) document.documentElement.classLi
 @media(min-width:760px){.embed .mapgrid:has(#panel:not(.closed) h3){display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}.embed .mapgrid:has(#panel:not(.closed) h3) #panel{margin-top:0}}.embed #panel:not(:has(h3)),.embed #panel.closed{display:none}
 </style>
 <style>
-:root{color-scheme:dark;--mono:"Twemoji Country Flags","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
+:root{color-scheme:dark;--bar:#12301d;--head:60px;--map:#212623;--mono:"Twemoji Country Flags","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
 
 /* Fonts: SquareFont (Bou Fonts) for the logo, titles and the daily game; JetBrains Mono (SIL Open
    Font Licence, see fonts/) for reading text. Characters SquareFont lacks (→, ₂) come from JetBrains Mono. */
@@ -55,8 +55,12 @@ button.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
 <body>
 
 <style>
-header{background:var(--g);color:var(--lime)}
-header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding-block:14px}
+/* The bar stays at the top as the page scrolls; --head is its height, for things that stick below it */
+header{background:var(--bar);color:var(--lime);position:sticky;top:0;z-index:60;box-shadow:0 1px 0 #ffffff14,0 6px 18px #0005}
+html{scroll-padding-top:calc(var(--head) + 12px)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding-block:8px}
+@media(max-width:1180px){header .wrap{flex-wrap:nowrap;gap:12px}header nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline-start:0;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);padding-inline-end:24px}header nav::-webkit-scrollbar{display:none}header nav a{white-space:nowrap;flex:none}}
+@media(max-width:560px){.brand{font-size:0!important;gap:0!important}}
 .brand{font:400 24px var(--display);font-synthesis:none;text-decoration:none;display:flex;align-items:center;gap:10px}
 .brand svg{width:26px;height:26px}
 nav{display:flex;flex-wrap:wrap;gap:4px;margin-inline-start:auto}
@@ -115,7 +119,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 </header>
 
 <style>
-#view-map{background:var(--g);color:var(--lime);padding-block:24px 28px}
+#view-map{background:var(--map);color:var(--lime);padding-block:24px 28px}
 #finding{max-width:900px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
 .seg{display:inline-flex;border:1px solid #4a7a57;border-radius:10px;overflow:hidden}
@@ -141,23 +145,23 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   /* On phones the vehicle details come straight after the map, before the notes on how it works */
   #view-map .mapgrid>div{display:contents}#view-map .mapgrid>div>p{order:3}#view-map #panel{order:2}}
 #map{width:100%;height:auto;display:block;background:transparent;border-radius:12px;touch-action:none;cursor:grab;position:relative}
-.mapwrap{position:relative;border-radius:12px;overflow:hidden;background:#24422d}
+.mapwrap{position:relative;border-radius:12px;overflow:hidden;background:#2b302d}
 .mapbase,.mapplanes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.mapwrap .hoverlabel{position:absolute;pointer-events:none;color:#fff;font:600 12px var(--mono);white-space:nowrap;transform:translateY(-100%);text-shadow:0 0 3px #1f3a27,0 0 3px #1f3a27,0 0 2px #1f3a27}
+.mapwrap .hoverlabel{position:absolute;pointer-events:none;color:#fff;font:600 12px var(--mono);white-space:nowrap;transform:translateY(-100%);text-shadow:0 0 3px #0d1a2b,0 0 3px #0d1a2b,0 0 2px #0d1a2b}
 #map .land{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5;vector-effect:non-scaling-stroke}
 #map .borders{fill:none;stroke:#5f8f6b;stroke-width:.6;stroke-dasharray:2 2;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .alldots{fill:none;stroke:#dcfce4;stroke-opacity:.38;stroke-width:2.2px;stroke-linecap:round;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .apdot.quiet{opacity:.75;stroke-width:.9}
-#map .apdot{fill:#1f3a27;stroke:var(--lime);stroke-width:1.2;pointer-events:none}
-#map .apdot.port{fill:var(--gold);stroke:#1f3a27;stroke-width:1}#map .aplabel.gone{transition:opacity .18s ease-out!important;transition-delay:0s!important}@media (prefers-reduced-motion:reduce){#map .aplabel{transition:none!important}}#map .aplabel.quiet{fill:#b9d6c1;font-weight:500}
-#map .aplabel{transition:opacity .45s ease;pointer-events:none;fill:var(--lime);font:600 10.5px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px;stroke-linejoin:round}
-#map .sphere{fill:#1f3a27}#map .grat{fill:none;stroke:#dcfce4;stroke-opacity:.12;stroke-width:.5}
+#map .apdot{fill:#0d1a2b;stroke:var(--lime);stroke-width:1.2;pointer-events:none}
+#map .apdot.port{fill:var(--gold);stroke:#0d1a2b;stroke-width:1}#map .aplabel.gone{transition:opacity .18s ease-out!important;transition-delay:0s!important}@media (prefers-reduced-motion:reduce){#map .aplabel{transition:none!important}}#map .aplabel.quiet{fill:#b9d6c1;font-weight:500}
+#map .aplabel{transition:opacity .45s ease;pointer-events:none;fill:var(--lime);font:600 10.5px var(--mono);paint-order:stroke;stroke:#0d1a2b;stroke-width:3px;stroke-linejoin:round}
+#map .sphere{fill:#0d1a2b}#map .grat{fill:none;stroke:#dcfce4;stroke-opacity:.12;stroke-width:.5}
 #map .emit circle{fill:#c9d6cc;pointer-events:none}#map .plane{transition:filter .15s;outline:none}#map .plane.hover{filter:url(#glow);stroke:#fff;stroke-width:1}#map .plane.sel{filter:url(#glow-sel);stroke:#4ade80;stroke-width:1.2}
-#map .hoverlabel{fill:#fff;font-family:var(--mono);font-weight:600;paint-order:stroke;stroke:#1f3a27;pointer-events:none}
+#map .hoverlabel{fill:#fff;font-family:var(--mono);font-weight:600;paint-order:stroke;stroke:#0d1a2b;pointer-events:none}
 #map .route{fill:none;stroke:var(--lime);stroke-width:.8;stroke-dasharray:3 2.5;stroke-opacity:.85}
 #map .end{fill:var(--lime)}
-#map .endlabel{fill:var(--lime);font:600 11px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px}
-.panel{background:var(--g2);border-radius:12px;padding:18px;position:relative}
+#map .endlabel{fill:var(--lime);font:600 11px var(--mono);paint-order:stroke;stroke:#0d1a2b;stroke-width:3px}
+.panel{background:#313936;border-radius:12px;padding:18px;position:relative}
 .panel.closed{display:none}
 .trees{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0 4px}.trees svg{width:18px;height:20px;fill:#7fc08f}
 .treeline{margin:10px 0 0}.treeline b{font-size:1.15em}
@@ -165,12 +169,13 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .panel-x:hover{background:#ffffff14}.panel h3{padding-right:36px}
 .panel h3{color:#fff}
 .estnote{color:#d9c48a;margin:.2em 0 .6em}
+.fbars{display:grid;gap:8px;margin:14px 0;font-size:14px}.fbars>div{display:grid;grid-template-columns:minmax(0,1fr) auto}.fbars i{grid-column:1/-1;grid-row:2;height:10px;border-radius:4px;background:var(--lime);margin-top:3px}
 .kv{display:grid;grid-template-columns:minmax(0,1fr) fit-content(60%);gap:6px 12px;margin:10px 0;font-size:15px}
 .kv dt{color:#b7d3be}.kv dd{margin:0;text-align:end;font-weight:600;overflow-wrap:break-word}
 .kv dt,.kv dd{padding:6px 0 0;border-top:1px solid rgba(220,252,228,.12)}
 .big{font:600 40px/1 var(--mono);color:#fff}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:#4a7a57;border-block:1px solid #4a7a57;margin-top:22px}
-.figs div{background:var(--g);padding:14px 4px}
+.figs div{background:var(--map);padding:14px 4px}
 .figs b{display:block;font:600 30px/1.1 var(--mono);color:#fff}
 .figs .hot b{color:var(--coral)}
 </style>
@@ -225,7 +230,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       </div>
     </article>
 
-    <p class="bridge">So what can one person do? Your choices count twice: once for the emissions themselves, and again because other people see them. <a href="https://www.nature.com/articles/s41558-024-01925-3" target="_blank" rel="noopener">People are more willing to act when they think others will too</a>. Here are five places where everyday choices make a real difference.</p>
+    <p class="bridge">So what can one person do? Your choices count twice: once for the emissions themselves, and again because other people see them. <a href="https://www.nature.com/articles/s41558-024-01925-3" target="_blank" rel="noopener">People are more willing to act when they think others will too</a>. Here are six places where everyday choices make a real difference.</p>
 
     <article class="sec">
       <div class="txt">
@@ -235,16 +240,16 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         <p>The rule of thumb, best first: walk or cycle, then train or coach, then bus, then car, then plane. It is a rule of thumb, not a law: the tool shows that a car with two or more people in it can beat a fairly empty local bus, and a coach is about as good as a train.</p>
       </div>
       <div class="tool" id="trip-tool">
-        <h3>Same trip, different ways</h3>
-        <div class="seg small-seg" role="group" aria-label="Trip">
-          <button data-km="75" aria-pressed="false">Edinburgh → Glasgow</button><button data-km="350" data-fly="297" aria-pressed="false">Edinburgh → Manchester</button><button data-km="650" data-fly="534" aria-pressed="true">Edinburgh → London</button>
+        <h3>Compare your journey</h3>
+        <div class="jp">
+          <div class="jpfields">
+            <div class="jpf"><label for="jp-from">From</label><input id="jp-from" value="Edinburgh" role="combobox" aria-expanded="false" aria-controls="jp-from-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul id="jp-from-list" role="listbox" aria-label="Places to start from" hidden></ul></div>
+            <div class="jpf"><label for="jp-to">To</label><input id="jp-to" value="London" role="combobox" aria-expanded="false" aria-controls="jp-to-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"><ul id="jp-to-list" role="listbox" aria-label="Places to go to" hidden></ul></div>
+          </div>
+          <button type="button" id="jp-swap" aria-label="Swap the two places"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3v13M6 16l-3-3M6 16l3-3M14 17V4M14 4l-3 3M14 4l3 3"/></svg></button>
         </div>
-        <label for="trip-km" class="small">Or set a distance: <b id="trip-kmv">650 km</b></label>
-        <input type="range" id="trip-km" min="5" max="1000" step="5" value="650">
-        <label for="trip-pp" class="small">People in the car: <b id="trip-ppv">1</b></label>
-        <input type="range" id="trip-pp" min="1" max="4" step="1" value="1">
-        <div class="tripbars" id="trip-bars"></div>
-        <p class="small">kg of CO₂ (and other greenhouse gases, as CO₂ equivalent) per person. Per passenger-km, from the UK government’s 2026 conversion factors: national rail 0.031, coach 0.039, average local bus 0.102, average car 0.166 shared between the people in it, domestic flight 0.229 (including the extra warming from contrails). Walking and cycling burn no fuel. For the named trips the flight is the straight line between airports (297 km to Manchester, 534 km to London), and everything else is the rounded distance by road; if you set a distance, it is the same for all.</p>
+        <div id="jp-out" aria-live="polite"></div>
+        <p class="small">For one person, one way, as CO₂ equivalent. For each km: train 0.031 kg in Britain and 0.019 kg elsewhere (the world average), coach 0.039, local bus 0.102, car 0.166 shared between the people in it, and plane 0.229 within the UK and 0.128 to 0.153 on other flights, which are longer and so emit less for each km. Flights count the extra warming from contrails. UK government 2026 figures, apart from trains abroad (International Energy Agency). Flights are the straight line; by road and rail is taken to be a fifth further.</p>
       </div>
     </article>
 
@@ -269,7 +274,22 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 
     <article class="sec">
       <div class="txt">
-        <h2>3. Refuse single-use plastic</h2>
+        <h2>3. Buy closer to home, and never by air</h2>
+        <p class="thought">“It’s only a small parcel.”</p>
+        <p>The same parcel can cross the world for a little CO₂ or a lot. What matters most is not how far it comes, but <b>how</b>. Flying 1 kg from Shenzhen to London emits about 8.6 kg of CO₂, more than eight times its own weight. Bringing it on a container ship, twice as far, emits about 0.3 kg. A lorry all the way from Istanbul emits about the same as the ship.</p>
+        <p>Something already in the UK beats them all: 300 km by lorry is about 0.03 kg, some 280 times less than flying it in. So buy from a shop or maker here when you can, second-hand best of all, and when something does have to come from abroad, don’t pay extra to have it sooner. That is usually what puts it on a plane.</p>
+        <p class="small">This is the journey only. Making a thing often emits far more than moving it, so the greenest parcel is the one you didn’t need.</p>
+      </div>
+      <div class="tool tool-map">
+        <iframe src="./?embed=shipping" title="Map comparing goods sent by air, by lorry across Europe and within the UK" loading="lazy"></iframe>
+        <div class="tripbars" style="margin-inline:4px"><div class="worst"><span>Flown from Shenzhen</span><i style="width:100%"></i><b>8.6 kg CO₂</b></div><div><span>Lorry from Istanbul</span><i style="width:3.500%"></i><b>0.30 kg CO₂</b></div><div><span>Ship from Shenzhen</span><i style="width:3.500%"></i><b>0.30 kg CO₂</b></div><div><span>Lorry from Milan</span><i style="width:1.600%"></i><b>0.13 kg CO₂</b></div><div class="best"><span>Within the UK</span><i style="width:.400%"></i><b>0.03 kg CO₂</b></div></div>
+        <p class="small">CO₂ from bringing a 1 kg parcel to the UK. The cargo planes are the real ones in the air now; the lorries are examples on main roads, as nobody publishes where real ones are. Per tonne-km, from the <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026" target="_blank" rel="noopener">UK government’s 2026 figures</a>: long-haul air freight 0.899 kg (counting contrails), average lorry 0.104, container ship 0.016. Distances: 9,600 km by air and 18,400 km by sea from Shenzhen, 2,900 km by road from Istanbul and 1,300 km from Milan. The van to your door is left out.</p>
+      </div>
+    </article>
+
+    <article class="sec">
+      <div class="txt">
+        <h2>4. Refuse single-use plastic</h2>
         <p class="thought">“I recycle, so it’s fine.”</p>
         <p>Plastic is made from oil and gas, and making it is where most of its climate damage happens. <a href="https://www.oecd.org/en/publications/global-plastics-outlook_de747aef-en/full-report/component-5.html" target="_blank" rel="noopener">Plastics produced 3.4% of global greenhouse gas emissions in 2019, 90% of it from production and conversion from fossil fuels</a>, and world production doubled between 2000 and 2019 to <a href="https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html" target="_blank" rel="noopener">460 million tonnes</a>.</p>
         <p>Recycling helps, but far less than most people think. Guess, then see. The plastic you never buy is the only kind that is never made: carry a bottle and a cup, say no to bags and plastic-wrapped fruit, and buy refills.</p>
@@ -302,7 +322,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 
     <article class="sec">
       <div class="txt">
-        <h2>4. Think twice about cruises</h2>
+        <h2>5. Think twice about cruises</h2>
         <p class="thought">“It’s just a slow way to holiday.”</p>
         <p>A cruise feels slow and gentle, but per passenger it is one of the most polluting ways to travel. Even a large, modern ship emits <a href="https://theicct.org/cruise-the-seas-or-cruise-down-the-road-a-fresh-look-at-vacation-emissions-jun25" target="_blank" rel="noopener">about 317 g of CO₂ per passenger for every nautical mile</a>, more than flying the same trip.</p>
         <p>They foul the air too. <a href="https://transportenvironment.org/uploads/files/2023-Cruise-ship-study.pdf" target="_blank" rel="noopener">Europe’s 218 cruise ships emitted more sulphur oxides in 2022 than a billion cars</a>, 4.4 times as much as every car in Europe. Gas-powered ships leak methane, a far stronger warming gas: <a href="https://www.which.co.uk/news/article/europes-most-polluting-cruise-lines-revealed-aErcC4S3Z1W0" target="_blank" rel="noopener">Europe’s LNG cruise ships emitted as much methane as 62,000 cows</a> in 2022.</p>
@@ -311,11 +331,12 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       <div class="tool tool-map">
         <iframe src="./?embed=cruise" title="Live map of cruise ships and their emissions" loading="lazy"></iframe>
         <script>
-        // The cruise map frame grows to fit its content, so a ship's details sit below the map instead of covering it
+        // The map frames (cruises, shipping) grow to fit their content, so a ship's details sit below the map instead of covering it
         addEventListener('message', e => {
           if (e.origin !== location.origin || !e.data || e.data.type !== 'overhead-embed-height') return;
-          // While a ship's details are open, the cruise section goes full width (text above, map below)
-          const f = document.querySelector('.tool-map iframe'), sec = f.closest('.sec'), was = sec.classList.contains('wide');
+          const f = [...document.querySelectorAll('.tool-map iframe')].find(f => f.contentWindow === e.source); if (!f) return;
+          // While a ship's details are open, its section goes full width (text above, map below)
+          const sec = f.closest('.sec'), was = sec.classList.contains('wide');
           f.style.height = e.data.h + 'px';
           sec.classList.toggle('wide', !!e.data.panel);
           if (e.data.panel && !was) setTimeout(() => f.closest('.tool').scrollIntoView({ block: 'start', behavior: 'smooth' }), 320);
@@ -327,7 +348,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 
     <article class="sec">
       <div class="txt">
-        <h2>5. Eat less meat, or none</h2>
+        <h2>6. Eat less meat, or none</h2>
         <p class="thought">“One burger won’t make a difference.”</p>
         <p>Food is a third of the world’s greenhouse gas emissions: about <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10365988" target="_blank" rel="noopener">18 billion tonnes of CO₂ equivalent, 34% of the total, in 2015</a>. And what is on the plate matters far more than where it came from. Getting 100 g of protein from peas emits about <a href="https://ourworldindata.org/less-meat-or-sustainable-meat" target="_blank" rel="noopener">0.4 kg of CO₂ equivalent; from beef, about 35 kg, nearly 90 times as much</a>. Lamb comes next, at around 20 kg.</p>
         <p>A study of 55,504 people in the UK compared what real vegans, vegetarians, fish-eaters and meat-eaters eat. <a href="https://pubmed.ncbi.nlm.nih.gov/37474804/" target="_blank" rel="noopener">Vegans’ diets had a quarter of the greenhouse gas emissions of high meat-eaters’</a>, and people who ate a little meat (under 50 g a day) had about half the emissions of high meat-eaters. You don’t have to go all the way: swapping beef and lamb for anything else is the biggest single step.</p>
@@ -371,8 +392,8 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .sec a,.bridge a,.srcs a{color:var(--lime);text-decoration-color:var(--coral);text-underline-offset:3px}
 .thought{font-style:italic;color:var(--mute);font-size:18px;margin:-4px 0 12px}
 .bridge{font-size:clamp(17px,1.8vw,21px);max-width:60ch;margin:clamp(20px,4vw,40px) 0 0}
-.tool{background:var(--card);border-radius:14px;padding:clamp(16px,2.4vw,24px);position:sticky;top:12px}
-@media(max-width:860px){.tool{position:static}}#gap-tool{position:static}
+.tool{background:var(--card);border-radius:14px;padding:clamp(16px,2.4vw,24px);position:sticky;top:calc(var(--head) + 12px)}
+@media(max-width:860px){.tool{position:static}}#gap-tool,#plastic-tool{position:static}
 .txt h3{margin:22px 0 8px}.facts3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}.facts3>div{background:var(--card);border-radius:12px;padding:12px 14px;font-size:14px}.facts3 b{display:block;font-family:var(--display);font-weight:400;font-size:32px;line-height:1.1;color:var(--coral)}
 .tool h3{margin-bottom:8px}
 .tool input[type=range]{padding:0;min-height:32px;accent-color:var(--coral);border:0;background:transparent}
@@ -384,6 +405,18 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .small-seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.small-seg button{min-height:38px;font-size:14px;padding:0 12px}
 .small-seg button[aria-pressed=true]{background:var(--lime);color:#10201b;border-color:var(--lime)}
 .dietline{font-size:16px;margin:10px 0}.dietline b{color:var(--coral);font-size:1.25em}
+.jp{display:flex;align-items:center;background:var(--bg);border:1px solid #5d6b61;border-radius:12px;position:relative;padding-inline-end:10px}
+.jpfields{flex:1}.jpf{position:relative;display:grid;grid-template-columns:1fr;padding:9px 12px 9px 40px}.jpf+.jpf{border-top:1px solid #4a564e}
+.jpf::before{content:"";position:absolute;left:15px;top:50%;width:11px;height:11px;margin-top:-6px;border-radius:50%;border:2.5px solid var(--lime);background:var(--bg);box-sizing:border-box;z-index:1}.jpf+.jpf::before{background:var(--coral);border-color:var(--coral)}
+.jpf:first-child::after{content:"";position:absolute;left:19.500px;top:calc(50% + 6px);height:calc(100% - 10px);border-left:2px dotted #8a9a8e}
+.jpf label{font-size:12px;color:var(--mute)}.jpf input{border:0;background:transparent;color:var(--ink);font-weight:700;font-size:18px;padding:0;min-height:28px;width:100%}.jpf input:focus{outline:none}.jpf:focus-within{box-shadow:inset 0 0 0 2px var(--coral);border-radius:10px}
+#jp-swap{width:44px;height:44px;padding:0;border-radius:50%;flex:none;display:grid;place-items:center}#jp-swap svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.800;stroke-linecap:round;stroke-linejoin:round}
+.jpf ul{position:absolute;left:8px;right:-46px;top:calc(100% + 2px);z-index:20;margin:0;padding:6px;list-style:none;background:#2a322d;border:1px solid #5d6b61;border-radius:10px;box-shadow:0 10px 26px #0008;max-height:300px;overflow:auto}
+.jpf li{display:grid;grid-template-columns:1.6em minmax(0,auto) minmax(0,1fr);gap:8px;align-items:baseline;padding:9px 8px;border-radius:7px;cursor:pointer}.jpf li small{color:var(--mute);font-size:12px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jpf li[aria-selected=true],.jpf li[role=option]:hover{background:#45524a}.jpf li.none{display:block;cursor:default;color:var(--mute)}
+#jp-out{margin:14px 0 4px;display:grid;gap:8px}
+.jprow{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--bg);border-radius:10px;padding:10px 12px;border-left:4px solid transparent}.jprow.best{border-color:var(--ok)}.jprow.worst{border-color:var(--coral)}
+.jprow svg{width:24px;fill:none;stroke:var(--lime);stroke-width:1.600;stroke-linecap:round;stroke-linejoin:round}.jpname{font-weight:700;margin-inline-end:8px}.jpname em{font:600 11px var(--mono);background:var(--ok);color:#0c2114;border-radius:99px;padding:2px 8px;margin-inline-start:4px;white-space:nowrap}
+.jprow small{color:var(--mute);font-size:12px}@media(max-width:560px){.jprow div small{display:block}}.jprow i{display:block;height:6px;border-radius:3px;background:var(--lime);margin-top:6px;transition:width .4s}.jprow.worst i{background:var(--coral)}.jprow.best i{background:var(--ok)}.jprow>b{text-align:right;font-size:20px;line-height:1.1;white-space:nowrap}.jprow>b small{display:block;font-weight:400}.jpline{margin:6px 0 0}
 .tripbars{display:grid;gap:7px;margin:12px 0}
 .tripbars>div{display:grid;grid-template-columns:7.5em minmax(0,1fr) 7.4em;gap:10px;align-items:center;font-size:14px}
 .tripbars i{display:block;height:18px;border-radius:4px;background:var(--lime);transition:width .5s ease;min-width:2px}
@@ -391,14 +424,14 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .tripbars b{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .vans{display:flex;flex-wrap:wrap;gap:6px;min-height:76px;margin:14px 0 4px;align-content:flex-start}
 .vans svg{width:44px;height:30px;transition:opacity .4s,transform .4s}.vans svg.gone{opacity:.12;transform:translateY(4px)}
-.shiptrees{display:grid;justify-content:space-between;row-gap:6px;column-gap:6px;min-height:0}.shiptrees svg{width:30px;height:34px;fill:#7fc08f}
+.shiptrees{display:block;position:relative;height:clamp(240px,30vw,300px);border-radius:10px;background:linear-gradient(#24382b,#2c4a35);overflow:hidden}.bigline b{flex:none}.shiptrees{container-type:inline-size}.shiptrees svg{position:absolute;--tw:clamp(21px,6.6cqi,34px);width:calc(var(--tw)*var(--s));height:calc(var(--tw)*1.12*var(--s));margin:calc(var(--tw)*-1*var(--s)) 0 0 calc(var(--tw)*-.5*var(--s))}.shiptrees svg.gone{opacity:0;transform:scale(.3);transform-origin:50% 100%}
 .bigline{display:flex;align-items:baseline;gap:10px;margin:6px 0}.bigline b{font-size:40px;color:var(--coral)}.bigline span{font-size:14px;color:var(--mute)}
 .dots{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:14px 0;max-width:340px}
 .dots i{aspect-ratio:1;border-radius:50%;background:#55705d;transition:background .5s,transform .5s}
 .legend{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:4px;font-size:14px}.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
 .informed{border:0;padding:0;margin:12px 0 0}.informed legend{padding:0;margin-bottom:8px}.informed .seg{border:0}.informed .seg label{cursor:pointer;min-height:38px;display:flex;align-items:center;font-size:14px;padding:0 12px;border:1px solid #4a7a57;border-radius:10px;color:var(--lime)}.informed input{position:absolute;opacity:0;pointer-events:none}.informed .seg label span{display:block}.informed .seg label:has(input:checked){background:var(--lime,#dcfce4);color:#1f3a27}.informed .seg label:has(input:focus-visible){outline:2px solid var(--coral)}
 .sec.wide{grid-template-columns:minmax(0,1fr)}.sec.wide .txt p{max-width:none}.sec.wide .tool{position:static}
-.tool-map{padding:10px}.tool-map iframe{width:100%;height:clamp(420px,62vh,640px);transition:height .25s;border:0;border-radius:10px;display:block;background:var(--g)}
+.tool-map{padding:10px}.tool-map iframe{width:100%;height:clamp(420px,62vh,640px);transition:height .25s;border:0;border-radius:10px;display:block;background:var(--map)}
 .tool-map .small{margin:8px 4px 2px}
 .ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.btnlink.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
 .srcs{margin-top:28px;font-size:14px;color:var(--mute)}.srcs ol{padding-left:22px}.srcs li{margin:5px 0}
@@ -411,6 +444,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       <div class="seg" role="group" aria-label="Map projection" hidden>
         <button id="p-ee" aria-pressed="false">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="true">3D globe</button>
       </div>
+      <div class="seg" id="freight-seg" role="group" aria-label="How the goods travel" hidden><button data-way="air" aria-pressed="true">By air</button><button data-way="road" aria-pressed="false">By land</button><button data-way="home" aria-pressed="false">Within the UK</button></div><span class="small" id="freight-note" style="color:#b4c4ba" hidden></span>
       <div class="mapkey" role="group" aria-label="What the map shows">
         <div class="keygroup" role="group" aria-labelledby="kg-planes">
           <span class="chipgroup" id="kg-planes">Planes</span>
@@ -514,12 +548,12 @@ input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border-radius
   100%{transform:translateY(0) rotateX(0)}}
 @keyframes tilekids{0%,50%{opacity:0}50.1%,100%{opacity:1}}
 canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:50}
-#game-map{width:100%;height:auto;display:block;margin-top:12px;border-radius:12px;background:#24422d;cursor:grab;touch-action:none}#game-map:active{cursor:grabbing}
-#game-map .sea{fill:#1f3a27}#game-map .gland{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5}
+#game-map{width:100%;height:auto;display:block;margin-top:12px;border-radius:12px;background:#2b302d;cursor:grab;touch-action:none}#game-map:active{cursor:grabbing}
+#game-map .sea{fill:#0a1a33}#game-map .gland{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5}
 #game-map .garrow{fill:none;stroke:#e8a3c9;stroke-width:2.5;stroke-linecap:round}#game-map .ghead{fill:#e8a3c9}
 #game-map .groute{fill:none;stroke:#dcfce4;stroke-width:1;stroke-dasharray:4 3}
-#game-map circle{stroke:#1f3a27;stroke-width:2}.gorigin{fill:#dcfce4}.gdir{fill:#e8a3c9;font:700 11px var(--mono);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#1f3a27;stroke-width:3px;stroke-linejoin:round}.gbad{fill:var(--coral)}.gmid{fill:var(--mid)}.gok,.ganswer{fill:var(--ok)}
-#game-map .glabel{fill:#fff;font:600 12px var(--mono);paint-order:stroke;stroke:#1f3a27;stroke-width:3px}
+#game-map circle{stroke:#0d1a2b;stroke-width:2}.gorigin{fill:#dcfce4}.gdir{fill:#e8a3c9;font:700 11px var(--mono);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0d1a2b;stroke-width:3px;stroke-linejoin:round}.gbad{fill:var(--coral)}.gmid{fill:var(--mid)}.gok,.ganswer{fill:var(--ok)}
+#game-map .glabel{fill:#fff;font:600 12px var(--mono);paint-order:stroke;stroke:#0d1a2b;stroke-width:3px}
 
 .combo{position:relative}
 .opts{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;max-height:280px;overflow-y:auto;box-shadow:0 8px 24px #0004}
@@ -766,6 +800,9 @@ ol li{margin-bottom:6px}
       <tr><td><b>Your postcode</b>, if you type it into the MP letter.</td>
         <td>To look up your constituency and your MP's name and email address, to put at the end of your letter, and to open WriteToThem at your MP's form if you choose to use it. It is not stored or counted by this site.</td>
         <td><a href="https://postcodes.io/about">postcodes.io</a> (for the constituency), the <a href="https://members-api.parliament.uk/">UK Parliament</a> (for the MP) and, only if you click through, <a href="https://www.writetothem.com/about-privacy">WriteToThem</a>.</td><td>Not kept by this site.</td></tr>
+      <tr><td><b>Places you type</b> into the journey planner.</td>
+        <td>To find UK towns, villages and postcodes. The journey itself is worked out on your device and not stored or counted.</td>
+        <td><a href="https://postcodes.io/about">postcodes.io</a>.</td><td>Not kept by this site.</td></tr>
     </table>
     <p>The MP letter never passes through this site. "Email my MP" opens your own email app with the letter, your name and your address filled in, and nothing is sent until you press send there. If you choose Gmail or Outlook.com instead, the letter is handed to Google or Microsoft when their page opens. Your name and address are not stored by this site, even in your browser. <a href="https://www.writetothem.com/about-privacy">WriteToThem</a> has its own privacy policy.</p>
 
@@ -849,7 +886,7 @@ ol li{margin-bottom:6px}
       <p><b>Airliners and cargo planes</b> use the UK government's official <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026">2026 conversion factors</a> from the Department for Energy Security and Net Zero. Each flight is classed as UK domestic, short-haul or long-haul to or from the UK (split at 3,700 km), or international, and the matching factor is multiplied by the great-circle distance between the airports. Per passenger: 0.229 kg of CO₂ per km for UK domestic flights, 0.128 short-haul, 0.153 long-haul and 0.143 international. Per tonne of cargo: 4.604 kg of CO₂ per km on UK domestic flights, 1.278 short-haul and 0.899 long-haul or international. These include the extra warming from contrails (the white vapour trails planes leave high in the sky, which trap heat) and other non-CO₂ effects, which adds about 70% to aviation's impact compared with CO₂ alone in the government's method. That extra warming is counted as the amount of CO₂ that would cause the same warming (scientists call this CO₂ equivalent), so every figure on this site can be read as CO₂ emitted. The total for a whole flight multiplies the per-passenger figure by the passengers on board (83.6% of seats, the <a href="https://www.iata.org/en/pressroom/2026-releases/2026-01-29-02/">worldwide average for 2025</a> according to IATA) or the cargo carried (assumed to be 70% of maximum payload). Seats and payload are typical for each type of aircraft, so totals for whole flights are approximate; the figures per passenger and per tonne do not depend on them.</p>
       <p><b>Private jets</b> have no official factor, so the site uses a deliberately low estimate and says "at least": CO₂ from fuel only (no non-CO₂ warming), using the average fuel burn published by the aviation data firm Conklin &amp; de Decker for each model, or for a thriftier similar one where a model is not listed, at the aircraft's fastest cruise speed, shared between 4.7 passengers, the average on private flights that carry anyone, according to Transport &amp; Environment. The 41% of private flights that fly empty are left out, so the true figure per passenger is higher.</p>
       <p><b>Cruise ships</b> are shown on their published itineraries: each is placed between ports by the clock, so its position is an estimate from the schedule, not tracked live. Their figures are also a deliberately low estimate labelled "at least": 317 g of CO₂ per passenger per nautical mile, the figure the ICCT gives for <i>Anthem of the Seas</i>, a large, modern ship burning heavy fuel oil, from verified 2023 EU emissions data. Other large ships emit far more: the Which? figures for <i>Norwegian Epic</i> and <i>Disney Dream</i> work out at about 490 g and 590 g per passenger with every berth full. The totals assume every berth is full and count no fuel burned in port and no methane, which gas-powered ships leak. Sea distances follow shipping lanes around the coast, not a straight line. Even on these generous numbers, a cruise emits more per passenger than flying the same trip.</p>
-      <p><b>Trains</b> are placed by their published timetables in countries that make them openly available. Everywhere else the number running is an estimate: the passenger-kilometres travelled by rail in a year, divided by a typical number of passengers on a train, a typical speed and the hours in a year, then spread along the country's real railway lines and through the day. Checked against the timetables of India, Italy and Morocco, this came out about a third too high, so it is scaled down to match. Expect it to be right to within a factor of two. Emissions are 0.031 kg of CO₂ per passenger-km in Britain, the government's figure, and 0.019 kg elsewhere, the world average.</p>
+      <p><b>Trains</b> are placed by their published timetables in countries that make them openly available. The rails they run on are worked out from the same timetables, station to station. Everywhere else the number running is an estimate. In Europe it comes from a curve fitted to the real timetables of 17 countries against how far people there travel by train. Elsewhere it is the passenger-kilometres travelled in a year, divided by a typical number of passengers on a train, a typical speed and the hours in a year, which came close to the real timetables of India, Morocco and the United States. The trains are then spread along the country's real railway lines and through the day. Expect it to be right to within a factor of two. Emissions are 0.031 kg of CO₂ per passenger-km in Britain, the government's figure, and 0.019 kg elsewhere, the world average.</p>
       <p class="small">Private aircraft on the live map are business jets only: private propeller planes are left out. Some business jets fly as air ambulances or for governments, and cannot be told apart. The 4.7 passengers and 41% empty flights come from European data. Aircraft positions come from the OpenSky Network, which sees only aircraft in range of its volunteers' receivers, so the map shows fewer planes than are really flying.</p>
     </div>
     <section class="srclist" id="sources" aria-labelledby="src-h">
@@ -921,7 +958,7 @@ ol li{margin-bottom:6px}
       <h4>Map and game data</h4>
       <ul>
         <li>Train timetables: <span id="src-trains">the operators named on the live map</span>, found through the <a href="https://mobilitydatabase.org/" target="_blank" rel="noopener">Mobility Database</a>. Positions are worked out from the timetable, not tracked.</li>
-        <li><a href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/railroads/" target="_blank" rel="noopener">Natural Earth</a> (public domain): railway lines. Passenger-kilometres by country, used to estimate trains where no timetable is open: International Union of Railways and OECD, via <a href="https://ourworldindata.org/grapher/railways-passengers-carried-passenger-km" target="_blank" rel="noopener">Our World in Data</a>, and <a href="https://en.wikipedia.org/wiki/List_of_countries_by_rail_usage" target="_blank" rel="noopener">national figures listed by Wikipedia</a>.</li>
+        <li><a href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/railroads/" target="_blank" rel="noopener">Natural Earth</a> (public domain): railway lines, and the towns and cities in the journey planner. UK places: <a href="https://postcodes.io/" target="_blank" rel="noopener">postcodes.io</a> (Ordnance Survey Open Names). Passenger-kilometres by country, used to estimate trains where no timetable is open: International Union of Railways and OECD, via <a href="https://ourworldindata.org/grapher/railways-passengers-carried-passenger-km" target="_blank" rel="noopener">Our World in Data</a>, and <a href="https://en.wikipedia.org/wiki/List_of_countries_by_rail_usage" target="_blank" rel="noopener">national figures listed by Wikipedia</a>.</li>
         <li>World average for rail, 19 g of CO₂ equivalent per passenger-km: International Energy Agency, as <a href="https://support.google.com/travel/answer/13571996" target="_blank" rel="noopener">cited by Google</a>.</li>
         <li><a href="https://opensky-network.org/" target="_blank" rel="noopener">OpenSky Network</a>: live aircraft positions and aircraft types, with routes from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a>.</li>
         <li><a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a> (public domain). Airport names, codes and locations: every airport with an IATA code, plus large and medium airports without one (9,663 in total).</li>

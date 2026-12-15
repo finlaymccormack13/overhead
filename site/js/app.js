@@ -6,7 +6,7 @@ const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, 
 // A figure described as "at least" is rounded down, never up
 const atLeastFmt = (n, d = 1) => fmt(Math.floor(n * 10 ** d + 1e-9) / 10 ** d, d);
 const timesFmt = n => atLeastFmt(n, n < 10 ? 1 : 0);
-const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', ships: '#5fd3c4', trains: '#c4a7ff', other: '#8aa894' };
+const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', ships: '#5fd3c4', trains: '#c4a7ff', road: '#ffb27a', home: '#7fe0a0', other: '#8aa894' };
 const CAT_NAME = { airline: 'Passenger plane', cargo: 'Cargo plane', private: 'Private plane', cruise: 'Cruise ship', other: 'Unidentified aircraft' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -89,7 +89,7 @@ const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true')
 const gPlanes = root.append('g');
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
 // The grey "other aircraft" (unidentified, or with no emissions estimate) start switched off
-const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : { airline: true, cargo: true, private: true, cruise: false, other: false, ships: true, trains: true };
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : EMBED === 'shipping' ? { cargo: true, road: false, home: false } : { airline: true, cargo: true, private: true, cruise: false, other: false, ships: true, trains: true };
 
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
@@ -246,7 +246,7 @@ const baseCanvas = document.createElement('canvas');
 baseCanvas.className = 'mapbase'; baseCanvas.setAttribute('aria-hidden', 'true');
 { const node = svg.node(), wrap = document.createElement('div'); wrap.className = 'mapwrap'; node.before(wrap); wrap.append(baseCanvas, node); }
 const bctx = baseCanvas.getContext('2d');
-const BASE = { bg: '#24422d', sea: '#1f3a27', land: '#3f6b4b', coast: '#5f8f6b', grat: 'rgba(220,252,228,.12)', dot: 'rgba(220,252,228,.38)' };
+const BASE = { bg: '#2b302d', sea: '#0a1a33', land: '#3f6b4b', coast: '#5f8f6b', grat: 'rgba(220,252,228,.12)', dot: 'rgba(220,252,228,.38)' };
 // Flat maps: each shape is turned into a Path2D once per projection, then just redrawn at the
 // current zoom; the airport dots are projected once and only culled to the window each frame
 let flatCache = null;
@@ -358,6 +358,74 @@ function laneAxis(hoursAt, i, j, h, cell) {
   near.sort((a, b) => b - a);
   return { deg: 90 - 0.5 * Math.atan2(2 * xy, xx - yy) * 180 / Math.PI, port: h > 2.5 * (near[1] || 0) };
 }
+/* ---------- Rails ----------
+   The railway the trains run on. Where trains come from timetables it is worked out from the
+   timetables themselves (data/trains/rails.json, see scripts/fetch_trains.py); elsewhere it is
+   Natural Earth's railway lines. Trains move along exactly these lines. The Start page's shipping map
+   uses the same drawing for its lorry routes. Painted on the base map, so it only costs anything when
+   the map moves; places are projected by hand here because d3 would take too long over 60,000 points. */
+let NET = [];
+const NET_LOOK = { line: '#b9a6ee', bed: '#4b4468', sleeper: '#d9cdfa' };
+function netLine(pts) {
+  const n = pts.length, v = new Float32Array(n * 3), ll = new Float32Array(n * 2);
+  let x = 0, y = 0, z = 0;
+  pts.forEach((p, i) => { const u = unitVec(p[0], p[1]); v.set(u, i * 3); ll.set(p, i * 2); x += u[0]; y += u[1]; z += u[2]; });
+  const h = Math.hypot(x, y, z) || 1, c = [x / h, y / h, z / h];
+  let cos = 1; for (let i = 0; i < n; i++) cos = Math.min(cos, v[i * 3] * c[0] + v[i * 3 + 1] * c[1] + v[i * 3 + 2] * c[2]);
+  return { v, ll, c, r: Math.acos(Math.max(-1, cos)), n };
+}
+function drawNet(c, t, px) {
+  if (!NET.length || !(shown.trains || shown.road || shown.home)) return;
+  const zl = zoomLevel(), near = 1.5 * px, globe = mode === 'globe', vc = globe ? viewCircle() : null, out = new Path2D();
+  const rot = projection.rotate(), R = projection.scale(), [tx, ty] = projection.translate();
+  const l0 = -rot[0] * Math.PI / 180, f0 = -rot[1] * Math.PI / 180;
+  const E = [-Math.sin(l0), Math.cos(l0), 0], N = [-Math.sin(f0) * Math.cos(l0), -Math.sin(f0) * Math.sin(l0), Math.cos(f0)], C = unitVec(-rot[0], -rot[1]);
+  const lim = globe ? (vc ? vc.r : Math.PI / 2) : 0;
+  // On the flat maps the places are worked out once, unturned: turning the map only slides each one
+  // sideways, by an amount that depends on its latitude
+  if (!globe && drawNet.key !== projection) {
+    projection.rotate([0, 0]);
+    for (const l of NET) {
+      l.x = new Float32Array(l.n); l.y = new Float32Array(l.n); l.per = new Float32Array(l.n);
+      for (let i = 0; i < l.n; i++) { const a = projection([0, l.ll[i * 2 + 1]]), b = projection([90, l.ll[i * 2 + 1]]); l.per[i] = (b[0] - a[0]) / 90; l.y[i] = a[1]; l.x[i] = a[0]; }
+    }
+    projection.rotate(rot); drawNet.key = projection;
+  }
+  const x0 = -t.x / t.k, x1 = x0 + W / t.k, y0 = -t.y / t.k, y1 = y0 + H / t.k;
+  for (const l of NET) {
+    let on = false, lx = 0, ly = 0, waiting = false, wl = 0;
+    if (globe) {
+      const d = l.c[0] * C[0] + l.c[1] * C[1] + l.c[2] * C[2];
+      if (Math.acos(Math.max(-1, Math.min(1, d))) > lim + l.r) continue;
+    }
+    for (let i = 0; i < l.n; i++) {
+      let x, y, ok;
+      if (globe) {
+        const a = l.v[i * 3], b = l.v[i * 3 + 1], e = l.v[i * 3 + 2];
+        ok = a * C[0] + b * C[1] + e * C[2] > 0.01;
+        x = tx + R * (a * E[0] + b * E[1]); y = ty - R * (a * N[0] + b * N[1] + e * N[2]);
+      } else {
+        let lon = l.ll[i * 2] + rot[0]; lon = lon > 180 ? lon - 360 : lon < -180 ? lon + 360 : lon;
+        ok = !(i && Math.abs(lon - wl) > 180); wl = lon;   // a line crossing the edge of the map is cut there
+        x = l.x[i] + lon * l.per[i]; y = l.y[i];
+        if (i === 0 && (y > y1 + 60 || y < y0 - 60)) break;
+        if (!ok) { out.moveTo(x, y); lx = x; ly = y; on = true; continue; }
+      }
+      if (!ok) { on = false; continue; }
+      if (!on) { out.moveTo(x, y); on = true; lx = x; ly = y; waiting = false; continue; }
+      if (i < l.n - 1 && Math.abs(x - lx) < near && Math.abs(y - ly) < near) { waiting = true; continue; }
+      out.lineTo(x, y); lx = x; ly = y;
+    }
+  }
+  c.lineJoin = 'round';
+  if (zl > 14) {   // close up: a track bed with sleepers
+    c.strokeStyle = NET_LOOK.bed; c.lineWidth = 3.4 * px; c.stroke(out);
+    c.strokeStyle = NET_LOOK.sleeper; c.globalAlpha = 0.75; c.lineWidth = 1.8 * px; c.setLineDash([1.6 * px, 3.4 * px]); c.stroke(out); c.setLineDash([]);
+  } else {
+    c.strokeStyle = NET_LOOK.line; c.globalAlpha = Math.min(0.75, 0.3 + 0.07 * zl); c.lineWidth = (zl < 2 ? 0.6 : zl < 6 ? 0.8 : 1.1) * px; c.stroke(out);
+  }
+  c.globalAlpha = 1;
+}
 function drawLanes(c, t, px) {
   if (!LANES || !shown.ships) return;
   const cellRad = LANES.cell * Math.PI / 180;
@@ -411,12 +479,12 @@ function drawCanvas() {
     const gp = d3.geoPath(projection, c), [tx, ty] = projection.translate(), R = projection.scale();
     // The globe's shading, as the old SVG gradient: centred 38% across and 32% down, 70% wide
     const grad = c.createRadialGradient(tx - R + 0.76 * R, ty - R + 0.64 * R, 0, tx - R + 0.76 * R, ty - R + 0.64 * R, 1.4 * R);
-    grad.addColorStop(0, '#2c5a3a'); grad.addColorStop(1, '#132a1b');
+    grad.addColorStop(0, '#12305c'); grad.addColorStop(1, '#050d1d');
     c.beginPath(); gp({ type: 'Sphere' }); c.fillStyle = grad; c.fill();
     c.beginPath(); gp(graticule); c.strokeStyle = BASE.grat; c.lineWidth = 0.5 / t.k; c.stroke();
     if (baseGeo && baseGeo.land) { c.beginPath(); gp(baseGeo.land); c.fillStyle = BASE.land; c.fill(); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(); }
     if (baseGeo && baseGeo.borders) { c.beginPath(); gp(baseGeo.borders); c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(); c.setLineDash([]); }
-    drawLanes(c, t, px);
+    drawLanes(c, t, px); drawNet(c, t, px);
     if (wantDots) {
       const onScreen = viewTest(viewCircle()); dots = [];
       for (const a of M.AIRPORTS) if (onScreen(a)) { const p = projection([a.lon, a.lat]); if (p) dots.push(p); }
@@ -426,7 +494,7 @@ function drawCanvas() {
     c.fillStyle = BASE.sea; c.fill(f.sphere);
     if (f.land) { c.fillStyle = BASE.land; c.fill(f.land); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(f.land); }
     if (f.borders) { c.strokeStyle = BASE.coast; c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(f.borders); c.setLineDash([]); }
-    drawLanes(c, t, px);
+    drawLanes(c, t, px); drawNet(c, t, px);
     if (wantDots) {
       // Only the dots inside the window
       const x0 = -t.x / t.k - 5 * px, y0 = -t.y / t.k - 5 * px, x1 = x0 + W / t.k + 10 * px, y1 = y0 + H / t.k + 10 * px;
@@ -663,7 +731,7 @@ function drawPorts() {
     .text(d => d.plan.text);
 }
 function drawAirports() {
-  if (EMBED === 'cruise') { if (flights.length) drawPorts(); return; }
+  if (EMBED === 'cruise' || EMBED === 'shipping' && freightWay !== 'air') { if (flights.length) drawPorts(); return; }
   // Nothing to do while the map is hidden (on the Start page or the game); onShowMap draws it
   if (!flights.length || $('#view-map').hidden) return;
   drawAllDots();
@@ -775,15 +843,66 @@ const planeCanvas = document.createElement('canvas');
 planeCanvas.className = 'mapplanes'; planeCanvas.setAttribute('aria-hidden', 'true');
 svg.node().after(planeCanvas);
 const pctx = planeCanvas.getContext('2d');
-const SHAPE = { plane: [[0, -5], [3.5, 4], [0, 2], [-3.5, 4]], train: [[0, -6], [1.9, -3.6], [1.9, 5.2], [-1.9, 5.2], [-1.9, -3.6]], ship: [[0, -5.5], [2.6, -1.5], [2.6, 4.5], [-2.6, 4.5], [-2.6, -1.5]] };
+const SHAPE = { plane: [[0, -5], [3.5, 4], [0, 2], [-3.5, 4]], ship: [[0, -5.5], [2.6, -1.5], [2.6, 4.5], [-2.6, 4.5], [-2.6, -1.5]] };
 // Cruise ships and cargo ships are drawn as ships
 const isShip = f => f.cat === 'cruise' || f.cat === 'ships';
 let shipsDrawn = [], trainsDrawn = [];   // the cargo ships and trains on screen at the last draw, for picking
-const TRAIN_DIM = '#8a78b5', TRAIN_ROOM = 1.7;   // trains are kept further apart than ships, as planes fly over them
-const DRAW_ORDER = ['ships', 'trains', 'cruise', 'other', 'airline', 'cargo', 'private'];
+const TRAIN_DIM = '#9484c4', TRAIN_ROOM = 0.8;
+/* A train is a row of cars joined up: two, or five once zoomed right in. Each car sits on the track
+   behind the one in front, so the train bends where the line does. Lorries on the Start page's shipping
+   map are a cab and a trailer, drawn the same way. Lengths are in the marker's own units. */
+const CAR_L = 5.6, CAR_GAP = 1.1, CAR_W = 1.9, FULL_TRAIN_ZOOM = 25;
+const carsOf = f => f.cat === 'trains' && zoomLevel() >= FULL_TRAIN_ZOOM ? 5 : 2;
+// The line behind a train on screen: from its nose back along the track for at least that many pixels
+function trackBehind(f, need) {
+  const a = f._deg * Math.PI / 180, back = [-Math.sin(a), Math.cos(a)], out = [[f._sx, f._sy]];
+  let got = 0;
+  if (zoomLevel() > 5) {
+    const t = viewT(), s = planeCanvas.width / W, w = trainWhere(f, Date.now());
+    for (let i = w.back; got < need && i >= 0 && i < w.pts.length; i += w.step) {
+      const p = visible(w.pts[i]) && projection(w.pts[i]); if (!p) break;
+      const q = [(p[0] * t.k + t.x) * s, (p[1] * t.k + t.y) * s], l = out[out.length - 1], d = Math.hypot(q[0] - l[0], q[1] - l[1]);
+      if (d < 0.5) continue;
+      got += d; out.push(q);
+    }
+  }
+  if (got < need) {   // the rest (or all of it, zoomed out) straight on
+    const n = out.length, l = out[n - 1], u = n > 1 ? [l[0] - out[n - 2][0], l[1] - out[n - 2][1]] : back, h = Math.hypot(u[0], u[1]) || 1;
+    out.push([l[0] + u[0] / h * (need - got + 1), l[1] + u[1] / h * (need - got + 1)]);
+  }
+  return out;
+}
+function addTrain(c, f, size) {
+  const n = carsOf(f), lens = f.cat === 'trains' ? Array(n).fill(CAR_L) : [2.8, 6.6];
+  const line = trackBehind(f, (d3.sum(lens) + (n - 1) * CAR_GAP) * size);
+  let i = 0, done = 0;   // walks back along the line, always forwards through these
+  const at = d => {
+    for (;;) {
+      const a = line[i], b = line[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d <= done + l || i === line.length - 2) { const u = l ? (d - done) / l : 0; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; }
+      done += l; i++;
+    }
+  };
+  let d = 0;
+  for (let j = 0; j < n; j++) {
+    const a = at(d), b = at(d += lens[j] * size); d += CAR_GAP * size;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, w = CAR_W * size, nose = j ? 0 : 1.7 * size;
+    const pts = j ? [[0, w], [0, -w]] : [[nose, w], [0, w * 0.45], [0, -w * 0.45], [nose, -w]];
+    pts.push([l, -w], [l, w]);
+    pts.forEach(([x, y], q) => { const X = a[0] + ux * x - uy * y, Y = a[1] + uy * x + ux * y; q ? c.lineTo(X, Y) : c.moveTo(X, Y); });
+    c.closePath();
+    if (j < n - 1) {   // the coupling
+      const g = CAR_GAP * size, v = 0.6 * size;
+      c.moveTo(b[0] - uy * v, b[1] + ux * v); c.lineTo(b[0] + ux * g - uy * v, b[1] + uy * g + ux * v); c.lineTo(b[0] + ux * g + uy * v, b[1] + uy * g - ux * v); c.lineTo(b[0] + uy * v, b[1] - ux * v); c.closePath();
+    }
+  }
+}
+const onTrack = f => f.cat === 'trains' || f.cat === 'road' || f.cat === 'home';
+const DRAW_ORDER = ['ships', 'trains', 'road', 'home', 'cruise', 'other', 'airline', 'cargo', 'private'];
 const scratch = { lon: 0, lat: 0, _v: null };
 function addShape(c, f, size) {
-  const pts = SHAPE[isShip(f) ? 'ship' : f.cat === 'trains' ? 'train' : 'plane'], a = f._deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+  if (onTrack(f)) return addTrain(c, f, size);
+  const pts = SHAPE[isShip(f) ? 'ship' : 'plane'], a = f._deg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
   for (let i = 0; i < pts.length; i++) {
     const [x, y] = pts[i], X = f._sx + (x * ca - y * sa) * size, Y = f._sy + (x * sa + y * ca) * size;
     i ? c.lineTo(X, Y) : c.moveTo(X, Y);
@@ -811,13 +930,13 @@ function drawPlanes() {
     f._p = null;
     if (!shown[f.cat]) return;
     // Cheap test first (one dot product on the globe), then the projection
-    if (f.cat === 'ships' || f.cat === 'trains') { if (!onScreen(f)) return; }
+    if (f.cat === 'ships' || onTrack(f)) { if (!onScreen(f)) return; }
     else {
       const ll = placeOf(f);
       scratch.lon = ll[0]; scratch.lat = ll[1]; scratch._v = null;
       if (!onScreen(scratch)) return;
     }
-    const p = f.cat === 'ships' ? shipPosition(f) : f.cat === 'trains' ? trainPosition(f) : position(f); if (!p) return;
+    const p = f.cat === 'ships' ? shipPosition(f) : onTrack(f) ? trainPosition(f) : position(f); if (!p) return;
     const sx = (p.x * t.k + t.x) * s, sy = (p.y * t.k + t.y) * s;
     if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) return;
     f._p = p; f._sx = sx; f._sy = sy; f._deg = p.deg;   // remembered for picking with the cursor
@@ -828,9 +947,9 @@ function drawPlanes() {
   shipsDrawn = []; trainsDrawn = [];
   // Only ships and trains with enough room around them at this zoom (they are sorted, widest
   // first); zoomed right in, all of them
-  const room = zoomLevel() > 40 ? 0 : SHIP_ROOM_PX * (W / w) / ((mode === 'globe' ? projection.scale() : flatPPR) * t.k);
+  const room = zoomLevel() > FULL_TRAIN_ZOOM ? 0 : SHIP_ROOM_PX * (W / w) / ((mode === 'globe' ? projection.scale() : flatPPR) * t.k);
   if (shown.trains) {
-    for (const f of trainsNow) { if (f.gap < room * TRAIN_ROOM) break; consider(f); if (f._p) trainsDrawn.push(f); }
+    for (const f of trainsNow) { if (f.gap < room * (zoomLevel() < 12 ? 1.15 : TRAIN_ROOM)) break; consider(f); if (f._p) trainsDrawn.push(f); }
     if (selected && selected.cat === 'trains' && !selected._p) { consider(selected); if (selected._p) trainsDrawn.push(selected); }
   }
   if (LANES && shown.ships) {
@@ -842,25 +961,26 @@ function drawPlanes() {
   // smaller until you zoom in
   const zl = zoomLevel(), c = pctx, unit = PLANE_SIZE * s * (zl < 1.5 ? 0.7 : zl < 3 ? 0.85 : 1);
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
-  c.lineJoin = 'round'; c.strokeStyle = '#1f3a27';
+  c.lineJoin = 'round'; c.strokeStyle = '#0b1626';
   for (const cat of DRAW_ORDER) {
     const list = groups[cat]; if (!list.length) continue;
-    const size = unit * (cat === 'cruise' || cat === 'ships' || cat === 'trains' ? 0.8 : 1);
+    const size = unit * (cat === 'cruise' || cat === 'ships' ? 0.8 : cat === 'trains' ? (zl < 4 ? 0.55 : zl < 12 ? 0.62 : 0.74) : cat === 'road' || cat === 'home' ? 0.65 : 1);
     // Estimated trains are a dimmer violet than those placed by a timetable, and go underneath
     for (const [part, colour] of cat === 'trains' ? [[list.filter(f => f.guess), TRAIN_DIM], [list.filter(f => !f.guess), CAT_COLOUR.trains]] : [[list, CAT_COLOUR[cat]]]) {
       c.beginPath(); for (const f of part) addShape(c, f, size);
-      c.fillStyle = colour; c.fill(); c.lineWidth = 0.6 * size; c.stroke();
+      c.fillStyle = colour; c.lineWidth = (cat === 'trains' && zl < 12 ? 0.35 : 0.6) * size;
+      if (cat === 'trains') { c.stroke(); c.fill(); } else { c.fill(); c.stroke(); }
     }
   }
   // Planes whose signal has been lost, at an estimated position: hollow, in their category's colour
   for (const f of estList) {
-    c.beginPath(); addShape(c, f, unit); c.fillStyle = 'rgba(19,42,27,.75)'; c.fill();
+    c.beginPath(); addShape(c, f, unit); c.fillStyle = 'rgba(11,22,38,.75)'; c.fill();
     c.lineWidth = 0.45 * unit; c.strokeStyle = CAT_COLOUR[f.cat]; c.stroke();
   }
   // The hovered and the selected plane last, larger and glowing
   for (const [f, glow, line, grow] of [[hovered !== selected && hovered, '#ffffff', '#ffffff', 1.35], [selected, '#4ade80', '#4ade80', 1.4]]) {
     if (!f || !f._p) continue;
-    const size = unit * (isShip(f) ? 0.8 : 1) * grow;
+    const size = unit * (isShip(f) ? 0.8 : onTrack(f) ? 0.72 : 1) * grow;
     c.save(); c.shadowColor = glow; c.shadowBlur = 8 * dpr;
     c.beginPath(); addShape(c, f, size); c.fillStyle = f.est != null ? '#132a1b' : CAT_COLOUR[f.cat]; c.fill();
     c.lineWidth = 1.1 * size * 0.6; c.strokeStyle = line; c.stroke(); c.restore();
@@ -891,15 +1011,15 @@ function select(f) {
 }
 
 /* Selecting a plane or ship flies the camera to it: centred, and zoomed in to at least 6x
-   (flat maps) or 4x (globe). Already zoomed in further? The zoom is kept and it just recentres. */
-function zoomToPlane(f) {
+   (flat maps) or 4x (globe); for a train to 30x, where its track shows. near: that zoom exactly. Already zoomed in further? The zoom is kept and it just recentres. */
+function zoomToPlane(f, near) {
   const ll = f.interp(Math.min(f.progress, 0.999));
   spinning = false; zoomAnchor = null;
   const dur = reduceMotion ? 0 : 900;
   if (mode === 'globe') {
     const r0 = projection.rotate(), r1 = [-ll[0], Math.max(-85, Math.min(85, -ll[1]))];
     if (r1[0] - r0[0] > 180) r1[0] -= 360; if (r1[0] - r0[0] < -180) r1[0] += 360;   // turn the short way round
-    const k0 = d3.zoomTransform(svg.node()).k, k1 = Math.max(k0, 4);
+    const k0 = d3.zoomTransform(svg.node()).k, k1 = near || Math.max(k0, f && f.cat === 'trains' ? 30 : 4);
     const ir = d3.interpolate(r0, r1), ik = d3.interpolate(k0, k1);
     const timer = d3.timer(el => {
       const t = dur ? d3.easeCubicInOut(Math.min(1, el / dur)) : 1;
@@ -911,7 +1031,7 @@ function zoomToPlane(f) {
     const rot = projection.rotate(); projection.rotate([0, 0]);
     const p = projection(ll); projection.rotate(rot); if (!p) return;
     const node = svg.node(), cur = wrapT(node.__zoom); node.__zoom = cur;
-    const k1 = Math.max(cur.k, 6);
+    const k1 = near || Math.max(cur.k, f.cat === 'trains' ? 30 : 6);
     let target = d3.zoomIdentity.translate(W / 2, H / 2).scale(k1).translate(-p[0], -p[1]);
     // Go the short way round the world
     const d = flatRotation(target) - flatRotation(cur), turns = d > 180 ? -1 : d < -180 ? 1 : 0;
@@ -924,20 +1044,27 @@ function zoomToPlane(f) {
    and fade. More puffs per second for craft that emit more per km (log scale), so a cruise
    ship or jumbo jet visibly pours out more than a small private jet. Each puff stays where it
    was released on the map; its drift is in screen pixels, so it looks the same at any zoom. */
-let puffs = [], emitRunning = false, lastEmit = 0, emitCarry = 0;
+// When the map is moved or zoomed the trail fades away, and starts again once the map is still: the
+// puffs drift in screen pixels, so a moving map would pull the trail away from its plane
+let camMoved = 0;
+let puffs = [], emitRunning = false, lastEmit = 0;
 function startEmissions() {
   if (reduceMotion || emitRunning) return;
   emitRunning = true; lastEmit = performance.now(); requestAnimationFrame(stepEmissions);
 }
 function stepEmissions(now) {
   const dt = Math.min(0.1, (now - lastEmit) / 1000); lastEmit = now;
-  const f = selected;
-  if (f && shown[f.cat] && !f.moored && f.cat !== 'trains' && !$('#view-map').hidden) {
+  const moving = now - camMoved < 180;
+  if (moving) for (const q of puffs) q.gone = q.gone || 0.001;
+  // On the Start page's cruise map every ship at sea smokes, not only the one tapped
+  const smoking = moving || $('#view-map').hidden ? [] : EMBED === 'cruise' ? flights.filter(f => f.cat === 'cruise' && !f.inPort && f._p) : selected ? [selected] : [];
+  for (const f of smoking) if (shown[f.cat] && !f.moored && !onTrack(f)) {
+    const small = f !== selected;   // thinner smoke from the ships that aren't selected
     // Aircraft with no emissions estimate (the grey "other" ones) still leave a modest trail
     const kgPerKm = f.co2 ? f.co2.total * 1000 / (f.open ? f.kmh : f.km) : 4;
     // Puffs per second; jet trails need more, smaller puffs to read as continuous lines
-    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm)))) * (isShip(f) ? 1 : 2.5);
-    emitCarry += rate * dt;
+    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm)))) * (isShip(f) ? 1 : 2.5) * (small ? 0.22 : 1);
+    let emitCarry = (f._carry || 0) + rate * dt;
     const step = f.kmh * SPEEDUP / 3600 / f.km;   // how far along the route it moves each second
     while (emitCarry >= 1) {
       emitCarry -= 1;
@@ -951,7 +1078,8 @@ function stepEmissions(now) {
         // Ships: a loose puff of smoke drifting back and spreading
         const back = ang + Math.PI + (Math.random() - 0.5) * 0.5, sp = 22 + Math.random() * 16;
         puffs.push({ ll, ox: -Math.cos(ang) * 5, oy: -Math.sin(ang) * 5, vx: Math.cos(back) * sp, vy: Math.sin(back) * sp,
-          age: 0, life: 2 + Math.random() * 1.4, r0: 2 + Math.random() * 1.5, grow: 4 });
+          age: 0, life: 2 + Math.random() * 1.4, r0: (small ? 0.9 : 2) + Math.random() * (small ? 0.7 : 1.5), grow: small ? 1.9 : 4 });
+        if (small) { const q = puffs[puffs.length - 1]; q.vx *= 0.5; q.vy *= 0.5; }
       } else {
         // Planes: a jet trail, two parallel streams from either side of the plane that drift back,
         // slow down and spread out sideways, so the two lines soften and merge into a haze the
@@ -965,17 +1093,18 @@ function stepEmissions(now) {
         }
       }
     }
+    f._carry = emitCarry;
   }
   // Ship smoke slows and spreads; jet trails keep streaming straight back
   for (const q of puffs) {
-    q.age += dt; q.ox += q.vx * dt; q.oy += q.vy * dt;
+    q.age += dt; if (q.gone) q.gone += dt; q.ox += q.vx * dt; q.oy += q.vy * dt;
     const k = q.jet ? Math.pow(0.85, dt) : Math.pow(0.4, dt);   // trails slow gently; ship smoke stalls sooner
     q.vx *= k; q.vy *= k;
   }
-  puffs = puffs.filter(q => q.age < q.life);
+  puffs = puffs.filter(q => q.age < q.life && !(q.gone > 0.35));
   drawEmissions();
-  if (puffs.length || selected) requestAnimationFrame(stepEmissions);
-  else { emitRunning = false; emitCarry = 0; }
+  if (puffs.length || selected || EMBED === 'cruise') requestAnimationFrame(stepEmissions);
+  else emitRunning = false;
 }
 // Smoke and jet trails are painted on their own canvas, above the planes, every frame
 const fxCanvas = document.createElement('canvas');
@@ -992,7 +1121,7 @@ function drawEmissions() {
     const p = visible(q.ll) && projection(q.ll); if (!p) continue;
     const x = (p[0] * t.k + t.x) * s + q.ox * s, y = (p[1] * t.k + t.y) * s + q.oy * s;
     // As a trail particle spreads it thins: fainter the bigger it gets, so the haze stays soft
-    const fade = 1 - q.age / q.life;
+    const fade = (1 - q.age / q.life) * (q.gone ? Math.max(0, 1 - q.gone / 0.35) : 1);
     fx.globalAlpha = q.jet ? 0.42 * Math.min(1, q.age * 6) * fade * fade : 0.5 * Math.min(1, q.age * 6) * fade;
     fx.fillStyle = q.jet ? '#eef7f0' : '#c9d6cc';
     fx.beginPath(); fx.arc(x, y, (q.r0 + q.age * q.grow) * s, 0, 2 * Math.PI); fx.fill();
@@ -1030,6 +1159,7 @@ function renderPanelInner() {
     return;
   }
   const f = selected, c = f.co2;
+  if (EMBED === 'shipping') return renderFreightPanel(el, f);
   if (f.cat === 'other') {
     el.innerHTML = `<div class="small" style="color:#a9cbbf">Other aircraft · ${esc(f.callsign)}</div>
       <h3>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : 'Type not identified yet')}</h3>
@@ -1119,7 +1249,7 @@ function addPanelX() {
    Two kinds, never mixed within a country:
    - By timetable, where the timetable is openly published: data/trains/ (built daily by
      scripts/fetch_trains.py) lists every train in three-hour files, as stops and minutes. A train's
-     place is worked out from the clock, in a straight line between stops. Not tracked positions.
+     place is worked out from the clock, along the track between stops. Not tracked positions.
    - Estimated, everywhere else: data/trainlines.json (scripts/build_trainlines.py) has each country's
      real railway lines and roughly how many passenger trains run on them at once. That many are
      spread along the lines, weighted by length, and run up and down them at a typical speed, fewer at
@@ -1127,30 +1257,36 @@ function addPanelX() {
    trainsNow holds those running at the moment; it is made again every half minute. */
 let trainsNow = [], trainsDue = 0, TRAIN_EST = null, TRAIN_IDX = null;
 const trainBlocks = new Map(), EST_TRAINS = [];
+EST_TRAINS.tracks = [];   // every railway line there is an estimate for
 const TRAIN_KG = { gb: M.GOV.rail, world: 0.019 };   // kg CO2e per passenger-km: UK government 2026; IEA world average
 const trainKgPerKm = iso => iso === 'GBR' ? TRAIN_KG.gb : TRAIN_KG.world;
-// The place d km along a line whose running distances are cum
-function alongTrack(pts, cum, d) {
+// Where a value d falls in a rising list: which step it is in, and how far through it
+function stepAt(cum, d) {
   let lo = 0, hi = cum.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= d) lo = m; else hi = m; }
-  const u = cum[hi] > cum[lo] ? Math.max(0, Math.min(1, (d - cum[lo]) / (cum[hi] - cum[lo]))) : 0, a = pts[lo], b = pts[hi];
-  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  return [lo, cum[hi] > cum[lo] ? Math.max(0, Math.min(1, (d - cum[lo]) / (cum[hi] - cum[lo]))) : 0];
 }
-function trainAt(f, ms) {
-  if (f.guess) {
+// Where a train is at a moment: the track, its place, and the point of the track just behind it
+// (then keep adding step to go further back)
+function trainWhere(f, ms) {
+  let pts = f.line, lo, u, on = true;
+  if (f.road) [lo, u] = stepAt(f.track.cum, (f.s0 + f.kmh * ms / 36e5) % f.track.km);   // an example lorry, over and over
+  else if (f.guess) {
     // Up and down the line: the distance run so far, folded at each end
     const L = f.track.km, d = (f.s0 + f.kmh * ms / 36e5) % (2 * L);
-    return alongTrack(f.track.pts, f.track.cum, d < L ? d : 2 * L - d);
-  }
-  return alongTrack(f.line, f.mins, ms / 6e4 - f.dep);
+    pts = f.track.pts; on = d < L; [lo, u] = stepAt(f.track.cum, on ? d : 2 * L - d);
+  } else [lo, u] = stepAt(f.mins, ms / 6e4 - f.dep);
+  const a = pts[lo], b = pts[lo + 1];
+  return { pts, ll: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u], back: on ? lo : lo + 1, step: on ? -1 : 1 };
 }
+const trainAt = (f, ms) => trainWhere(f, ms).ll;
 // For drawing: the place now, and which way it faces (kept while it stands at a station)
 let trainTick = 0;
 function trainPosition(f) {
   const rot = projection.rotate(), key = `${trainTick}|${rot[0]}|${rot[1]}|${projection.scale()}|${mode}`;
   if (f._key === key) return f._flat;
   f._key = key;
-  const now = Date.now(), ll = trainAt(f, now); let to = trainAt(f, now + 9e4);
+  const now = Date.now(), ll = trainAt(f, now); let to = trainAt(f, now + 3e4);
   if (Math.abs(to[0] - ll[0]) + Math.abs(to[1] - ll[1]) > 1e-5) f._dir = [to[0] - ll[0], to[1] - ll[1]];
   const dir = f._dir || [0, 1], n = Math.hypot(dir[0], dir[1]) || 1;
   const a = visible(ll) && projection(ll), b = a && projection([ll[0] + dir[0] / n * 0.05, ll[1] + dir[1] / n * 0.05]);
@@ -1167,6 +1303,7 @@ function buildEstimates(d) {
       const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + M.distanceKm({ lon: pts[i - 1][0], lat: pts[i - 1][1] }, { lon: pts[i][0], lat: pts[i][1] }));
       return { pts, cum, km: cum[cum.length - 1] };
     });
+    for (const t of tracks) EST_TRAINS.tracks.push({ iso, t });
     const ends = []; let sum = 0; for (const t of tracks) ends.push(sum += t.km);
     const n = Math.ceil(c.n * peak);   // enough for the busiest hour
     for (let i = 0; i < n; i++) {
@@ -1187,12 +1324,25 @@ function trainBlock(b) {
   }
   return trainBlocks.get(b);
 }
+// The stops a train passes between two of its own, both included
+function viaOf(B, a, b) {
+  if (!B.ways) { B.ways = new Map(); for (const w of B.via || []) { B.ways.set(`${w[0]},${w[w.length - 1]}`, w); } }
+  const w = B.ways.get(`${a},${b}`); if (w) return w;
+  const v = B.ways.get(`${b},${a}`); return v ? v.slice().reverse() : [a, b];
+}
 const trainObjects = new Map();   // by what identifies a train, so one stays the same object from one file to the next
 function trainFrom(B, r) {
   const last = r[r.length - 1], dep = B.t0 + r[3], key = `${r[0] in B.op ? B.op[r[0]].join() : ''}|${r[1]}|${dep}|${B.st[r[5]].slice(0, 2)}|${B.st[last].slice(0, 2)}`;
   let f = trainObjects.get(key);
   if (!f) {
-    const line = [], mins = []; for (let i = 4; i < r.length; i += 2) { mins.push(r[i]); const p = B.st[r[i + 1]]; line.push([p[1] / 1000, p[0] / 1000]); }
+    // Between two of its stops it goes by the track (see via in fetch_trains.py) at an even speed
+    const at = i => [B.st[i][1] / 1000, B.st[i][0] / 1000], line = [at(r[5])], mins = [0];
+    for (let i = 6; i < r.length; i += 2) {
+      const way = viaOf(B, r[i - 1], r[i + 1]).map(at), t0 = r[i - 2], t1 = r[i];
+      const cum = [0]; for (let j = 1; j < way.length; j++) cum.push(cum[j - 1] + Math.hypot((way[j][0] - way[j - 1][0]) * Math.cos(way[j][1] * Math.PI / 180), way[j][1] - way[j - 1][1]));
+      const all = cum[cum.length - 1] || 1;
+      for (let j = 1; j < way.length; j++) { line.push(way[j]); mins.push(t0 + (t1 - t0) * (j === way.length - 1 ? 1 : cum[j] / all)); }
+    }
     const end = i => ({ lat: B.st[i][0] / 1000, lon: B.st[i][1] / 1000, city: tidyStation(B.st[i][2] || ''), port: true });
     f = { id: 'T' + key, key, cat: 'trains', op: B.op[r[0]][0], iso: B.op[r[0]][1], label: r[1], km: Math.max(1, r[2]), dep, line, mins, a: end(r[5]), b: end(last), progress: 0, gap: 0 };
     f.kmh = f.km / (mins[mins.length - 1] / 60); f.interp = () => trainAt(f, Date.now()); trainObjects.set(key, f);
@@ -1225,7 +1375,7 @@ function renderTrainsNote() {
   el.hidden = !TRAIN_EST || !shown.trains || !trainsNow.length; if (el.hidden) return;
   const by = trainsNow.filter(f => !f.guess).length, names = TRAIN_IDX && by ? Object.keys(TRAIN_IDX.countries).map(i => (TRAIN_EST.countries[i] || {}).name).filter(Boolean).sort() : [];
   const round = n => (n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10).toLocaleString('en-GB');
-  el.innerHTML = `<b style="color:${CAT_COLOUR.trains}">Trains</b>: about ${round(trainsNow.length)} passenger trains are running now. ` +
+  el.innerHTML = `<b style="color:${CAT_COLOUR.trains}">Trains</b>: about ${round(trainsNow.length)} passenger trains are running now; more of them appear as you zoom in. ` +
     (names.length ? `In ${names.length} ${names.length === 1 ? 'country' : 'countries'} (${esc(names.join(', '))}) each is placed by its published timetable, not tracked. Elsewhere there is no open timetable to use, so ` : 'For now, ') +
     `the number is estimated from how far people travel by train in each country, and the trains are spread along its real railway lines.`;
 }
@@ -1234,12 +1384,12 @@ function renderTrainPanel(el, f) {
   const muted = 'class="small" style="color:#a9cbbf"', rate = trainKgPerKm(f.iso), gb = f.iso === 'GBR', kg = (v, d) => `<span style="white-space:nowrap">${fmt(v, d ?? (v < 10 ? 1 : 0))} kg of CO₂</span>`;
   const place = { country: gb ? 'United Kingdom' : '' }, flyRate = M.journeyCO2('A20N', 1000, place, place).share;   // tonnes per 1,000 km is kg per km
   const country = (TRAIN_EST.countries[f.iso] || {}).name || '';
-  const how = `${rate} kg of CO₂ per passenger for each km: ${gb ? 'the UK government\'s 2026 figure for national rail' : 'the world average for rail, from the International Energy Agency. Electric trains on clean power emit less, and diesel trains more'}. The flight figure is the UK government's and counts the extra warming from contrails; the car has one person in it.`;
+  const how = `${rate} kg of CO₂ per passenger for each km: ${gb ? 'the UK government\'s 2026 figure for national rail' : 'the world average for rail, from the International Energy Agency. Electric trains on clean power emit less, and diesel trains more'}. The flight figure is the UK government's average and counts the extra warming from contrails.${f.guess ? '' : ' Driving alone can emit more than one seat on a full plane, because one person has the whole car\'s fuel to themselves. Share the car and it emits less, and flights within the UK are worse than driving either way.'}`;
   let head;
   if (f.guess) {
     head = `<div ${muted}>Estimated train</div><h3>Passenger train${country ? ' in ' + esc(country.replace(/^People's Republic of /, '')) : ''}</h3>
       <div class="big" style="color:${CAT_COLOUR.trains}">${fmt(flyRate / rate, 1)}×</div><div>less CO₂ than flying, for each passenger</div>
-      <dl class="kv"><dt>100 km by train</dt><dd>${kg(rate * 100)}</dd><dt>100 km by plane</dt><dd>${kg(flyRate * 100)}</dd><dt>100 km by car, alone</dt><dd>${kg(M.GOV.car * 100)}</dd></dl>
+      <dl class="kv"><dt>500 km by train</dt><dd>${kg(rate * 500)}</dd><dt>500 km by car, two people</dt><dd>${kg(M.GOV.car * 250)}</dd><dt>500 km by plane</dt><dd>${kg(flyRate * 500)}</dd><dt>500 km by car, alone</dt><dd>${kg(M.GOV.car * 500)}</dd></dl>
       <p>About ${TRAIN_EST.countries[f.iso].n.toLocaleString('en-GB')} passenger trains run here at an average moment. This country has no openly published timetable we can use, so this marker shows a typical train on a real railway line, not a particular service.</p>`;
   } else {
     const min = Date.now() / 6e4 - f.dep, left = f.mins[f.mins.length - 1] - min, span = m => m >= 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : `${Math.max(0, Math.round(m))} min`;
@@ -1247,22 +1397,110 @@ function renderTrainPanel(el, f) {
     head = `<div ${muted}>Passenger train · ${esc(f.op)}${f.label ? ' · ' + esc(f.label) : ''}</div><h3>${esc(f.a.city)} → ${esc(f.b.city)}</h3>
       <p style="margin:.2em 0 .6em">Left ${span(min)} ago, ${left > 0 ? `due in ${span(left)}` : 'due now'}, by the timetable.</p>
       <div class="big" style="color:${CAT_COLOUR.trains}">${fmt(f.km * rate, f.km * rate < 10 ? 1 : 0)}<span style="font-size:.45em"> kg of CO₂</span></div><div>for each passenger going the whole way</div>
-      <dl class="kv"><dt>Distance</dt><dd>about ${fmt(f.km, 0)} km</dd>${gc >= 150 ? `<dt>Flying the same trip</dt><dd>${kg(fly)}</dd>` : ''}<dt>Driving it alone</dt><dd>${kg(f.km * M.GOV.car)}</dd></dl>
+      <dl class="kv"><dt>Distance</dt><dd>about ${fmt(f.km, 0)} km</dd>${gc >= 150 ? `<dt>Flying the same trip</dt><dd>${kg(fly)}</dd>` : ''}<dt>Driving, two people</dt><dd>${kg(f.km * M.GOV.car / 2)}</dd><dt>Driving alone</dt><dd>${kg(f.km * M.GOV.car)}</dd></dl>
       <p>${gc >= 150 ? `Flying would emit about <b style="color:${CAT_COLOUR.trains}">${fmt(fly / (f.km * rate), 1)}×</b> as much.` : `Driving alone would emit about <b style="color:${CAT_COLOUR.trains}">${fmt(M.GOV.car / rate, 0)}×</b> as much.`}</p>`;
   }
-  el.innerHTML = `${head}<p ${muted}>${how}${f.guess ? '' : ' Position worked out from the timetable, in a straight line between stops; distance measured the same way, so the track is a little longer.'}</p>
+  el.innerHTML = `${head}<p ${muted}>${how}${f.guess ? '' : ' Position worked out from the timetable, along the line between its stations.'}</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
-if (EMBED !== 'cruise') setTimeout(() => {   // once the rest of the script has run
+// The rails: worked out from the timetables for the countries that have one, Natural Earth's for the rest
+async function loadRails() {
+  const found = TRAIN_IDX ? await fetch('data/trains/rails.json?v=' + encodeURIComponent(TRAIN_IDX.generated)).then(r => r.ok ? r.json() : null).catch(() => null) : null;
+  const net = [], seen = new Set();
+  if (found) for (const q of found.lines) {
+    const pts = []; let x = 0, y = 0; for (let i = 0; i < q.length; i += 2) { x += q[i]; y += q[i + 1]; pts.push([x / 1000, y / 1000]); }
+    net.push(netLine(pts));
+  }
+  for (const f of EST_TRAINS.tracks) if (!(found && TRAIN_IDX.countries[f.iso]) && !seen.has(f.t)) { seen.add(f.t); net.push(netLine(f.t.pts)); }
+  NET = net; drawNet.key = null; drawCanvas();
+}
+if (!EMBED) setTimeout(() => {   // once the rest of the script has run
   const get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
   Promise.all([get('data/trainlines.json?v=' + window.SITE_V), get('data/trains/index.json?t=' + Math.floor(Date.now() / 36e5)), worldP]).then(([est, idx]) => {
     if (!est) return;
     TRAIN_EST = est; TRAIN_IDX = idx && Date.now() / 36e5 / idx.blockHours < idx.last + 1 ? idx : null;
-    buildEstimates(est); $('#kg-trains-box').hidden = false;
+    buildEstimates(est); loadRails(); $('#kg-trains-box').hidden = false;
     if (TRAIN_IDX) $('#src-trains').textContent = [...new Set(Object.values(TRAIN_IDX.countries).flat())].join('; '); refreshTrains(); drawPlanes();
   }).catch(() => {});
 });
+/* ---------- The Start page's shipping map (?embed=shipping) ----------
+   The same parcel brought by air, by lorry across Europe, or from within the UK. The planes are the
+   live cargo planes of the main map. Nobody publishes where lorries are, so those are examples on
+   main roads between real cities, and the page says so. Each panel gives one kilogram's share. */
+let freightWay = 'air';
+const FREIGHT = { air: M.GOV.cargo, road: 0.10356, rail: 0.02583, sea: M.GOV.sea };   // kg CO2e per tonne-km, UK government 2026: average laden HGV; freight train; container ship
+const LORRY_KMH = 70, HOME_KM = 300;
+if (EMBED === 'shipping') {
+  const C = { London: [-0.12, 51.5], Dover: [1.31, 51.13], Calais: [1.86, 50.95], Brussels: [4.35, 50.85], Cologne: [6.96, 50.94], Birmingham: [-1.9, 52.48], Daventry: [-1.16, 52.26], Preston: [-2.7, 53.76], Carlisle: [-2.93, 54.9], Budapest: [19.04, 47.5], Doncaster: [-1.13, 53.52],
+    Istanbul: [28.98, 41.01], Bucharest: [26.1, 44.43], Milan: [9.19, 45.46], Warsaw: [21.01, 52.23], Madrid: [-3.7, 40.42], Rotterdam: [4.48, 51.92], Manchester: [-2.24, 53.48], Leeds: [-1.55, 53.8], Edinburgh: [-3.19, 55.95], Glasgow: [-4.25, 55.86], Cardiff: [-3.18, 51.48], Plymouth: [-4.14, 50.37], Newcastle: [-1.61, 54.98], Norwich: [1.3, 52.63], Southampton: [-1.4, 50.9], Aberdeen: [-2.1, 57.15] };
+  const toCalais = [[17.1, 48.15], [16.37, 48.21], [13.46, 48.57], [11.08, 49.45], [8.68, 50.11], 'Cologne', 'Brussels', 'Calais', 'Dover', 'London'];
+  const ROAD = [
+    ['Istanbul', [26.56, 41.68], [24.75, 42.14], [23.32, 42.7], [21.9, 43.32], [20.46, 44.81], 'Budapest', ...toCalais],
+    ['Bucharest', [23.8, 44.32], [21.23, 45.75], 'Budapest', ...toCalais],
+    ['Milan', [8.95, 46], [8.6, 46.6], [7.59, 47.56], [7.75, 48.58], [6.13, 49.61], 'Brussels', 'Calais', 'Dover', 'London', 'Birmingham'],
+    ['Warsaw', [16.93, 52.41], [13.4, 52.52], [9.73, 52.37], 'Cologne', 'Brussels', 'Calais', 'Dover', 'London', 'Birmingham', 'Manchester'],
+    ['Madrid', [-2.93, 43.26], [-1.47, 43.49], [-0.58, 44.84], [0.34, 46.58], [1.91, 47.9], [2.35, 48.86], 'Calais', 'Dover', 'London'],
+    ['Rotterdam', [4.4, 51.22], [3.22, 51.2], 'Calais', 'Dover', 'London', [0.12, 52.2], [-0.24, 52.57], 'Doncaster', 'Leeds']];
+  const HOME = [
+    ['Daventry', [-0.42, 51.88], 'London'], ['Daventry', 'Birmingham', 'Preston', 'Carlisle', 'Edinburgh'], ['Daventry', 'Birmingham', 'Preston', 'Carlisle', 'Glasgow'],
+    ['Daventry', [-2.24, 51.86], 'Cardiff'], ['Daventry', [-2.24, 51.86], [-2.59, 51.45], [-3.53, 50.72], 'Plymouth'], ['Daventry', [-1.13, 52.63], 'Doncaster', 'Leeds'],
+    ['Daventry', [-1.13, 52.63], 'Doncaster', [-1.4, 54.5], 'Newcastle'], ['Daventry', [0.12, 52.2], 'Norwich'], ['Daventry', [-1.26, 51.75], 'Southampton'],
+    ['Edinburgh', [-3.43, 56.4], 'Aberdeen'], ['Manchester', [-2.99, 53.4], 'Preston']];
+  window.freightLoad = () => {
+    const make = (list, cat, every) => list.forEach((way, n) => {
+      const pts = way.map(p => typeof p === 'string' ? C[p] : p), cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + 1.1 * M.distanceKm({ lon: pts[i - 1][0], lat: pts[i - 1][1] }, { lon: pts[i][0], lat: pts[i][1] }));   // roads wind: about a tenth longer
+      const km = cum[cum.length - 1], track = { pts, cum, km }, count = Math.max(2, Math.round(km / every)), end = x => ({ lon: C[x][0], lat: C[x][1], city: x, port: true });
+      for (let i = 0; i < count; i++) {
+        const f = { id: `${cat}${n}-${i}`, cat, road: true, callsign: 'Lorry', track, line: pts, km, kmh: LORRY_KMH, s0: (i + 0.3 * (n % 3)) / count * km, progress: 0, a: end(way[0]), b: end(way[way.length - 1]) };
+        f.interp = () => trainAt(f, Date.now()); flights.push(f);
+      }
+    });
+    make(ROAD, 'road', 260); make(HOME, 'home', 90);
+    freightTick();
+    const flag = x => ({ Istanbul: '🇹🇷', Bucharest: '🇷🇴', Milan: '🇮🇹', Warsaw: '🇵🇱', Madrid: '🇪🇸', Rotterdam: '🇳🇱', Calais: '🇫🇷', Brussels: '🇧🇪', Cologne: '🇩🇪', Budapest: '🇭🇺' }[x] || '🇬🇧');
+    const places = list => [...new Set(list.flatMap(l => [l[0], l[l.length - 1]]))]   // named: where each road starts and ends
+     .map(x => ({ iata: x, city: x, flag: flag(x), lon: C[x][0], lat: C[x][1] }));
+    const set = way => {
+      freightWay = way; selected = hovered = null; renderPanel();
+      shown.cargo = way === 'air'; shown.road = way === 'road'; shown.home = way === 'home';
+      NET = way === 'air' ? [] : (way === 'road' ? ROAD : HOME).map(l => netLine(l.map(p => typeof p === 'string' ? C[p] : p)));
+      PORT_SET = way === 'air' ? [] : places(way === 'road' ? ROAD : HOME).filter(p => way !== 'road' || p.city !== 'Leeds'); portPlan = null;
+      gAirports.selectAll('*').remove(); gAirportDots.selectAll('*').remove();
+      document.querySelectorAll('#freight-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.way === way)));
+      $('#freight-note').textContent = { air: 'Cargo planes in the air now. Tap one.', road: 'Example lorries on main roads to the UK. Tap one.', home: 'Example lorries from UK warehouses. Tap one.' }[way];
+      if (way === 'air') setProjection('globe'); else { drawBase(); zoomToPlane({ interp: () => way === 'road' ? [13, 48] : [-2.2, 53.6] }, way === 'road' ? 2.9 : 8); }
+    };
+    $('#freight-seg').hidden = false; $('#freight-note').hidden = false;
+    document.querySelectorAll('#freight-seg button').forEach(b => b.onclick = () => set(b.dataset.way));
+    set('air');
+  };
+}
+function freightTick() { trainTick++; const now = Date.now(); for (const f of flights) if (f.road) { const p = trainAt(f, now); f.lon = p[0]; f.lat = p[1]; f._v = null; } }
+const parcelCO2 = kg => `<span style="white-space:nowrap">${kg < 1 ? Math.max(1, Math.round(kg * 1000)) + ' g' : fmt(kg, 1) + ' kg'} of CO₂</span>`;
+function renderFreightPanel(el, f) {
+  const muted = 'class="small" style="color:#b4c4ba"', home = HOME_KM * FREIGHT.road / 1000;
+  let name, title, kg, rows, note;
+  if (f.cat === 'cargo') {
+    const d = f.open ? 1000 : f.km, rate = f.open ? FREIGHT.air.intl : FREIGHT.air[M.haul(f.a, f.b, f.km)];
+    kg = d * rate / 1000; name = `Cargo plane · ${esc(f.callsign)}`; title = f.open ? 'Route not published' : `${esc(f.a.city)} → ${esc(f.b.city)}`;
+    rows = [['This plane', kg], d < 1500 ? ['Lorry', d * 1.2 * FREIGHT.road / 1000] : ['Container ship', d * 2 * FREIGHT.sea / 1000], ['Sent within the UK', home]];
+    note = `${f.open ? 'Worked out for each 1,000 km, as its route isn\'t known' : `${fmt(d, 0)} km in a straight line`}, at ${rate} kg of CO₂ per tonne for each km by air, counting the extra warming from contrails. ${d < 1500 ? 'The lorry is taken to go a fifth further.' : 'The ship is taken to go twice as far.'}`;
+  } else {
+    const gc = M.distanceKm(f.a, f.b), uk = f.cat === 'home', air = gc * (uk ? FREIGHT.air.domestic : FREIGHT.air.short) / 1000;
+    kg = f.km * FREIGHT.road / 1000; name = uk ? 'Example lorry · within the UK' : 'Example lorry · across Europe'; title = `${esc(f.a.city)} → ${esc(f.b.city)}`;
+    rows = [['This lorry', kg], ['Plane, same trip', air], ['Goods train', f.km * FREIGHT.rail / 1000], uk ? ['Flown from Shenzhen', 9600 * FREIGHT.air.long / 1000] : ['Sent within the UK', home]];
+    note = `About ${fmt(f.km, 0)} km by road, at ${FREIGHT.road} kg of CO₂ per tonne for each km in an average lorry.`;
+  }
+  const max = Math.max(...rows.map(r => r[1]));
+  el.innerHTML = `<div ${muted}>${name}</div><h3>${title}</h3>
+    <div class="big" style="color:${CAT_COLOUR[f.cat]}">${kg < 1 ? Math.max(1, Math.round(kg * 1000)) : fmt(kg, 1)}<span style="font-size:.45em"> ${kg < 1 ? 'g' : 'kg'} of CO₂</span></div><div>to bring a 1 kg parcel this way${f.open ? ', every 1,000 km' : ''}</div>
+    <div class="fbars">${rows.map(([n, v]) => `<div><span>${n}</span><i style="width:${Math.max(0.6, 100 * v / max)}%${v === max ? ';background:var(--coral)' : ''}"></i><b>${parcelCO2(v)}</b></div>`).join('')}</div>
+    <p ${muted}>${note} "Sent within the UK" is ${HOME_KM} km by lorry. UK government 2026 figures. The van to your door is left out, as it is much the same for all of them.</p>
+    <button id="deselect" style="background:transparent;color:var(--lime);border-color:#5d6b61">Close</button>`;
+  $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
+}
 /* Panel for a cargo ship. The data doesn't say which vessel it is, so there is no name, route or
    tonnage: it gives what moving goods by sea emits against by air, and shipping's total. */
 function renderCargoShipPanel(el, f) {
@@ -1380,7 +1618,7 @@ function drawHoverLabel() {
   if (!f || !f._p) { hoverLabel.style('display', 'none'); return; }
   const dpr = planeCanvas.width / Math.max(1, svg.node().clientWidth);
   hoverLabel.style('display', null).style('left', `${f._sx / dpr + 12}px`).style('top', `${f._sy / dpr - 10}px`)
-    .text(f.cat === 'ships' ? 'Cargo ship' : f.cat === 'trains' ? (f.guess ? 'Passenger train (estimated)' : `${f.label ? f.label + ' · ' : ''}${f.a.city} → ${f.b.city}`) : f.real ? `${f.callsign} · ${f.inPort ? 'in ' + M.portById[f.inPort].city : f.a.city + ' → ' + f.b.city}` : f.cat === 'other' ? (f.model || f.callsign) : f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
+    .text(f.road ? `${f.a.city} → ${f.b.city}` : f.cat === 'ships' ? 'Cargo ship' : f.cat === 'trains' ? (f.guess ? 'Passenger train (estimated)' : `${f.label ? f.label + ' · ' : ''}${f.a.city} → ${f.b.city}`) : f.real ? `${f.callsign} · ${f.inPort ? 'in ' + M.portById[f.inPort].city : f.a.city + ' → ' + f.b.city}` : f.cat === 'other' ? (f.model || f.callsign) : f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
 }
 svg.on('pointermove', e => { if (!e.buttons) setHover(pick(e, e.pointerType)); })
   .on('pointerleave', () => setHover(null))
@@ -1394,6 +1632,7 @@ const zoom = d3.zoom().scaleExtent([1, 80]).translateExtent([[0, 0], [W, H]])
   .on('start', e => { if (e.sourceEvent) spinning = false; })
   .on('zoom', e => {
     const t = e.transform;
+    camMoved = performance.now();
     if (mode === 'globe') {
       // Drag turns the globe (slower when zoomed in); scroll or pinch changes its size
       const src = e.sourceEvent, zooming = t.k !== prevT.k;
@@ -1438,7 +1677,7 @@ function scheduleRedraw() {
   requestAnimationFrame(() => {
     redrawQueued = false;
     // (The cruise embed only has a few dozen ports, so they always follow the globe as it turns)
-    const labelsNow = !(MOBILE && gesturing) || EMBED === 'cruise';
+    const labelsNow = !(MOBILE && gesturing) || !!EMBED;
     // On phones the names are hidden mid-gesture (placing them every frame is the slow part), but
     // the dots keep following the map, or they would sit still and then jump when the finger lifts
     gAirports.attr('display', !labelsNow ? 'none' : null);
@@ -1488,7 +1727,7 @@ $('#p-merc').onclick = () => setProjection('merc');
 document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
   shown[b.dataset.cat] = !shown[b.dataset.cat];
   b.setAttribute('aria-pressed', shown[b.dataset.cat]);
-  if (b.dataset.cat === 'trains') { trainsDue = 0; renderTrainsNote(); }
+  if (b.dataset.cat === 'trains') { trainsDue = 0; renderTrainsNote(); drawCanvas(); }
   if (b.dataset.cat === 'ships') { drawCanvas(); const n = $('#lanesnote'); if (n && LANES) n.hidden = !shown.ships; }
   drawPlanes(); drawRoute();
 });
@@ -1510,7 +1749,7 @@ function tick(now) {
     const h = (now - shipsMoved) / 3.6e6; shipsMoved = now;
     for (const f of LANES.markers) if (!f.moored) f.progress = Math.min(0.99, f.progress + f.kmh * h / f.km);
   }
-  if (!$('#view-map').hidden) { refreshTrains(); drawPlanes(); drawHoverLabel(); }
+  if (!$('#view-map').hidden) { EMBED === 'shipping' ? freightTick() : refreshTrains(); drawPlanes(); drawHoverLabel(); }
   setTimeout(() => requestAnimationFrame(tick), 1000);
 }
 
@@ -1647,6 +1886,8 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     PLAN_ORDER = byRoutes.filter(a => TOP_PER_COUNTRY.has(a.iata)).concat(byRoutes.filter(a => !TOP_PER_COUNTRY.has(a.iata)));
     setProjection('globe');   // the live map opens on the globe; Equal Earth and Mercator are one tap away
     if (!EMBED) $('#view-map .seg[aria-label="Map projection"]').hidden = false;   // the Start page's cruise window stays globe-only
+    if (EMBED === 'shipping') freightLoad();
+    if (EMBED === 'cruise') startEmissions();
     renderSummary(); renderPanel();
     requestAnimationFrame(tick);
   })
@@ -2377,27 +2618,100 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
     $('#gap-go').textContent = 'Try again';
   };
 }
-// 2. Same trip, different ways (UK government 2026 factors, kg CO2e per passenger-km)
+// 2. Journey planner: from one place to another, every way of getting there (UK government 2026
+// factors, kg CO2e per passenger-km; trains outside Britain at the world average)
 {
-  const MODES = [
-    ['Walk or cycle', () => 0, km => km <= 30],
-    ['Train', () => 0.03092], ['Coach', () => 0.03948], ['Local bus', () => 0.10151, km => km <= 120],
-    ['Car', pp => 0.16591 / pp], ['Plane', () => 0.22928, km => km >= 150, true]
-  ];
-  const km = $('#trip-km'), pp = $('#trip-pp'), out = $('#trip-bars');
-  const draw = () => {
-    const d = +km.value, n = +pp.value;
-    $('#trip-kmv').textContent = d + ' km'; $('#trip-ppv').textContent = n;
-    // For a named trip the plane goes airport to airport in a straight line, shorter than by land
-    const named = [...$('#trip-tool').querySelectorAll('[data-km]')].find(b => +b.dataset.km === d && b.dataset.fly);
-    const rows = MODES.filter(([, , ok]) => !ok || ok(d)).map(([name, f, , air]) => [name + (name === 'Car' ? ` (${n})` : ''), f(n) * (air && named ? +named.dataset.fly : d)]);
-    const max = Math.max(...rows.map(r => r[1])), min = Math.min(...rows.map(r => r[1]));
-    out.innerHTML = rows.map(([name, v]) => `<div class="${v === max ? 'worst' : v === min ? 'best' : ''}"><span>${name}</span><i style="width:${max ? Math.max(0.4, 100 * v / max) : 0}%"></i><b>${v < 10 && v > 0 ? v.toFixed(1) : Math.round(v)} kg CO₂</b></div>`).join('')
-      + (d > 30 ? '<p class="small" style="margin:4px 0 0">Walking and cycling hidden beyond 30 km; local buses beyond 120 km; flights under 150 km.</p>' : '');
-    $('#trip-tool').querySelectorAll('[data-km]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.km === d)));
+  const ROAD = 1.2, UK = 'United Kingdom';   // by road or rail is about a fifth further than the straight line (Edinburgh to London: 534 km and about 640)
+  const state = { from: { name: 'Edinburgh', cc: 'GB', country: UK, lat: 55.95, lon: -3.19, land: null, rail: 1 }, to: { name: 'London', cc: 'GB', country: UK, lat: 51.51, lon: -0.12, land: null, rail: 1 } };
+  const ISLES = /shetland|orkney|eilean|western isles|isles of scilly|isle of wight/i;
+  let DB = null, dbWait = null, GBLAND = null, NILAND = null;
+  const load = () => dbWait = dbWait || fetch('data/places.json?v=' + window.SITE_V).then(r => r.json()).then(d => {
+    for (const c of d.countries) if (c[0] === 'US') c[1] = 'USA';
+    DB = d.places.map(([name, c, lat, lon, land]) => ({ name, cc: d.countries[c][0], country: d.countries[c][1], rail: d.countries[c][2], lat: lat / 100, lon: lon / 100, land, key: norm(name) }));
+    GBLAND = DB.find(p => p.name === 'London' && p.cc === 'GB').land; NILAND = DB.find(p => p.name === 'Belfast').land;
+  }).catch(() => { dbWait = null; });
+  const flag = cc => cc ? String.fromCodePoint(...[...cc].map(c => 127397 + c.charCodeAt(0))) : '';
+  const showName = p => `${p.name}${p.country === UK ? '' : ', ' + p.country}`;
+  // UK towns and villages, or a postcode, from postcodes.io; everywhere else from the site's own list
+  const ukPlace = (name, area, country, lat, lon) => {
+    const ni = country === 'Northern Ireland', isle = ISLES.test(area || '');
+    return { name, sub: area || country, cc: 'GB', country: UK, rail: ni || isle ? 0 : 1, lat, lon, land: isle ? 'isle ' + area : ni ? 'NI' : 'GB' };
   };
-  km.oninput = draw; pp.oninput = draw;
-  $('#trip-tool').querySelectorAll('[data-km]').forEach(b => b.onclick = () => { km.value = b.dataset.km; draw(); });
+  async function ukSearch(q) {
+    try {
+      if (/^[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}$/i.test(q)) {
+        const r = (await (await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(q))).json()).result;
+        return r ? [ukPlace(r.postcode, r.admin_district, r.country, r.latitude, r.longitude)] : [];
+      }
+      const r = (await (await fetch('https://api.postcodes.io/places?limit=20&q=' + encodeURIComponent(q))).json()).result || [];
+      const size = { City: 0, Town: 1, 'Suburban Area': 3, Village: 2, Hamlet: 4 };
+      return r.filter(p => p.local_type in size).sort((a, b) => size[a.local_type] - size[b.local_type]).map(p => ukPlace(p.name_1, p.county_unitary || p.district_borough || p.region, p.country, p.latitude, p.longitude));
+    } catch { return []; }
+  }
+  const landOf = p => p.land === 'GB' || p.land === null ? GBLAND ?? 'GB' : p.land === 'NI' ? NILAND ?? 'NI' : p.land;
+  for (const side of ['from', 'to']) {
+    const input = $('#jp-' + side), list = $('#jp-' + side + '-list');
+    let opts = [], at = -1, turn = 0, timer = null;
+    const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+    const paint = () => {
+      list.innerHTML = opts.map((p, i) => `<li role="option" id="jp-${side}-${i}" aria-selected="${i === at}"><span>${flag(p.cc)}</span><b>${esc(p.name)}</b><small>${esc(p.sub || p.country)}</small></li>`).join('') || '<li class="none">No place found. Try the nearest town.</li>';
+      list.hidden = false; input.setAttribute('aria-expanded', 'true');
+      at >= 0 ? input.setAttribute('aria-activedescendant', `jp-${side}-${at}`) : input.removeAttribute('aria-activedescendant');
+      [...list.querySelectorAll('[role=option]')].forEach((li, i) => li.onpointerdown = e => { e.preventDefault(); choose(opts[i]); });
+    };
+    const choose = p => { state[side] = p; input.value = showName(p); close(); draw(); track('start/journey'); askHeard(); };
+    const find = async () => {
+      const q = input.value.trim(), me = ++turn; if (q.length < 2) { opts = []; close(); return; }
+      await load(); if (me !== turn) return;
+      const key = norm(q.split(',')[0]), all = DB || [];
+      const mine = all.filter(p => p.key.startsWith(key)).slice(0, 7);
+      opts = mine; at = -1; if (opts.length) paint();
+      if (q.length >= 3) {
+        const uk = await ukSearch(q.split(',')[0]); if (me !== turn || document.activeElement !== input) return;
+        const near = p => mine.some(m => m.cc === 'GB' && M.distanceKm(m, p) < 12);
+        const exact = uk.filter(p => !near(p) && norm(p.name) === key), rest = uk.filter(p => !near(p) && norm(p.name) !== key);
+        opts = [...mine.filter(m => m.key === key), ...exact.slice(0, 3), ...mine.filter(m => m.key !== key), ...exact.slice(3), ...rest].slice(0, 8);
+        paint();
+      }
+    };
+    input.addEventListener('focus', () => { load(); input.select(); });
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 160); });
+    input.addEventListener('blur', () => { turn++; clearTimeout(timer); close(); input.value = showName(state[side]); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (opts.length && !list.hidden) { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; paint(); } }
+      else if (e.key === 'Enter') { e.preventDefault(); if (opts.length && !list.hidden) choose(opts[Math.max(0, at)]); }
+      else if (e.key === 'Escape') close();
+    });
+  }
+  $('#jp-swap').onclick = () => { [state.from, state.to] = [state.to, state.from]; for (const s of ['from', 'to']) $('#jp-' + s).value = showName(state[s]); draw(); };
+  const ICON = { walk: 'M9 2.5a1.7 1.7 0 1 0 .1 0zM7 7l4-1 2 4 3 1M10 7l-1 6 4 3 1 6M9 13l-3 8', train: 'M6 3h8a3 3 0 0 1 3 3v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a3 3 0 0 1 3-3zM3 10h14M6 14h.1M14 14h.1M6 17l-2 4M14 17l2 4',
+    bus: 'M4 3h12a1 1 0 0 1 1 1v13H3V4a1 1 0 0 1 1-1zM3 11h14M6 14h.1M14 14h.1M5 17v3M15 17v3', car: 'M2 12l2-6h12l2 6v5H2zM2 12h16M5 14.5h.1M15 14.5h.1M4 17v2M16 17v2', plane: 'M10 2c1 0 1.500 1.500 1.500 3v3.500l7 4v2l-7-2v4l2.500 2v1.500L10 19l-4 1v-1.500l2.500-2v-4l-7 2v-2l7-4V5c0-1.500.500-3 1.500-3z' };
+  function draw() {
+    const a = state.from, b = state.to, out = $('#jp-out'), gc = M.distanceKm(a, b), home = a.country === UK && b.country === UK;
+    if (gc < 1) { out.innerHTML = '<p>Those are the same place. Pick two different ones.</p>'; return; }
+    const la = landOf(a), lb = landOf(b), joined = la === lb, d = gc * ROAD, far = gc > 5000, land = joined && !far;
+    const rows = [];
+    if (land && d <= 30) rows.push(['walk', 'Walk or cycle', d, 0]);
+    if (land && a.rail && b.rail && d >= 3) rows.push(['train', 'Train', d, d * (home ? M.GOV.rail : TRAIN_KG.world)]);
+    if (land && d > 30) rows.push(['bus', 'Coach', d, d * 0.03948]);
+    if (land && d <= 40) rows.push(['bus', 'Local bus', d, d * 0.10151]);
+    if (land) rows.push(['car', 'Car, two people', d, d * M.GOV.car / 2], ['car', 'Car, alone', d, d * M.GOV.car]);
+    if (gc >= 150) rows.push(['plane', 'Plane', gc, M.journeyCO2('A20N', gc, a, b).share * 1000]);
+    rows.sort((x, y) => x[3] - y[3]);
+    const max = Math.max(...rows.map(r => r[3])), kg = v => v === 0 ? 'none' : v < 10 ? fmt(v, 1) + ' kg' : fmt(v, 0) + ' kg', by = k => rows.find(r => r[1] === k);
+    const pl = by('Plane'), tr = by('Train'), alone = by('Car, alone'), best = rows[0];
+    let line = '';
+    if (pl && tr) line = `The plane emits <b>${timesFmt(pl[3] / tr[3])} times</b> as much as the train.`;
+    else if (pl && !land) line = `${joined ? 'It is too far to go by land in any sensible time' : 'There is sea in the way'}, so this only shows flying. One seat there and back emits <b>${fmt(pl[3] * 2, 0)} kg of CO₂</b>.`;
+    else if (best && best[3] === 0) line = 'Close enough to walk or cycle, which emits nothing.';
+    else if (tr && alone) line = `Driving alone emits <b>${timesFmt(alone[3] / tr[3])} times</b> as much as the train.`;
+    else if (!rows.length) line = 'There is sea in the way, and it is too short to fly. A ferry is the way to go, but there is no figure for it here.';
+    const twist = pl && alone && alone[3] > pl[3] && land ? ' Driving alone comes out worse than one seat on a full plane here. With two in the car, it doesn\'t.' : '';
+    out.innerHTML = `${rows.map(r => `<div class="jprow${r === rows[0] && rows.length > 1 ? ' best' : r[3] === max && rows.length > 1 ? ' worst' : ''}">
+        <svg viewBox="0 0 20 23" aria-hidden="true"><path d="${ICON[r[0]]}"/></svg>
+        <div><span class="jpname">${r[1]}${r === rows[0] && rows.length > 1 ? ' <em>Least CO₂</em>' : ''}</span><small>about ${fmt(r[2] > 100 ? Math.round(r[2] / 10) * 10 : r[2], 0)} km</small><i style="width:${max ? Math.max(0.8, 100 * r[3] / max) : 0}%"></i></div>
+        <b>${kg(r[3])}<small>${r[3] ? 'of CO₂' : 'CO₂'}</small></b></div>`).join('')}<p class="jpline">${line}${twist}</p>`;
+  }
   draw();
 }
 /* Start page banner inviting visitors to the daily puzzle; closing it is remembered on this device */
@@ -2421,7 +2735,7 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
       tool.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.d === i)));
       const veg = DIETS[4][1] * 365, mine = yr[i][1], diff = mine - veg;
       $('#diet-line').innerHTML = diff > 1
-        ? `Going vegetarian would save about <b>${Math.round(diff).toLocaleString('en-GB')} kg of CO₂</b> a year: as much as driving an average car ${Math.round(diff / CAR_KG_PER_KM).toLocaleString('en-GB')} km, or what ${Math.round(diff / 22).toLocaleString('en-GB')} trees absorb in a year.`
+        ? `Going vegetarian would stop about <b>${Math.round(diff).toLocaleString('en-GB')} kg of CO₂</b> a year from being emitted: as much as driving an average car ${Math.round(diff / CAR_KG_PER_KM).toLocaleString('en-GB')} km, or what ${Math.round(diff / 22).toLocaleString('en-GB')} trees absorb in a year.`
         : i === 5 ? `A vegan diet emits about <b>${Math.round(veg - mine).toLocaleString('en-GB')} kg of CO₂</b> a year less than a vegetarian one.` : `This is the vegetarian diet: <b>${Math.round(mine).toLocaleString('en-GB')} kg of CO₂</b> a year.`;
     };
     tool.querySelectorAll('[data-d]').forEach(b => b.onclick = () => draw(+b.dataset.d));
@@ -2433,25 +2747,24 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
 {
   const LEVEL = [100, 64, 44];
   const PARCELS = 4.6e9, KG_PER_PARCEL = 0.4, TREES = PARCELS * KG_PER_PARCEL / TREE_KG_PER_YEAR;
-  /* Two full rows of trees, as many per row as fit the width (so phones get fewer, wide screens
-     more). All the trees together are the next-day total; each one is an equal share of it. */
-  const box = $('#ship-vans'), TREE_W = 30, GAP = 6;
-  let N = 0, vans = [], current = 0;
-  const layout = () => {
-    const perRow = Math.max(5, Math.min(24, Math.floor((box.clientWidth + GAP) / (TREE_W + GAP))));
-    if (perRow * 2 === N) return;
-    N = perRow * 2;
-    box.style.gridTemplateColumns = `repeat(${perRow}, ${TREE_W}px)`;
-    box.innerHTML = OAK.repeat(N);
-    vans = [...box.children];
-    const each = TREES / N / 1e6;
-    $('#ship-each').textContent = `${each >= 10 ? Math.round(each) : each.toFixed(1)} million trees (${+(100 / N).toFixed(1)}% of the next-day total)`;
-    set(current);
-  };
+  /* A forest of a hundred trees scattered over a clearing: all together they are the next-day total,
+     so each is 1% of it. They start on a loose grid and are nudged off it, so they never bunch up or
+     line up; those nearer the front are bigger and drawn over the ones behind. Waiting longer fades
+     some from all over the wood. */
+  const box = $('#ship-vans'), N = 100, COLS = 13, ROWS = 8;
+  let current = 0, seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const spots = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) spots.push({ x: (c + 0.5 + (r % 2 ? 0.25 : -0.25) + (rnd() - 0.5) * 0.8) / COLS, y: (r + 0.5 + (rnd() - 0.5) * 0.8) / ROWS, o: rnd() });
+  spots.sort((a, b) => a.o - b.o).length = N;             // a few gaps, anywhere
+  spots.forEach((p, i) => { p.i = i; }); spots.sort((a, b) => a.y - b.y);
+  box.innerHTML = spots.map(p => OAK.replace('<svg ', `<svg style="left:${(4 + 92 * p.x).toFixed(1)}%;top:${(14 + 82 * p.y).toFixed(1)}%;--s:${(0.72 + 0.5 * p.y + 0.16 * p.o).toFixed(2)};fill:hsl(${Math.round(128 + 22 * p.o)} ${Math.round(28 + 10 * p.o)}% ${Math.round(38 + 20 * p.y)}%)" `)).join('');
+  const vans = [...box.children];
+  $('#ship-each').textContent = `${(TREES / N / 1e6).toFixed(1)} million trees (1% of the next-day total)`;
   const set = i => {
     current = i;
     const keep = Math.round(N * LEVEL[i] / 100);
-    vans.forEach((v, j) => v.classList.toggle('gone', j >= keep));
+    vans.forEach((v, j) => v.classList.toggle('gone', spots[j].i >= keep));
     $('#ship-trees').textContent = Math.round(TREES * LEVEL[i] / 100 / 1e6) + ' million';
     $('#ship-maths').textContent = '4.6 billion parcels × 0.4 kg of CO₂ each' + (i ? ` × ${LEVEL[i]}% (${100 - LEVEL[i]}% less for waiting)` : '') + ' ÷ 22 kg of CO₂ absorbed per tree per year';
     $('#ship-if').textContent = ['if every parcel went next day', 'if every delivery could take 1 to 2 days longer', 'if every delivery could take 3 to 4 days longer'][i];
@@ -2460,7 +2773,7 @@ onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); dr
     $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
   };
   $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.onclick = () => set(+b.dataset.i));
-  new ResizeObserver(layout).observe(box); layout();
+  set(0);
 }
 // 4. Where plastic goes (OECD 2019): guess, then the 100 dots sort themselves
 {
@@ -2832,7 +3145,7 @@ $('#l-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.prev
 let pcTimer;
 $('#l-place').addEventListener('input', () => { clearTimeout(pcTimer); if (POSTCODE.test($('#l-place').value.trim())) pcTimer = setTimeout(findMP, 500); });
 // Cruise embed: tell the Start page how tall the content is, so the frame fits the map plus any open ship panel
-if (EMBED === 'cruise' && parent !== window) {
+if (EMBED && parent !== window) {
   const report = () => parent.postMessage({ type: 'overhead-embed-height', h: Math.ceil($('#view-map').getBoundingClientRect().bottom + scrollY + 6), panel: !!$('#panel:not(.closed) h3') }, location.origin);
   const ro = new ResizeObserver(report); ro.observe($('#view-map')); ro.observe($('#panel')); report();
 }
