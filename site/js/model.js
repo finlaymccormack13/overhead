@@ -261,6 +261,12 @@
   ];
   CRUISE_SIZES.forEach((z, i) => { z.rank = i; });
   const cruiseSizeById = Object.fromEntries(CRUISE_SIZES.map(z => [z.id, z]));
+  // A real ship with a known passenger capacity, at the same per-passenger rate (all berths full)
+  function cruiseCO2ForPax(pax, km) {
+    const nm = km / 1.852, share = CRUISE_G_PER_PAX_NM * nm / 1e6;
+    return { total: share * pax, share, atLeast: true,
+      basis: `Estimated from verified EU emissions data: at least ${CRUISE_G_PER_PAX_NM} g of CO₂ per passenger per nautical mile (the figure for Anthem of the Seas, one of the more efficient large ships), with all ${pax.toLocaleString('en-GB')} passengers on board` };
+  }
   function cruiseCO2(sizeId, km) {
     const z = cruiseSizeById[sizeId], nm = km / 1.852;
     const share = CRUISE_G_PER_PAX_NM * nm / 1e6;             // tonnes per passenger
@@ -294,6 +300,6 @@
   };
 
   const MODEL = { CO2_PER_KG_FUEL, FUEL_KG_PER_LITRE, litresPerKm, AIRLINE_LOAD_FACTOR, CARGO_LOAD_FACTOR, CAR_TONNES_PER_YEAR,
-    GOV, haul, hourlyCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, PORTS, GUESS_PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
+    GOV, haul, hourlyCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, cruiseCO2ForPax, PORTS, GUESS_PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
   if (typeof module !== 'undefined') module.exports = MODEL; else root.MODEL = MODEL;
 })(this);

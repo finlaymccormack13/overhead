@@ -432,7 +432,7 @@ function buildPortPlan() {
   const proj = d3.geoEqualEarth().fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' });
   const use = new Map();
   for (const f of flights) if (f.cat === 'cruise') { use.set(f.from, (use.get(f.from) || 0) + 1); use.set(f.to, (use.get(f.to) || 0) + 1); }
-  const items = M.PORTS.slice().sort((x, y) => (use.get(y.iata) || 0) - (use.get(x.iata) || 0)).map(pt => {
+  const items = PORT_SET.slice().sort((x, y) => (use.get(y.iata) || 0) - (use.get(x.iata) || 0)).map(pt => {
     const text = `${pt.flag} ${pt.city}`, m = measureLabel(text);
     return { pt, p: proj([pt.lon, pt.lat]), text, sides: LABEL_SPOTS.map(sp => { const b = spotLayout(sp, m).box; return [b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1]; }), z: Infinity, side: 0 };
   });
@@ -456,7 +456,7 @@ function drawPorts() {
   const zl = zoomLevel(), ls = labelScale(zl);
   const vc = viewCircle();
   const onScreen = viewTest(vc, 80);
-  const ports = M.PORTS.filter(onScreen).map(pt => ({ a: pt, p: projection([pt.lon, pt.lat]), plan: portPlan.get(pt.iata) })).filter(d => d.p);
+  const ports = PORT_SET.filter(onScreen).map(pt => ({ a: pt, p: projection([pt.lon, pt.lat]), plan: portPlan.get(pt.iata) })).filter(d => d.p);
   gAirportDots.selectAll('circle.apdot').data(ports, d => d.a.iata).join('circle').attr('class', 'apdot port')
     .attr('transform', d => `translate(${d.p[0]},${d.p[1]}) scale(${1 / k})`).attr('r', 2.4);
   const named = ports.filter(d => zl >= d.plan.z);
@@ -829,6 +829,7 @@ function addPanelX() {
   if (!el.querySelector('.panel-x')) el.insertAdjacentHTML('afterbegin', '<button class="panel-x" aria-label="Close">×</button>');
 }
 function renderShipPanel(el, f, c) {
+  if (f.real) return renderRealShipPanel(el, f, c);
   const z = M.cruiseSizeById[f.size], flyKm = M.distanceKm(f.a, f.b);
   const fly = M.journeyCO2('A20N', flyKm, f.a, f.b);
   el.innerHTML = `
@@ -843,6 +844,30 @@ function renderShipPanel(el, f, c) {
     </dl>${treesBlock(c.total, true)}
     <p>Per passenger, that is at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which roughly doubles their impact. Count only CO₂ for both and the cruise is about ${fmt(1.7 * c.share / fly.share, 1)}×.</p>
     <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Sample ship, not live data.</p>
+    <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
+  $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
+}
+
+function renderRealShipPanel(el, f, c) {
+  const v = f.voyage, cr = currentCruise(f), when = t => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const flyKm = M.distanceKm(f.a, f.b), fly = M.journeyCO2('A20N', flyKm, f.a, f.b);
+  const crCO2 = cr ? M.cruiseCO2ForPax(f.pax, cr.km) : null;
+  const now = f.inPort ? `In port at ${esc(M.portById[f.inPort].city)}, sailing for ${esc(f.b.city)} ${when(f.leg.depT)}`
+    : `Sailing ${esc(f.a.city)} → ${esc(f.b.city)}, due ${when(f.leg.arrT)}`;
+  el.innerHTML = `
+    <div class="small" style="color:#a9cbbf">Cruise ship · ${esc(v.line)} · ${f.pax.toLocaleString('en-GB')} passengers</div>
+    <h3>${esc(v.name)}</h3>
+    <p style="margin:.2em 0 .6em">${now}</p>
+    ${crCO2 ? `<div class="big"><span style="font-size:.45em">at least </span>${fmt(crCO2.total, 0)}<span style="font-size:.45em"> tonnes</span></div>
+      <div>CO₂ for this cruise${cr.title ? `: ${esc(cr.title)}` : ''} (${esc(cr.start.slice(8))}/${esc(cr.start.slice(5, 7))} to ${esc(cr.end.slice(8))}/${esc(cr.end.slice(5, 7))})</div>` : ''}
+    <dl class="kv">
+      ${cr ? `<dt>Cruise distance by sea</dt><dd>${fmt(cr.km, 0)} km</dd><dt>Per passenger, whole cruise</dt><dd>at least ${fmt(crCO2.share, 2)} tonnes</dd>` : ''}
+      <dt>This leg</dt><dd>${esc(f.a.city)} → ${esc(f.b.city)}, ${fmt(f.km, 0)} km</dd>
+      <dt>This leg, per passenger</dt><dd>at least ${fmt(c.share, 2)} tonnes</dd>
+      <dt>Flying the same leg</dt><dd>${fmt(fly.share, 2)} tonnes</dd>
+    </dl>${treesBlock(crCO2 ? crCO2.total : c.total, true)}
+    <p>On this leg, each passenger emits at least <b style="color:var(--gold)">${fmt(c.share / fly.share, 1)}×</b> as much as flying it, even though the flight figure includes the extra warming from planes' vapour trails (contrails), which ships don't make.</p>
+    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Position estimated from the ship's published itinerary (cruisetimetables.com), not tracked live; times are converted from local port time approximately. <a href="${esc(v.paxSource)}" target="_blank" rel="noopener" style="color:inherit">Passenger capacity source</a>.</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
@@ -905,7 +930,7 @@ function drawHoverLabel() {
   if (!f || !f._p) { hoverLabel.style('display', 'none'); return; }
   const dpr = planeCanvas.width / Math.max(1, svg.node().clientWidth);
   hoverLabel.style('display', null).style('left', `${f._sx / dpr + 12}px`).style('top', `${f._sy / dpr - 10}px`)
-    .text(f.cat === 'other' ? (f.model || f.callsign) : f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
+    .text(f.real ? `${f.callsign} · ${f.inPort ? 'in ' + M.portById[f.inPort].city : f.a.city + ' → ' + f.b.city}` : f.cat === 'other' ? (f.model || f.callsign) : f.b ? `${f.a.city} → ${f.b.city}` : `${f.reg || f.callsign}${f.model ? ' · ' + f.model : ''}`);
 }
 svg.on('pointermove', e => { if (!e.buttons) setHover(pick(e, e.pointerType)); })
   .on('pointerleave', () => setHover(null))
@@ -1014,7 +1039,9 @@ let SPEEDUP = 20, LIVE = false; const SHIP_SPEEDUP = 400;   // ships are slow: a
 let last = performance.now();
 function tick(now) {
   const dtHours = (now - last) / 3.6e6 * SPEEDUP; last = now;
+  const nowT = Date.now();
   for (const f of flights) {
+    if (f.real) { const st = voyageState(f.voyage, nowT); if (st) setVoyageLeg(f, st); continue; }   // real ships follow the clock
     f.progress += f.kmh * dtHours * (f.cat === 'cruise' ? SHIP_SPEEDUP / SPEEDUP : 1) / f.km;
     if (f.progress >= 1) f.progress = 0;
   }
@@ -1034,7 +1061,7 @@ function renderDataNote(data) {
   const el = $('#datanote'); if (!el) return;
   if (data.sample === false) {
     const t = new Date(data.generated);
-    el.innerHTML = `Live aircraft positions from the <a href="https://opensky-network.org/" target="_blank" rel="noopener" style="color:inherit">OpenSky Network</a>, updated about every ten minutes (last update ${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}). Aircraft types and routes from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener" style="color:inherit">adsbdb.com</a>. Cruise ships are examples on real routes.`;
+    el.innerHTML = `Live aircraft positions from the <a href="https://opensky-network.org/" target="_blank" rel="noopener" style="color:inherit">OpenSky Network</a>, updated about every ten minutes (last update ${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}). Aircraft types and routes from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener" style="color:inherit">adsbdb.com</a>. ${CRUISE_SOURCE === 'real' ? 'Cruise ships are real ships placed on their published itineraries (estimated positions, not tracked).' : 'Cruise ships are examples on real routes.'}`;
   }
 }
 // Position at fraction t of the way along a route made of points (each step a short great circle)
@@ -1049,9 +1076,53 @@ function alongLine(line) {
     return d3.geoInterpolate(line[i - 1], line[i])((d - cum[i - 1]) / seg);
   };
 }
+/* ---------- Real cruise ships ----------
+   data/voyages.json (rebuilt daily from published itineraries) lists each ship's port calls and
+   the sea route of each leg between them, with times. A ship's position is worked out from the
+   clock: sailing a leg, it is the share of the leg's time that has passed; in port, it is at the
+   port. It is an estimate from the schedule, not a tracked position. */
+let CRUISE_SOURCE = 'sample', PORT_SET = M.PORTS;
+function voyageState(v, t) {
+  if (!v._legs) v._legs = v.legs.map(l => ({ ...l, depT: Date.parse(l.dep), arrT: Date.parse(l.arr) }));
+  const L = v._legs;
+  if (!L.length || t < L[0].depT - 12 * 36e5 || t > L[L.length - 1].arrT + 12 * 36e5) return null;
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i];
+    if (t >= l.depT && t <= l.arrT) return { leg: l, progress: (t - l.depT) / Math.max(1, l.arrT - l.depT), inPort: null };
+    if (t < l.depT) return { leg: l, progress: 0, inPort: l.from };                       // in port before this leg
+  }
+  return { leg: L[L.length - 1], progress: 0.999, inPort: L[L.length - 1].to };            // in the last port
+}
+function setVoyageLeg(f, st) {
+  const l = st.leg;
+  if (f.leg !== l) {
+    f.leg = l; f.a = M.portById[l.from]; f.b = M.portById[l.to]; f.from = l.from; f.to = l.to;
+    f.km = l.km; f.line = l.line; f.interp = alongLine(l.line);
+    f.kmh = l.km / Math.max(1, (l.arrT - l.depT) / 36e5);
+    f.co2 = M.cruiseCO2ForPax(f.pax, l.km);
+  }
+  f.progress = Math.min(0.999, st.progress); f.inPort = st.inPort;
+}
+function makeVoyageShip(v, i) {
+  const st = voyageState(v, Date.now());
+  if (!st || !M.portById[st.leg.from] || !M.portById[st.leg.to]) return null;
+  const f = { id: 'V' + i, cat: 'cruise', real: true, callsign: v.name, voyage: v, pax: v.pax };
+  setVoyageLeg(f, st);
+  return f;
+}
+// Which of a ship's published cruises it is on now, and that cruise's legs
+function currentCruise(f) {
+  const today = new Date().toISOString().slice(0, 10), v = f.voyage;
+  const c = v.cruises.filter(c => c.start <= today && c.end >= today).sort((x, y) => (x.end > y.end) - (x.end < y.end))[0];
+  if (!c) return null;
+  const legs = v._legs.filter(l => l.dep.slice(0, 10) >= c.start && l.arr.slice(0, 10) <= c.end);
+  return { ...c, legs, km: d3.sum(legs, l => l.km) };
+}
+
 const worldP = fetch('vendor/countries-110m.json').then(r => r.json()).then(topo => topojson.feature(topo, topo.objects.land));
-Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.json())])
-  .then(([land, data]) => {
+Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.json()),
+  fetch('data/voyages.json?v=' + window.SITE_V).then(r => r.ok ? r.json() : null).catch(() => null)])
+  .then(([land, data, voyages]) => {
     world = land;
     LIVE = data.sample === false;
     SPEEDUP = LIVE ? 1 : 20;   // live planes move at their real speed; sample ones faster so the map looks alive
@@ -1083,9 +1154,16 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
         co2: M.hourlyCO2(f.type, kmh), interp };
     }).filter(Boolean);
     flights.forEach(f => { if (f.from && f.b) { traffic.set(f.from, (traffic.get(f.from) || 0) + 1); traffic.set(f.to, (traffic.get(f.to) || 0) + 1); } });
+    // Real cruise ships on their published itineraries (see voyageState); the example ships are
+    // only used if that file is missing or has no ship at sea or in port right now
+    const real = (voyages && voyages.ships || []).map((v, i) => makeVoyageShip(v, i)).filter(Boolean);
+    flights.push(...real);
+    CRUISE_SOURCE = real.length ? 'real' : 'sample';
+    // The ports shown on the cruise maps: those the real ships call at (or the example ports)
+    if (real.length) PORT_SET = [...new Set(real.flatMap(f => f.voyage.calls.map(c => c.port)))].map(id => M.portById[id]).filter(Boolean);
     renderDataNote(data);
     // Sample cruise ships, sailing along their sea routes (they share the plane list for drawing)
-    for (const sh of (M.CRUISE_DATA ? M.CRUISE_DATA.ships : [])) {
+    if (!real.length) for (const sh of (M.CRUISE_DATA ? M.CRUISE_DATA.ships : [])) {
       const a = M.portById[sh.from], b = M.portById[sh.to], r = M.seaRoute(sh.from, sh.to);
       if (!a || !b || !r) continue;
       flights.push({ id: sh.id, cat: 'cruise', callsign: 'Ship ' + sh.id.slice(1), from: sh.from, to: sh.to, size: sh.size,

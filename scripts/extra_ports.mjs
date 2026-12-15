@@ -127,6 +127,10 @@ export const EXTRA_PORTS = [
   ['Lautoka', 'FJ', -17.60, 177.44], ['Papeete', 'PF', -17.54, -149.57], ['Bora Bora', 'PF', -16.50, -151.74],
   ['Apia', 'WS', -13.83, -171.76], ['Nuku\'alofa', 'TO', -21.13, -175.20], ['Rarotonga', 'CK', -21.20, -159.78],
   ['Port Moresby', 'PG', -9.47, 147.15], ['Guam (Apra)', 'GU', 13.44, 144.66],
+  // Added for the real-cruise job
+  ['Puerto del Rosario (Fuerteventura)', 'ES', 28.50, -13.86], ['San Sebastián de La Gomera', 'ES', 28.09, -17.11],
+  ['Balneário Camboriú', 'BR', -26.99, -48.63], ['Praia', 'CV', 14.92, -23.51], ['Charlestown (Nevis)', 'KN', 17.14, -62.62],
+  ['Itajaí', 'BR', -26.90, -48.66], ['Ilhabela', 'BR', -23.78, -45.36],
   // Polar
   ['Port Lockroy (Antarctica)', 'AQ', -64.83, -63.49]
 ];

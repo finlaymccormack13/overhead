@@ -52,6 +52,36 @@ jobs:
         with:
           path: .cache
           key: live-${{ github.run_id }}
+      # Real cruise ships: once a day, read the published itineraries of the ships in
+      # scripts/cruise_ships.json and rebuild site/data/voyages.json. Today's result is cached, so
+      # the ten-minute runs reuse it; if today's read fails, the last good file is used.
+      - id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - id: cruisecache
+        uses: actions/cache/restore@v4
+        with:
+          path: .cruise-cache
+          key: cruises-${{ steps.day.outputs.day }}
+          restore-keys: cruises-
+      - if: ${{ steps.cruisecache.outputs.cache-hit != 'true' }}
+        uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Update cruise itineraries
+        id: cruises
+        if: ${{ steps.cruisecache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: |
+          npm install --no-save --no-audit --no-fund d3@7 topojson-client@3
+          mkdir -p .cruise-cache
+          node scripts/update_cruises.mjs && cp site/data/voyages.json .cruise-cache/voyages.json
+      - if: ${{ steps.cruises.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .cruise-cache
+          key: cruises-${{ steps.day.outputs.day }}
+      # Not rebuilt in this run (cached today) or today's read failed: use the cached file if there is one
+      - if: ${{ steps.cruises.outcome != 'success' }}
+        run: if [ -f .cruise-cache/voyages.json ]; then cp .cruise-cache/voyages.json site/data/voyages.json; fi
       # Stamp this deploy's commit into the file addresses so browsers fetch the new files
       - run: sed -i "s/__V__/${GITHUB_SHA::7}/g" site/index.html
       - uses: actions/upload-pages-artifact@v3

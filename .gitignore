@@ -3,3 +3,4 @@ site/data/flights-live.json
 
 .cache/
 __pycache__/
+.cruise-cache/

@@ -265,7 +265,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         <p class="thought">“It’s just a slow way to holiday.”</p>
         <p>A cruise feels slow and gentle, but per passenger it is one of the most polluting ways to travel. Even an efficient, gas-powered ship with every cabin full emits <a href="https://theicct.org/cruise-the-seas-or-cruise-down-the-road-a-fresh-look-at-vacation-emissions-jun25" target="_blank" rel="noopener">about 317 g of CO₂ per passenger for every nautical mile</a>, more than flying the same trip.</p>
         <p>They foul the air too. <a href="https://transportenvironment.org/uploads/files/2023-Cruise-ship-study.pdf" target="_blank" rel="noopener">Europe’s 218 cruise ships emitted more sulphur oxides in 2022 than a billion cars</a>, 4.4 times as much as every car in Europe. Gas-powered ships leak methane, a far stronger warming gas: <a href="https://www.which.co.uk/news/article/europes-most-polluting-cruise-lines-revealed-aErcC4S3Z1W0" target="_blank" rel="noopener">Europe’s LNG cruise ships emitted as much methane as 62,000 cows</a> in 2022.</p>
-        <p>The map shows example ships on real cruise routes. Tap one to see its emissions, and how they compare with flying.</p>
+        <p>The map shows real cruise ships sailing their published itineraries right now. Tap one to see its emissions, and how they compare with flying.</p>
       </div>
       <div class="tool tool-map">
         <iframe src="./?embed=cruise" title="Live map of cruise ships and their emissions" loading="lazy"></iframe>
@@ -280,7 +280,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
           if (e.data.panel && !was) setTimeout(() => f.closest('.tool').scrollIntoView({ block: 'start', behavior: 'smooth' }), 320);
         });
         </script>
-        <p class="small">Example ships on real cruise routes, not live positions. <a href="#map">Open the full live map</a>.</p>
+        <p class="small">Real cruise ships on their published itineraries; positions are estimated from the schedule, not tracked live. <a href="#map">Open the full live map</a>.</p>
       </div>
     </article>
 
@@ -743,6 +743,7 @@ ol li{margin-bottom:6px}
       <li><a href="https://ourairports.com/data/">OurAirports</a> (public domain). Airport names, codes and locations: every airport with an IATA code, plus large and medium airports without one (9,663 in total).</li>
       <li><a href="https://openflights.org/data">OpenFlights</a> route database (Open Database Licence). Number of scheduled routes per airport, used only to decide which airports the map shows first.</li>
       <li>Lamb, W.F. et al. (2020) <a href="https://doi.org/10.1017/sus.2020.13">Discourses of climate delay</a>. Global Sustainability.</li>
+      <li><a href="https://www.cruisetimetables.com/">CruiseTimetables.com</a>: published itineraries for the cruise ships on the maps, read once a day. Positions between ports are estimated from the schedule. Passenger capacities are from each ship's published figures, linked in its panel.</li>
     </ol>
     <p class="small" style="margin-top:22px">Emission figures across this site use the UK government’s greenhouse gas conversion factors (Department for Energy Security and Net Zero) wherever they exist; other figures come from the sources above.</p>
   </div>

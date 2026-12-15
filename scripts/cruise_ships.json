@@ -1,0 +1,15 @@
+{
+  "_about": "Ships the daily cruise job follows. slug: the name used in cruisetimetables.com addresses (cruiseson<slug>-<mon><year>.html). pax: passenger capacity, with the source it came from. Add a ship by adding a line with all four fields.",
+  "ships": [
+    { "name": "Aurora", "line": "P&O Cruises", "slug": "aurora", "pax": 1910, "paxSource": "https://www.pocruises.com/find-a-cruise/R622/R622" },
+    { "name": "Azura", "line": "P&O Cruises", "slug": "azura", "pax": 3100, "paxSource": "https://www.cruisehive.com/po-cruises-unveils-new-ports-and-itineraries-for-winter/147710" },
+    { "name": "Iona", "line": "P&O Cruises", "slug": "iona", "pax": 5200, "paxSource": "https://www.cruisehive.com/po-cruises-unveils-new-ports-and-itineraries-for-winter/147710" },
+    { "name": "Queen Victoria", "line": "Cunard", "slug": "queenvictoria", "pax": 2061, "paxSource": "https://www.travelweekly.com/Cruise/Cunard-Line/Queen-Victoria" },
+    { "name": "Queen Mary 2", "line": "Cunard", "slug": "queenmary2", "pax": 2691, "paxSource": "https://www.travelweekly.com/Cruise/Cunard-Line/Queen-Mary-2/Cruise-p59766765" },
+    { "name": "Mein Schiff 7", "line": "TUI Cruises", "slug": "meinschiff7", "pax": 2896, "paxSource": "https://www.tui.at/kreuzfahrten/schiffe/mein-schiff-7/" },
+    { "name": "Celebrity Ascent", "line": "Celebrity Cruises", "slug": "celebrityascent", "pax": 3260, "paxSource": "https://www.affordabletours.com/cruises/s/159325261204" },
+    { "name": "MSC Preziosa", "line": "MSC Cruises", "slug": "mscpreziosa", "pax": 4345, "paxSource": "https://www.travelagewest.com/Cruise/MSC-Cruises/MSC-Preziosa/Cruise-p61281601" },
+    { "name": "MSC Seaview", "line": "MSC Cruises", "slug": "mscseaview", "pax": 4052, "paxSource": "https://cruiseweb.com/cruise-lines/msc-cruises/ship-msc-seaview/7-nights-south-caribbean-1" },
+    { "name": "MSC World Europa", "line": "MSC Cruises", "slug": "mscworldeuropa", "pax": 6762, "paxSource": "https://www.travelweekly.com/Cruise/MSC-Cruises/MSC-World-Europa" }
+  ]
+}
