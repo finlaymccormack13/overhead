@@ -12,7 +12,7 @@ const store = {
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Routing ---------- */
-const VIEWS = ['start', 'map', 'play', 'act', 'why', 'contact'];
+const VIEWS = ['start', 'map', 'play', 'act', 'why', 'contact', 'privacy'];
 // ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
 const EMBED = new URLSearchParams(location.search).get('embed');
 let onShowMap = null;   // set once the map exists; redraws labels that could not be measured while hidden
@@ -29,13 +29,15 @@ function route() {
    js/config.js. Each tab counts as a page; actions (game played, letter copied, a tool used, how
    someone heard about the site) count as events. Nothing typed into the site is ever sent. */
 const CFG = window.SITE_CONFIG || {};
+// People can opt out on the Privacy page (or with their browser's Global Privacy Control signal)
+const countingOff = () => { try { return localStorage.getItem('overhead-no-count') === '1' || navigator.globalPrivacyControl === true; } catch { return false; } };
 function track(path, page) {
   const cfg = window.SITE_CONFIG || {};
-  if (!cfg.GOATCOUNTER || EMBED) return;
+  if (!cfg.GOATCOUNTER || EMBED || countingOff()) return;
   const send = () => window.goatcounter.count({ path, title: path, event: !page });
   if (window.goatcounter && window.goatcounter.count) send(); else (window.__gcq = window.__gcq || []).push(send);
 }
-if (CFG.GOATCOUNTER && !EMBED) {
+if (CFG.GOATCOUNTER && !EMBED && !countingOff()) {
   window.goatcounter = { no_onload: true };   // the site counts its own tabs
   const sc = document.createElement('script');
   sc.async = true; sc.src = 'https://gc.zgo.at/count.js';
@@ -44,12 +46,14 @@ if (CFG.GOATCOUNTER && !EMBED) {
   document.head.appendChild(sc);
 }
 window.addEventListener('hashchange', route);
-// A new browser session always starts on the Start page, whatever tab the address points to
+// Arriving at the site (typing the address, a link from elsewhere, a bookmark) always opens the
+// Start page, whatever tab the address points to; reloading or moving between tabs does not.
+// Worked out from how the page was opened, so nothing needs storing on the device.
 try {
-  if (!EMBED && !sessionStorage.getItem('overhead-session')) {
-    sessionStorage.setItem('overhead-session', '1');
-    if (location.hash && location.hash !== '#start') history.replaceState(null, '', location.pathname + location.search + '#start');
-  }
+  const nav = performance.getEntriesByType('navigation')[0];
+  const fromHere = document.referrer && new URL(document.referrer).origin === location.origin;
+  if (!EMBED && (!nav || nav.type === 'navigate') && !fromHere && location.hash && location.hash !== '#start')
+    history.replaceState(null, '', location.pathname + location.search + '#start');
 } catch (e) {}
 route();
 
@@ -120,7 +124,6 @@ function setProjection(name) {
   prevT = d3.zoomIdentity; k = minK; root.attr('transform', null); svg.call(zoom.transform, homeView());
   spinning = name === 'globe' && !reduceMotion; if (spinning) requestAnimationFrame(spin);
   $('#mercnote').hidden = name !== 'merc';
-  store.set('overhead-proj', name);
   puffs = []; gEmit.selectAll('*').remove();
   drawBase(); drawPlanes(); drawRoute();
 }
@@ -1475,7 +1478,7 @@ onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); })
 const heardCard = $('#heard');
 let heardTimer = null;
 function askHeard() {
-  if (EMBED || store.get('overhead-heard', null) || store.get('overhead-heard-asks', 0) >= 2) return;
+  if (EMBED || countingOff() || store.get('overhead-heard', null) || store.get('overhead-heard-asks', 0) >= 2) return;
   if (!heardCard.hidden || sessionStorage.getItem('overhead-heard-later')) return;
   clearTimeout(heardTimer);
   heardTimer = setTimeout(() => {
@@ -1517,9 +1520,35 @@ $('#review-form').addEventListener('submit', async e => {
   } catch { msg.textContent = 'That did not send. Check your connection and try again.'; }
 });
 
+/* Privacy page: opt out of being counted, and clear everything this site keeps on the device */
+{
+  const box = $('#pv-optout'), msg = $('#pv-msg');
+  box.checked = countingOff();
+  if (navigator.globalPrivacyControl === true) { box.checked = true; box.disabled = true; $('#pv-gpc').hidden = false; }
+  box.onchange = () => {
+    try { box.checked ? localStorage.setItem('overhead-no-count', '1') : localStorage.removeItem('overhead-no-count'); } catch {}
+    msg.textContent = box.checked ? 'Done: your visits will not be counted and you won\'t be asked how you heard about the site.' : 'Counting is back on. Thank you.';
+  };
+  $('#pv-clear').onclick = () => {
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith('overhead-')).forEach(k => localStorage.removeItem(k));
+      Object.keys(sessionStorage).filter(k => k.startsWith('overhead-')).forEach(k => sessionStorage.removeItem(k));
+    } catch {}
+    box.checked = navigator.globalPrivacyControl === true;
+    msg.textContent = 'Cleared: game progress, streaks, your letter draft and your answers are gone from this device.';
+  };
+}
+
 /* ---------- MP letter ---------- */
 const LF = ['l-name', 'l-place', 'l-mp', 'l-con', 'l-why', 'a-ffl', 'a-pj', 'a-cargo'];
-const saved = store.get('overhead-letter', {});
+// The letter draft (which can include a name and postcode) is only kept for this browser tab, so
+// it survives a reload but is wiped when the tab closes. It never leaves the device.
+const draft = {
+  get() { try { return JSON.parse(sessionStorage.getItem('overhead-letter') || '{}'); } catch { return {}; } },
+  set(v) { try { sessionStorage.setItem('overhead-letter', JSON.stringify(v)); } catch {} }
+};
+try { localStorage.removeItem('overhead-letter'); localStorage.removeItem('overhead-copies'); localStorage.removeItem('overhead-proj'); } catch {}   // from older versions
+const saved = draft.get();
 LF.forEach(id => { const el = $('#' + id); if (id in saved) el.type === 'checkbox' ? el.checked = saved[id] : el.value = saved[id]; });
 
 function letterText() {
@@ -1547,14 +1576,13 @@ ${v('l-place') || '[your postcode]'}`;
 function renderLetter() {
   $('#letter').textContent = letterText();
   const s = {}; LF.forEach(id => { const el = $('#' + id); s[id] = el.type === 'checkbox' ? el.checked : el.value; });
-  store.set('overhead-letter', s);
+  draft.set(s);
 }
 $('#letter-form').addEventListener('input', renderLetter);
 $('#letter-form').addEventListener('submit', e => e.preventDefault());
 $('#copy-letter').onclick = async () => {
   try {
     await navigator.clipboard.writeText(letterText());
-    const n = store.get('overhead-copies', 0) + 1; store.set('overhead-copies', n);
     track('letter/copied'); askHeard();
     $('#copy-msg').textContent = 'Copied. Paste it into WriteToThem.';
   } catch { $('#copy-msg').textContent = 'Copy blocked here: select the letter text and copy it.'; }

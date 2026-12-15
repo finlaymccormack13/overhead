@@ -485,7 +485,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 <section id="view-act" data-view="act" hidden>
   <div class="wrap">
     <h2>Turn worry into one letter your MP has to answer</h2>
-    <p style="max-width:70ch">MPs respond to constituents, and a letter in your own words counts for more than a copied template. Fill in the boxes and the letter updates as you type. Your postcode is only sent to look up your constituency and MP (postcodes.io and the UK Parliament); nothing else you write leaves this page.</p>
+    <p style="max-width:70ch">MPs respond to constituents, and a letter in your own words counts for more than a copied template. Fill in the boxes and the letter updates as you type. Your postcode is only sent to look up your constituency and MP (postcodes.io and the UK Parliament); nothing else you write leaves this page, and your draft is wiped when you close the tab. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
     <div class="act">
       <form class="form" id="letter-form">
         <label for="l-name">Your name</label><input id="l-name" autocomplete="name">
@@ -555,7 +555,7 @@ ol li{margin-bottom:6px}
       </fieldset>
       <label for="review-text">Your review (optional)</label>
       <textarea id="review-text" rows="5" maxlength="1000" placeholder="What worked, what didn't, what you'll do differently"></textarea>
-      <p class="small">Please don't include your name or contact details. Reviews are read by the student running the project and may be quoted, without names, in the project report.</p>
+      <p class="small">Please don't include your name or contact details. Reviews are read by the student running the project and may be quoted, without names, in the project report. <a href="#privacy" style="color:inherit">How your review is handled</a>.</p>
       <div class="bar"><button class="primary" type="submit">Send review</button><span class="small" id="review-msg" role="status"></span></div>
     </form>
   </div>
@@ -579,6 +579,68 @@ ol li{margin-bottom:6px}
 #heard .opts2{display:flex;flex-wrap:wrap;gap:6px}
 #heard .opts2 button{min-height:38px;font-size:14px;padding:0 12px}
 #heard .x{position:absolute;top:8px;right:8px;min-height:32px;width:32px;padding:0;border-radius:50%;background:transparent;font-size:18px}
+</style>
+
+<section id="view-privacy" data-view="privacy" hidden>
+  <div class="wrap privacy">
+    <h2>Privacy</h2>
+    <p class="small">Last updated 15 December 2026.</p>
+    <p>This site collects as little as possible. There are no cookies, no advertising and no tracking across other sites. This page explains, in plain terms, what is collected, why, who sees it and what you can do about it, as UK data protection law (the UK GDPR, the Data Protection Act 2018 and the Privacy and Electronic Communications Regulations) requires.</p>
+
+    <h3>Who is responsible</h3>
+    <p>Overhead is run by Finlay McCormack, a student at the University of Edinburgh, as a Senior Honours public engagement project. Finlay is responsible for your data on this site (the "controller"). It is a student project and does not represent the University. Contact: <a href="mailto:contactus@whatsoverhead.co.uk">contactus@whatsoverhead.co.uk</a>.</p>
+
+    <h3>What is collected, and why</h3>
+    <table class="pvt">
+      <tr><th>What</th><th>Why, and the legal basis</th><th>Who receives it</th><th>How long</th></tr>
+      <tr><td><b>Visit counts</b>: which pages are opened and which features are used (for example "a game was played", "a letter was copied"), with your browser type, screen width, language, country and the site that linked you here.</td>
+        <td>To measure whether the project reaches people, for the project's evaluation. Legitimate interests: the counts are anonymous and you can opt out below.</td>
+        <td><a href="https://www.goatcounter.com/help/privacy">GoatCounter</a>, servers in Finland and Germany. It does not store your IP address and puts nothing on your device.</td>
+        <td>Until the project ends (31 August 2027), then deleted.</td></tr>
+      <tr><td><b>How you heard about the site</b>, if you answer: one category such as "a friend" or "Instagram".</td>
+        <td>To learn which outreach works. Legitimate interests; answering is optional.</td>
+        <td>Counted anonymously by GoatCounter, as above.</td><td>As above.</td></tr>
+      <tr><td><b>Reviews</b> you choose to send: a star rating, an optional comment and how you heard about the site.</td>
+        <td>To evaluate the project; comments may be quoted without names in the project report. Your consent, by sending it.</td>
+        <td>A Google Form owned by Finlay (Google may store it outside the UK).</td><td>Deleted by 31 August 2027.</td></tr>
+      <tr><td><b>Emails</b> you send to the contact address.</td>
+        <td>To reply to you. Legitimate interests.</td><td>Finlay's University of Edinburgh email account.</td><td>Deleted by 31 August 2027.</td></tr>
+      <tr><td><b>Your postcode</b>, if you type it into the MP letter.</td>
+        <td>Only to look up your constituency and MP when you ask. It is not stored or counted by this site.</td>
+        <td><a href="https://postcodes.io/about">postcodes.io</a> (for the constituency) and the <a href="https://members-api.parliament.uk/">UK Parliament</a> (for the MP).</td><td>Not kept by this site.</td></tr>
+    </table>
+    <p>The MP letter itself never leaves your device unless you copy it and send it yourself, for example through <a href="https://www.writetothem.com/about-privacy">WriteToThem</a>, which has its own privacy policy.</p>
+
+    <h3>What is stored on your device</h3>
+    <p>The site keeps a few things in your browser's storage. No cookies are used.</p>
+    <table class="pvt">
+      <tr><th>What</th><th>Why</th><th>How long</th></tr>
+      <tr><td>Today's game guesses, and your games played, won and streak</td><td>Essential to the daily game you are playing, so a reload doesn't lose your progress.</td><td>Until you clear it.</td></tr>
+      <tr><td>Your MP letter draft (it can include your name and postcode)</td><td>So a reload doesn't lose what you typed.</td><td>Only this browser tab: wiped when you close it.</td></tr>
+      <tr><td>Whether you have answered or skipped "how did you hear about us"</td><td>So you are not asked again. Part of the anonymous statistics, which you can object to below.</td><td>Until you clear it.</td></tr>
+      <tr><td>Your choice not to be counted, if you make it</td><td>So the choice is remembered.</td><td>Until you clear it.</td></tr>
+    </table>
+
+    <h3>Your choices</h3>
+    <label class="pvopt"><input type="checkbox" id="pv-optout"> Don't count my visits (and don't ask how I heard about the site)</label>
+    <p class="small" id="pv-gpc" hidden>Your browser sends a Global Privacy Control signal, so your visits are already not counted.</p>
+    <p><button id="pv-clear">Clear everything this site keeps on this device</button> <span class="small" id="pv-msg" role="status"></span></p>
+
+    <h3>Your rights</h3>
+    <p>You can ask for a copy of any personal data held about you, ask for it to be corrected or deleted, or object to how it is used, by emailing <a href="mailto:contactus@whatsoverhead.co.uk">contactus@whatsoverhead.co.uk</a>. Visit counts and reviews are anonymous, so they usually can't be linked back to you; if you included something identifying in a review, tell us roughly when you sent it and what it said and it will be deleted. If you are unhappy with how your data is handled, you can complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a> (0303 123 1113).</p>
+
+    <h3>Children</h3>
+    <p>The site is for everyone and does not ask your age. It collects no names or contact details unless you choose to email or write them into a review, and the review form asks you not to.</p>
+  </div>
+</section>
+<style>
+#view-privacy{padding-block:28px}
+.privacy{max-width:900px}.privacy h3{margin-top:26px}.privacy a{color:var(--lime);text-decoration-color:var(--coral);text-underline-offset:3px}
+.pvt{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+.pvt th,.pvt td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+.pvt th{color:var(--mute);font-weight:600}
+@media(max-width:700px){.pvt,.pvt tbody,.pvt tr,.pvt td{display:block;width:100%}.pvt tr:first-child{display:none}.pvt tr{padding:8px 0;border-bottom:1px solid var(--line)}.pvt td{border:0;padding:3px 0}}
+.pvopt{display:flex;gap:10px;align-items:center;font-weight:600}.pvopt input{width:22px;height:22px;min-height:0;accent-color:var(--coral)}
 </style>
 
 <section id="view-why" data-view="why" hidden>
@@ -649,9 +711,9 @@ ol li{margin-bottom:6px}
     <button data-h="friend">A friend</button><button data-h="poster">Poster or flyer</button><button data-h="university">University or a lecture</button>
     <button data-h="partner">A climate group</button><button data-h="search">Search engine</button><button data-h="other">Somewhere else</button>
   </div>
-  <p class="small" style="margin:10px 0 0">Anonymous: we only count the answers.</p>
+  <p class="small" style="margin:10px 0 0">Anonymous: we only count the answers. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
 </div>
-<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be"><a href="#contact" style="color:inherit">Contact us or leave a review</a>. This site counts visits anonymously (no cookies, no personal data). Overhead is a working title. A student project; not representative of the University of Edinburgh. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
+<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be"><a href="#contact" style="color:inherit">Contact us or leave a review</a> · <a href="#privacy" style="color:inherit">Privacy</a>. This site counts visits anonymously (no cookies, no personal data). Overhead is a working title. A student project; not representative of the University of Edinburgh. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
 
 <!-- ?v=__V__ is replaced with the commit on each deploy, so browsers never mix an old script with a new page -->
 <script>window.SITE_V = "__V__";</script>
