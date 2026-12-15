@@ -1741,18 +1741,19 @@ function renderGlide(over, won) {
   $('#gl-plane').toggleAttribute('hidden', ship); $('#gl-ship').toggleAttribute('hidden', !ship);
   $('#gl-ground').toggleAttribute('hidden', ship); $('#gl-water').toggleAttribute('hidden', !ship);
   $('#gl-path').toggleAttribute('hidden', ship);
+  /* How far along: how close the best guess so far is to the answer, on the same scale as the
+     circling animation (0 for 20,000 km away, 1 for the right place). Without a guess it starts
+     at the far left; with the right destination but the wrong size it waits just short of the runway. */
+  const near = km => 1 - Math.min(1, Math.log(1 + km / 40) / Math.log(1 + 20000 / 40));
+  const best = n ? Math.max(...game.guesses.map(([d, ty]) => { const j = judge(d, ty); return j.destCls === 'ok' ? 1 : near(j.dist); })) : 0;
+  const f = destSolved() && !won ? 0.92 : Math.min(0.88, best * 0.88);
   let x, y, deg;
-  if (ship) {
-    const f = won ? 1 : Math.min(n, MAX_GUESSES - 1) / MAX_GUESSES;
-    x = 30 + f * 508; y = 54; deg = 0;
-    if (over && !won) { x = 30 + 508 * (MAX_GUESSES - 1) / MAX_GUESSES; y = 54; }
-  } else if (won) { x = 560; y = 57; deg = 0; }                     // touched down and rolled out
+  if (ship) { x = won ? 538 : 30 + f * 500; y = 54; deg = 0; }
+  else if (won) { x = 560; y = 57; deg = 0; }                     // touched down and rolled out
   else if (over) { x = 620; y = -12; deg = -14; }                   // going round
-  else {
-    const f = n / MAX_GUESSES;                                      // a step down the glide path per guess
-    x = 30 + f * 414; y = 14 + f * 46 - 3; deg = Math.atan2(46, 414) * 180 / Math.PI;
-  }
+  else { x = 30 + f * 414; y = 14 + f * 46 - 3; deg = Math.atan2(46, 414) * 180 / Math.PI; }
   craft.style.transform = `translate(${x}px,${y}px) rotate(${deg}deg)`;
+  $('.glide').classList.toggle('still', !!(won || over));
   const left = MAX_GUESSES - n;
   $('#gl-note').textContent = won ? (ship ? 'Docked' : 'Landed') : over ? (ship ? 'Turned away' : 'Go-around: out of guesses')
     : n ? `${left} guess${left === 1 ? '' : 'es'} left` : '';
@@ -1891,7 +1892,16 @@ function drawGameMap(land, over) {
   parts.push(dot(game.a, 'gorigin', `Start: ${name(game.a)}`));
   game.guesses.forEach(([d, ty], i) => { const j = judge(d, ty); parts.push(dot(j.g, 'g' + j.destCls, `${i + 1}. ${name(j.g)}`)); });
   if (over) parts.push(dot(game.b, 'ganswer', `Answer: ${name(game.b)}`));
-  svgG.html(parts.join(''));
+  // The map is drawn into its own layer, under a fixed, invisible touch layer that is never
+  // replaced: phones stop sending a gesture's touches once the shape first touched is removed,
+  // and every zoom step redraws the map, so touches must land on something that stays put
+  let layer = svgG.select('g.gm-layer');
+  if (layer.empty()) {
+    svgG.selectAll('*').remove();
+    layer = svgG.append('g').attr('class', 'gm-layer');
+    svgG.append('rect').attr('class', 'gm-touch').attr('width', GW).attr('height', GH).attr('fill', 'transparent');
+  }
+  layer.html(parts.join(''));
 }
 
 // Train comparison for routes where rail is a real alternative: per-passenger CO2 of the

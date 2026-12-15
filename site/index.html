@@ -128,7 +128,9 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .chip[aria-pressed=true] .box::after{content:"✓";font-weight:700}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
 .mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
-@media(max-width:900px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.mapgrid{grid-template-columns:minmax(0,1fr)}
+  /* On phones the vehicle details come straight after the map, before the notes on how it works */
+  #view-map .mapgrid>div{display:contents}#view-map .mapgrid>div>p{order:3}#view-map #panel{order:2}}
 #map{width:100%;height:auto;display:block;background:transparent;border-radius:12px;touch-action:none;cursor:grab;position:relative}
 .mapwrap{position:relative;border-radius:12px;overflow:hidden;background:#24422d}
 .mapbase,.mapplanes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -417,7 +419,12 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 #view-play h2{color:#fff}#view-play :focus-visible{outline-color:var(--plum)}#view-play .ghost{background:transparent;color:var(--lime);border-color:#6f9a7b}#view-play .small{color:#b7d3be}
 #view-play button.primary{background:var(--plum);border-color:var(--plum);color:#fff}
 .glide{margin:0 0 12px}.glide svg{display:block;width:100%;height:auto;max-height:110px}
-#gl-craft{transition:transform 1.4s cubic-bezier(.45,0,.3,1)}
+#gl-craft{transition:transform 1.6s cubic-bezier(.45,0,.3,1)}
+/* While it waits for the next guess the plane floats: a slow bob, a little tilt and a drift back
+   and forth, as if riding the air. It stops once it has landed or gone round. */
+#gl-bob{animation:glidle 3.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes glidle{0%{transform:translate(0,0) rotate(0deg)}25%{transform:translate(1.2px,-1.6px) rotate(-2.5deg)}50%{transform:translate(0,0.4px) rotate(0.5deg)}75%{transform:translate(-1.2px,1.6px) rotate(2.5deg)}100%{transform:translate(0,0) rotate(0deg)}}
+.glide.still #gl-bob{animation:none}
 #gl-note{fill:#a9cbbf;font:600 9px var(--mono)}
 @media (prefers-reduced-motion: reduce){#gl-craft{transition:none}}
 .facts{list-style:none;padding:0;margin:0 0 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.facts:empty{display:none}
@@ -496,12 +503,13 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
       <defs><linearGradient id="gl-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c3524"/><stop offset="1" stop-color="#2a4a33"/></linearGradient></defs>
       <rect width="600" height="76" rx="10" fill="url(#gl-sky)"/>
       <g id="gl-ground"><rect y="62" width="600" height="14" fill="#3d6b48"/><rect x="440" y="60" width="150" height="6" rx="1" fill="#2b302d"/>
+        <g fill="#2a5a37"><g transform="translate(262,62) scale(0.9)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(279,62) scale(1.1)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(296,62) scale(0.85)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(318,62) scale(1.2)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(336,62) scale(1.0)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(352,62) scale(0.8)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(371,62) scale(1.05)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(388,62) scale(0.9)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(404,62) scale(0.75)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(418,62) scale(0.85)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g></g>
         <g fill="#e8efe9"><rect x="444" y="61.6" width="6" height="0.9"/><rect x="444" y="63.2" width="6" height="0.9"/><rect x="580" y="61.6" width="6" height="0.9"/><rect x="580" y="63.2" width="6" height="0.9"/>
         <rect x="460" y="62.6" width="8" height="0.8"/><rect x="478" y="62.6" width="8" height="0.8"/><rect x="496" y="62.6" width="8" height="0.8"/><rect x="514" y="62.6" width="8" height="0.8"/><rect x="532" y="62.6" width="8" height="0.8"/><rect x="550" y="62.6" width="8" height="0.8"/></g></g>
       <g id="gl-water" hidden><rect y="58" width="600" height="18" fill="#1a4a5a"/><rect x="560" y="44" width="40" height="18" fill="#3d6b48"/><rect x="548" y="54" width="14" height="4" fill="#8a7a5a"/></g>
       <path id="gl-path" d="M30,14 L444,60" stroke="rgba(220,252,228,.28)" stroke-width="1" stroke-dasharray="3 5" fill="none"/>
-      <g id="gl-craft"><path id="gl-plane" d="M14,0 C14,-2 11,-3 8,-3 L-12,-3 L-17,-10 L-20,-10 L-18,-3 C-20,-2 -20,2 -17,3 L8,3 C11,3 14,2 14,0Z M2,1 L-7,1 L-11,7 L-8,7Z" fill="#dcfce4" stroke="#1f3a27" stroke-width="0.8"/>
-        <path id="gl-ship" hidden d="M-20,-2 L18,-2 L14,6 L-16,6Z M-12,-2 L-12,-9 L6,-9 L6,-2Z M-6,-9 L-6,-13 L-1,-13 L-1,-9Z" fill="#ffd166" stroke="#1f3a27" stroke-width="0.8"/></g>
+      <g id="gl-craft"><g id="gl-bob"><path id="gl-plane" d="M14,0 C14,-2 11,-3 8,-3 L-12,-3 L-17,-10 L-20,-10 L-18,-3 C-20,-2 -20,2 -17,3 L8,3 C11,3 14,2 14,0Z M2,1 L-7,1 L-11,7 L-8,7Z" fill="#dcfce4" stroke="#1f3a27" stroke-width="0.8"/>
+        <path id="gl-ship" hidden d="M-20,-2 L18,-2 L14,6 L-16,6Z M-12,-2 L-12,-9 L6,-9 L6,-2Z M-6,-9 L-6,-13 L-1,-13 L-1,-9Z" fill="#ffd166" stroke="#1f3a27" stroke-width="0.8"/></g></g>
       <text id="gl-note" x="300" y="13" text-anchor="middle"></text>
     </svg></div>
     <ol class="facts" id="game-facts" aria-live="polite"></ol>
