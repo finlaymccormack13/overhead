@@ -429,11 +429,13 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 #view-play button.primary{background:var(--plum);border-color:var(--plum);color:#fff}
 .glide{margin:0 0 12px}.glide svg{display:block;width:100%;height:auto;max-height:110px}
 #gl-craft{transition:transform 1.6s cubic-bezier(.45,0,.3,1)}
-/* While it waits for the next guess the plane floats: a slow bob, a little tilt and a drift back
-   and forth, as if riding the air. It stops once it has landed or gone round. */
-#gl-bob{animation:glidle 3.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
-@keyframes glidle{0%{transform:translate(0,0) rotate(0deg)}25%{transform:translate(1.2px,-1.6px) rotate(-2.5deg)}50%{transform:translate(0,0.4px) rotate(0.5deg)}75%{transform:translate(-1.2px,1.6px) rotate(2.5deg)}100%{transform:translate(0,0) rotate(0deg)}}
-.glide.still #gl-bob{animation:none}
+/* While it waits for the next guess the plane floats up and down on the air, nose lifting as it
+   climbs; it stops once it has landed or gone round. The ship rides the swell, docked or not. */
+#gl-plane,#gl-ship{transform-box:fill-box;transform-origin:center}
+#gl-plane{animation:glfloat 2.6s ease-in-out infinite}#gl-ship{animation:glswell 3s ease-in-out infinite}
+@keyframes glfloat{0%,100%{transform:translateY(2px) rotate(0deg)}25%{transform:translateY(-1px) rotate(-3deg)}50%{transform:translateY(-4px) rotate(0deg)}75%{transform:translateY(-1px) rotate(3deg)}}
+@keyframes glswell{0%,100%{transform:translateY(2.5px) rotate(0deg)}25%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-2.5px) rotate(0deg)}75%{transform:translateY(0) rotate(3deg)}}
+.glide.still #gl-plane{animation:none}
 #gl-note{fill:#a9cbbf;font:600 9px var(--mono)}
 @media (prefers-reduced-motion: reduce){#gl-craft{transition:none}}
 .facts{list-style:none;padding:0;margin:0 0 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.facts:empty{display:none}
@@ -516,7 +518,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
         <g fill="#e8efe9"><rect x="444" y="61.6" width="6" height="0.9"/><rect x="444" y="63.2" width="6" height="0.9"/><rect x="580" y="61.6" width="6" height="0.9"/><rect x="580" y="63.2" width="6" height="0.9"/>
         <rect x="460" y="62.6" width="8" height="0.8"/><rect x="478" y="62.6" width="8" height="0.8"/><rect x="496" y="62.6" width="8" height="0.8"/><rect x="514" y="62.6" width="8" height="0.8"/><rect x="532" y="62.6" width="8" height="0.8"/><rect x="550" y="62.6" width="8" height="0.8"/></g></g>
       <g id="gl-water" hidden><rect y="58" width="600" height="18" fill="#1a4a5a"/><rect x="560" y="44" width="40" height="18" fill="#3d6b48"/><rect x="548" y="54" width="14" height="4" fill="#8a7a5a"/></g>
-      <path id="gl-path" d="M30,14 L444,60" stroke="rgba(220,252,228,.28)" stroke-width="1" stroke-dasharray="3 5" fill="none"/>
+      <path id="gl-path" d="M30,21 L444,60" stroke="rgba(220,252,228,.28)" stroke-width="1" stroke-dasharray="3 5" fill="none"/>
       <g id="gl-craft"><g id="gl-bob"><path id="gl-plane" d="M14,0 C14,-2 11,-3 8,-3 L-12,-3 L-17,-10 L-20,-10 L-18,-3 C-20,-2 -20,2 -17,3 L8,3 C11,3 14,2 14,0Z M2,1 L-7,1 L-11,7 L-8,7Z" fill="#dcfce4" stroke="#1f3a27" stroke-width="0.8"/>
         <path id="gl-ship" hidden d="M-20,-2 L18,-2 L14,6 L-16,6Z M-12,-2 L-12,-9 L6,-9 L6,-2Z M-6,-9 L-6,-13 L-1,-13 L-1,-9Z" fill="#ffd166" stroke="#1f3a27" stroke-width="0.8"/></g></g>
       <text id="gl-note" x="300" y="13" text-anchor="middle"></text>

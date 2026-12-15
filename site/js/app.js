@@ -1576,8 +1576,8 @@ function stepBurst() {
 /* ---------- Approach animation ----------
    After each guess a plane flies in and circles the destination. The circle's radius stands for
    how far the guess was from the answer (on a log scale, from a few km to 20,000 km). If the
-   destination is right, the plane spirals in, the view tilts into perspective and it lands on a
-   runway (a cruise ship docks instead). Then the tiles are revealed. Tap or any key skips it; people
+   destination is right, the plane circles the dot once, flies one circuit round the airstrip as the
+   view tilts into perspective, and lands (a cruise ship turns in and docks on the dot instead). Then the tiles are revealed. Tap or any key skips it; people
    who ask their system for reduced motion don't see it. */
 /* hit: destination and size both right, so it lands. destOnly: right destination but the wrong
    aircraft (or ship) size, so it circles close in and waits instead of landing. */
@@ -1590,9 +1590,11 @@ function playApproach(km, hit, ship, destOnly) {
   const dpr = Math.min(2, devicePixelRatio || 1), S = 400;
   cv.width = S * dpr; cv.height = S * dpr;
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const r = hit ? 26 : 26 + 150 * Math.min(1, Math.log(1 + km / 40) / Math.log(1 + 20000 / 40));
-  const T_IN = 400, T_ORBIT = 800, T_SPIRAL = 800, T_FINAL = 550, T_ROLL = 800;   // about 3.3 s in all (was 5.5 s)
-  const total = hit ? T_IN + T_ORBIT + T_SPIRAL + T_FINAL + T_ROLL + 500 : T_IN + T_ORBIT + 250;
+  const r = hit ? 34 : 26 + 150 * Math.min(1, Math.log(1 + km / 40) / Math.log(1 + 20000 / 40));
+  const T_IN = 400, T_ORBIT = hit ? 550 : 800;
+  const T_LAP = ship ? 600 : 1150, T_ROLL = 800;   // a landing: circuit to touchdown, then the roll
+  const T_DOWN = T_IN + T_ORBIT + T_LAP;            // touchdown, 2.1 s in
+  const total = hit ? (ship ? T_DOWN + 700 : T_DOWN + T_ROLL + 300) : T_IN + T_ORBIT + 250;
   const th0 = Math.PI * 1.15, w = 2 * Math.PI / 1700;   // starting angle, and one lap every 1.7 s
   const cx = S / 2, cy = S / 2;
   let last = null, done = false, resolveFn;
@@ -1614,29 +1616,63 @@ function playApproach(km, hit, ship, destOnly) {
   };
   box.addEventListener('click', skip); addEventListener('keydown', skip);
   const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
-  // Where the craft is at time t (ms), and how high (1 = cruising, 0 = on the ground)
-  const where = t => {
-    const th = th0 + w * t;
-    if (t < T_IN) { const rr = r + (240 - r) * (1 - ease(t / T_IN)); return [cx + rr * Math.cos(th), cy + rr * Math.sin(th), 1]; }
-    if (!hit || t < T_IN + T_ORBIT) return [cx + r * Math.cos(th), cy + r * Math.sin(th), 1];
-    let u = t - T_IN - T_ORBIT;
-    if (u < T_SPIRAL) { const rr = r * (1 - 0.15 * ease(u / T_SPIRAL)) + 30 * ease(u / T_SPIRAL); return [cx + rr * Math.cos(th), cy + rr * Math.sin(th), 1 - 0.3 * ease(u / T_SPIRAL)]; }
-    // Final approach: from the end of the spiral round onto the runway centreline, heading east
-    const thE = th0 + w * (T_IN + T_ORBIT + T_SPIRAL), rE = r * 0.85 + 30;
-    const P0 = [cx + rE * Math.cos(thE), cy + rE * Math.sin(thE)], P2 = [cx - 115, cy], P1 = [cx - 190, cy + (P0[1] > cy ? 40 : -40)];
-    u -= T_SPIRAL;
-    if (u < T_FINAL) { const q = ease(u / T_FINAL), a = 1 - q;
-      return [a * a * P0[0] + 2 * a * q * P1[0] + q * q * P2[0], a * a * P0[1] + 2 * a * q * P1[1] + q * q * P2[1], 0.7 - 0.45 * q]; }
-    u -= T_FINAL;
-    // Touchdown and roll: decelerating along the runway
-    const q = Math.min(1, u / T_ROLL), s = 1 - (1 - q) * (1 - q);
-    return [cx - 115 + 190 * s, cy, Math.max(0, 0.25 * (1 - q / 0.35))];
+  /* The winning route is one unbroken line, sampled into points and followed by distance, so the
+     craft never jumps, kinks or turns on the spot. Every leg starts in the direction the last one
+     ended. marks holds the distance along it at the end of each leg. */
+  const route = [], marks = [0];
+  if (hit) {
+    let len = 0;
+    const add = (x, y) => { const p = route[route.length - 1]; if (p) len += Math.hypot(x - p[0], y - p[1]); route.push([x, y, len]); };
+    const arc = (ax, ay, rx, ry, from, to) => { for (let i = 1; i <= 48; i++) { const a = from + (to - from) * i / 48; add(ax + rx * Math.cos(a), ay + ry * Math.sin(a)); } };
+    const PI = Math.PI;
+    for (let i = 0; i <= 48; i++) { const q = i / 48, rr = r + 226 * (1 - ease(q)), a = -PI - 0.9 * (1 - q); add(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+    marks.push(len);                                   // flown in, at the left of the dot
+    arc(cx, cy, r, r, -PI, ship ? PI / 2 : PI);        // round the dot
+    marks.push(len);
+    if (ship) {
+      add(cx - 40, cy + r); arc(cx - 40, cy + r / 2, r / 2, r / 2, PI / 2, 3 * PI / 2); add(cx, cy);   // turn in and dock
+      marks.push(len);
+    } else {
+      arc(cx + 10, cy, r + 10, 50, PI, 3 * PI / 2);    // widen out from the dot
+      add(cx + 90, cy - 50);                           // along the far side of the airstrip
+      arc(cx + 90, cy, 50, 50, -PI / 2, PI / 2);       // round its east end
+      add(cx - 120, cy + 50);                          // back along the near side
+      arc(cx - 120, cy + 25, 25, 25, PI / 2, 3 * PI / 2);   // round the west end onto the centreline
+      add(cx - 95, cy); marks.push(len);               // touchdown
+      add(cx + 75, cy); marks.push(len);               // rolled out
+    }
+  }
+  // Distance along the route at time t: set times and speeds (px/ms) at the marks, smooth in between
+  const times = [0, T_IN, T_IN + T_ORBIT, T_DOWN, T_DOWN + T_ROLL], speeds = ship ? [0.8, 0.4, 0.25, 0] : [0.8, 0.45, 0.5, 0.45, 0];
+  const along = t => {
+    let i = 0; while (i < marks.length - 2 && t > times[i + 1]) i++;
+    const h = times[i + 1] - times[i], q = Math.max(0, Math.min(1, (t - times[i]) / h)), q2 = q * q, q3 = q2 * q;
+    return (2 * q3 - 3 * q2 + 1) * marks[i] + (q3 - 2 * q2 + q) * h * speeds[i] + (3 * q2 - 2 * q3) * marks[i + 1] + (q3 - q2) * h * speeds[i + 1];
   };
-  const plane = (x, y, ang, alt, col) => {
+  const at = d => {
+    let lo = 0, hi = route.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (route[m][2] <= d) lo = m; else hi = m; }
+    const A = route[lo], B = route[hi], q = Math.max(0, Math.min(1, (d - A[2]) / (B[2] - A[2] || 1)));
+    return [A[0] + (B[0] - A[0]) * q, A[1] + (B[1] - A[1]) * q];
+  };
+  // Where the craft is at time t (ms), which way it points, and how high (1 = cruising, 0 = on the ground)
+  const where = t => {
+    if (hit) {
+      const d = Math.max(4, Math.min(route[route.length - 1][2] - 4, along(t))), [x, y] = at(along(t)), [xa, ya] = at(d - 4), [xb, yb] = at(d + 4);
+      return [x, y, Math.atan2(yb - ya, xb - xa), ship ? 0 : 1 - ease((t - T_IN - T_ORBIT - T_LAP * 0.4) / (T_LAP * 0.6))];
+    }
+    const spot = u => { const a = th0 + w * u, rr = r + (u < T_IN ? (240 - r) * (1 - ease(u / T_IN)) : 0); return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; };
+    const [x, y] = spot(t), [x2, y2] = spot(t + 16);
+    return [x, y, Math.atan2(y2 - y, x2 - x), ship ? 0 : 1];
+  };
+  const plane = (x, y, ang, alt, col, t) => {
+    /* Floating: the plane rises and falls on the air while its shadow stays put, easing off as it
+       lands; a ship bobs and rocks on the water the whole time. */
+    const wave = Math.sin(t / 700 * 2 * Math.PI), lift = ship ? 2.5 * wave : 5 * wave * alt;
     // Shadow on the ground first, offset by height
     ctx.save(); ctx.translate(x + 10 * alt, y + 14 * alt); ctx.rotate(ang); ctx.globalAlpha = 0.25 + 0.25 * (1 - alt);
     ctx.fillStyle = '#081a0f'; craft(1); ctx.restore();
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang); const sc = 1 + 0.35 * alt; ctx.scale(sc, sc);
+    ctx.save(); ctx.translate(x, y - lift); ctx.rotate(ang + (ship ? 0.06 * Math.cos(t / 700 * 2 * Math.PI) : 0)); const sc = 1 + 0.35 * alt + lift * 0.012; ctx.scale(sc, sc);
     ctx.fillStyle = col; ctx.strokeStyle = C.sea; ctx.lineWidth = 1.2; craft(1, true); ctx.restore();
   };
   const craft = (k, stroke) => {
@@ -1651,10 +1687,10 @@ function playApproach(km, hit, ship, destOnly) {
   const runway = a => {
     if (a <= 0) return;
     ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy);
-    ctx.fillStyle = '#2b302d'; ctx.fillRect(-140, -15, 280, 30);
+    ctx.fillStyle = '#2b302d'; ctx.fillRect(-115, -15, 230, 30);
     ctx.fillStyle = '#e8efe9';
-    for (let i = 0; i < 6; i++) { ctx.fillRect(-134, -12 + i * 4.4, 12, 2.4); ctx.fillRect(122, -12 + i * 4.4, 12, 2.4); }   // threshold stripes
-    for (let x = -110; x < 110; x += 22) ctx.fillRect(x, -1, 12, 2);                                                         // centreline
+    for (let i = 0; i < 6; i++) { ctx.fillRect(-109, -12 + i * 4.4, 12, 2.4); ctx.fillRect(97, -12 + i * 4.4, 12, 2.4); }   // threshold stripes
+    for (let x = -83; x < 80; x += 22) ctx.fillRect(x, -1, 12, 2);                                                         // centreline
     ctx.restore();
   };
   const frame = now => {
@@ -1665,8 +1701,8 @@ function playApproach(km, hit, ship, destOnly) {
     // Ground: a soft disc of land around the destination
     const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 200); g.addColorStop(0, C.land); g.addColorStop(1, 'rgba(61,107,72,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
-    const onApproach = hit && t > T_IN + T_ORBIT + T_SPIRAL * 0.6;
-    if (hit && !ship) runway(Math.min(1, Math.max(0, (t - T_IN - T_ORBIT - T_SPIRAL * 0.5) / 600)));
+    const onApproach = hit && t > T_IN + T_ORBIT;
+    if (hit && !ship) runway(Math.min(1, Math.max(0, (t - T_IN - T_ORBIT * 0.7) / 350)));
     // The orbit ring, and the destination
     ctx.strokeStyle = 'rgba(220,252,228,.35)'; ctx.setLineDash([4, 6]); ctx.lineWidth = 1.2;
     if (!onApproach) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke(); }
@@ -1675,12 +1711,12 @@ function playApproach(km, hit, ship, destOnly) {
     ctx.fillStyle = hit ? C.ok : C.lime; ctx.beginPath(); ctx.arc(cx, cy, onApproach && !ship ? 0 : 5, 0, 2 * Math.PI); ctx.fill();
     if (!onApproach) { ctx.strokeStyle = hit ? C.ok : C.lime; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, pulse, 0, 2 * Math.PI); ctx.stroke(); }
     // The craft, pointing the way it is moving
-    const [x, y, alt] = where(t), [x2, y2] = where(t + 16);
-    plane(x, y, Math.atan2(y2 - y, x2 - x), alt, ship ? C.gold : C.lime);
+    const [x, y, ang, alt] = where(t);
+    plane(x, y, ang, alt, ship ? C.gold : C.lime, t);
     // Words, and the tilt into the landing view
     if (t > T_IN * 0.6 && !cap.textContent) cap.textContent = hit ? 'Right destination' : destOnly ? `Right destination: now the ${ship ? 'ship' : 'aircraft'} size` : `${fmt(km, 0)} km away`;
-    if (hit && t > T_IN + T_ORBIT + T_SPIRAL * 0.55 && !stage.classList.contains('tilt') && !ship) stage.classList.add('tilt');
-    if (hit && t > T_IN + T_ORBIT + T_SPIRAL + T_FINAL * 0.8) cap.textContent = ship ? 'Docked' : 'Landed';
+    if (hit && t > T_IN + T_ORBIT + 100 && !stage.classList.contains('tilt') && !ship) stage.classList.add('tilt');
+    if (hit && t > T_DOWN) cap.textContent = ship ? 'Docked' : 'Landed';
     if (t >= total) return finish();
     requestAnimationFrame(frame);
   };
@@ -1746,7 +1782,7 @@ function renderGlide(over, won) {
   if (ship) { x = won ? 538 : 30 + f * 500; y = 54; deg = 0; }
   else if (won) { x = 560; y = 57; deg = 0; }                     // touched down and rolled out
   else if (over) { x = 620; y = -12; deg = -14; }                   // going round
-  else { x = 30 + f * 414; y = 14 + f * 46 - 3; deg = Math.atan2(46, 414) * 180 / Math.PI; }
+  else { x = 30 + f * 414; y = 21 + f * 39 - 3; deg = Math.atan2(39, 414) * 180 / Math.PI; }
   craft.style.transform = `translate(${x}px,${y}px) rotate(${deg}deg)`;
   $('.glide').classList.toggle('still', !!(won || over));
   const left = MAX_GUESSES - n;
