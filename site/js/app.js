@@ -684,8 +684,9 @@ function startEmissions() {
 function stepEmissions(now) {
   const dt = Math.min(0.1, (now - lastEmit) / 1000); lastEmit = now;
   const f = selected;
-  if (f && f.co2 && shown[f.cat] && !$('#view-map').hidden) {
-    const kgPerKm = f.co2.total * 1000 / (f.open ? f.kmh : f.km);
+  if (f && shown[f.cat] && !$('#view-map').hidden) {
+    // Aircraft with no emissions estimate (the grey "other" ones) still leave a modest trail
+    const kgPerKm = f.co2 ? f.co2.total * 1000 / (f.open ? f.kmh : f.km) : 4;
     // Puffs per second; jet trails need more, smaller puffs to read as continuous lines
     const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm)))) * (f.cat === 'cruise' ? 1 : 2.5);
     emitCarry += rate * dt;
@@ -704,19 +705,25 @@ function stepEmissions(now) {
         puffs.push({ ll, ox: -Math.cos(ang) * 5, oy: -Math.sin(ang) * 5, vx: Math.cos(back) * sp, vy: Math.sin(back) * sp,
           age: 0, life: 2 + Math.random() * 1.4, r0: 2 + Math.random() * 1.5, grow: 4 });
       } else {
-        // Planes: a jet trail, two thin parallel streams from either side of the plane that
-        // drift straight back and widen only slightly, like engine contrails
-        const px = -Math.sin(ang), py = Math.cos(ang), gap = 3.0, sp = 16 + Math.random() * 3;
+        // Planes: a jet trail, two parallel streams from either side of the plane that drift back,
+        // slow down and spread out sideways, so the two lines soften and merge into a haze the
+        // way contrails diffuse, before fading
+        const px = -Math.sin(ang), py = Math.cos(ang), gap = 3.0, sp = 24 + Math.random() * 4;
         for (const side of [-1, 1]) {
+          const spread = side * (0.8 + Math.random() * 1.6);
           puffs.push({ ll, ox: -Math.cos(ang) * 3.5 + px * gap * side, oy: -Math.sin(ang) * 3.5 + py * gap * side,
-            vx: -Math.cos(ang) * sp + px * side * 0.25, vy: -Math.sin(ang) * sp + py * side * 0.25,
-            age: 0, life: 2.6 + Math.random() * 0.6, r0: 0.55 + Math.random() * 0.15, grow: 0.45 });
+            vx: -Math.cos(ang) * sp + px * spread, vy: -Math.sin(ang) * sp + py * spread,
+            age: 0, life: 6 + Math.random() * 2, r0: 0.9 + Math.random() * 0.3, grow: 1.1, jet: true });
         }
       }
     }
   }
   // Ship smoke slows and spreads; jet trails keep streaming straight back
-  for (const q of puffs) { q.age += dt; q.ox += q.vx * dt; q.oy += q.vy * dt; if (q.grow >= 2) { q.vx *= 0.985; q.vy *= 0.985; } }
+  for (const q of puffs) {
+    q.age += dt; q.ox += q.vx * dt; q.oy += q.vy * dt;
+    const k = q.jet ? Math.pow(0.85, dt) : Math.pow(0.4, dt);   // trails slow gently; ship smoke stalls sooner
+    q.vx *= k; q.vy *= k;
+  }
   puffs = puffs.filter(q => q.age < q.life);
   drawEmissions();
   if (puffs.length || selected) requestAnimationFrame(stepEmissions);
@@ -736,8 +743,10 @@ function drawEmissions() {
   for (const q of puffs) {
     const p = visible(q.ll) && projection(q.ll); if (!p) continue;
     const x = (p[0] * t.k + t.x) * s + q.ox * s, y = (p[1] * t.k + t.y) * s + q.oy * s;
-    fx.globalAlpha = (q.grow < 2 ? 0.75 : 0.5) * Math.min(1, q.age * 6) * (1 - q.age / q.life);
-    fx.fillStyle = q.grow < 2 ? '#eef7f0' : '#c9d6cc';
+    // As a trail particle spreads it thins: fainter the bigger it gets, so the haze stays soft
+    const fade = 1 - q.age / q.life;
+    fx.globalAlpha = q.jet ? 0.42 * Math.min(1, q.age * 6) * fade * fade : 0.5 * Math.min(1, q.age * 6) * fade;
+    fx.fillStyle = q.jet ? '#eef7f0' : '#c9d6cc';
     fx.beginPath(); fx.arc(x, y, (q.r0 + q.age * q.grow) * s, 0, 2 * Math.PI); fx.fill();
   }
   fx.globalAlpha = 1;
