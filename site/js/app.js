@@ -1443,12 +1443,15 @@ onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); })
 // 3. Delivery speed: relative emissions for the same deliveries (MIT CTL: -36% for 1-2 days, -56% for 3-4 days)
 {
   const LEVEL = [100, 64, 44], N = 25;
-  const van = '<svg viewBox="0 0 44 30"><path d="M2 8h24v14H2z M26 12h9l6 6v4H26z" fill="#dcfce4"/><circle cx="10" cy="24" r="3.5" fill="#1f3a27" stroke="#dcfce4" stroke-width="1.5"/><circle cx="34" cy="24" r="3.5" fill="#1f3a27" stroke="#dcfce4" stroke-width="1.5"/></svg>';
-  $('#ship-vans').innerHTML = van.repeat(N);
+  // Each tree drawn = 4% of the trees needed to absorb a year of UK parcels sent next day
+  const PARCELS = 4.6e9, KG_PER_PARCEL = 0.4, TREES = PARCELS * KG_PER_PARCEL / TREE_KG_PER_YEAR;
+  $('#ship-vans').innerHTML = OAK.repeat(N);
   const vans = [...$('#ship-vans').children];
   const set = i => {
     const keep = Math.round(N * LEVEL[i] / 100);
     vans.forEach((v, j) => v.classList.toggle('gone', j >= keep));
+    $('#ship-trees').textContent = Math.round(TREES * LEVEL[i] / 100 / 1e6) + ' million';
+    $('#ship-maths').textContent = '4.6 billion parcels × 0.4 kg CO₂ each' + (i ? ` × ${LEVEL[i]}% (${100 - LEVEL[i]}% less for waiting)` : '') + ' ÷ 22 kg absorbed per tree per year';
     $('#ship-pct').textContent = i ? (100 - LEVEL[i]) + '%' : 'Most';
     $('#ship-says').textContent = i ? 'less CO₂ than next-day delivery' : 'CO₂: next day is the most polluting choice';
     $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));

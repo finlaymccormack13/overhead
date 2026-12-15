@@ -215,9 +215,10 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         <div class="seg small-seg" role="group" aria-label="Delivery speed">
           <button data-i="0" aria-pressed="true">Next day</button><button data-i="1" aria-pressed="false">1 to 2 days later</button><button data-i="2" aria-pressed="false">3 to 4 days later</button>
         </div>
-        <div class="vans" id="ship-vans" aria-hidden="true"></div>
+        <div class="vans shiptrees" id="ship-vans" aria-hidden="true"></div>
         <p class="bigline"><b id="ship-pct">0%</b> <span id="ship-says">less CO₂ than next-day delivery</span></p>
-        <p class="small">Each van stands for 4% of the CO₂ from delivering the same parcels next day. Research at the <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">MIT Center for Transportation and Logistics</a> found that waiting one to two days longer can cut a delivery’s CO₂ by 36%, and three to four days by 56%.</p>
+        <p class="treeline" style="margin:4px 0"><b id="ship-trees">84 million</b> oak trees needed to absorb the CO₂ from a year of UK parcels</p>
+        <p class="small">Number of mature oak trees needed to offset a year of the UK’s parcel deliveries: <span id="ship-maths">4.6 billion parcels × 0.4 kg CO₂ each ÷ 22 kg absorbed per tree per year</span>. Each tree drawn stands for about 3.3 million trees (4% of the next-day total). Parcel count from <a href="https://www.ofcom.org.uk/post/market-performance/ofcom-reviews-consumer-protections-for-parcel-deliveries" target="_blank" rel="noopener">Ofcom</a> (2025/26); 0.4 kg is the low end of carriers’ own figures of <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7081612" target="_blank" rel="noopener">0.4 to 1.2 kg per parcel</a>; 22 kg per tree from <a href="https://www.cpre.org.uk/discover/facts-about-trees/" target="_blank" rel="noopener">CPRE</a>. Research at the <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">MIT Center for Transportation and Logistics</a> found that waiting one to two days longer can cut a delivery’s CO₂ by 36%, and three to four days by 56%.</p>
       </div>
     </article>
 
@@ -279,6 +280,9 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         <li>Department for Energy Security and Net Zero (2026) <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026" target="_blank" rel="noopener">Greenhouse gas reporting: conversion factors 2026</a>. Passenger travel and air freight factors.</li>
         <li>Associated Press (2025) <a href="https://www.pbs.org/newshour/nation/fast-shipping-has-environmental-impact-as-delivery-becomes-more-polluting" target="_blank" rel="noopener">Fast shipping has environmental impact as delivery becomes more polluting</a>. PBS NewsHour.</li>
         <li>MIT Center for Transportation and Logistics (2025) <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">Fast shipping is increasing emissions</a>.</li>
+        <li>Ofcom (2026) <a href="https://www.ofcom.org.uk/post/market-performance/ofcom-reviews-consumer-protections-for-parcel-deliveries" target="_blank" rel="noopener">Ofcom reviews consumer protections for parcel deliveries</a>. 4.6 billion parcels in 2025/26.</li>
+        <li>Shahmohammadi, S., Steinmann, Z., Tambjerg, L., van Loon, P., King, J. and Huijbregts, M. (2020) <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7081612" target="_blank" rel="noopener">Comparative greenhouse gas footprinting of online versus traditional shopping for fast-moving consumer goods: a stochastic approach</a>. Environmental Science &amp; Technology. Carriers’ figures of 0.4 to 1.2 kg CO₂e per parcel.</li>
+        <li>CPRE (2024) <a href="https://www.cpre.org.uk/discover/facts-about-trees/" target="_blank" rel="noopener">Facts about trees</a>. About 22 kg of CO₂ absorbed per mature tree per year.</li>
         <li>OECD (2022) <a href="https://www.oecd.org/en/publications/global-plastics-outlook_de747aef-en/full-report/component-5.html" target="_blank" rel="noopener">Global Plastics Outlook: executive summary</a>, and <a href="https://www.oecd.org/en/about/news/press-releases/2022/02/plastic-pollution-is-growing-relentlessly-as-waste-management-and-recycling-fall-short.html" target="_blank" rel="noopener">press release</a>.</li>
         <li>ICCT (2025) <a href="https://theicct.org/cruise-the-seas-or-cruise-down-the-road-a-fresh-look-at-vacation-emissions-jun25" target="_blank" rel="noopener">Cruise the seas or cruise down the road? A fresh look at vacation emissions</a>.</li>
         <li>Transport &amp; Environment (2023) <a href="https://transportenvironment.org/uploads/files/2023-Cruise-ship-study.pdf" target="_blank" rel="noopener">The return of the cruise</a>.</li>
@@ -320,6 +324,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .tripbars b{text-align:right;font-variant-numeric:tabular-nums}
 .vans{display:flex;flex-wrap:wrap;gap:6px;min-height:76px;margin:14px 0 4px;align-content:flex-start}
 .vans svg{width:44px;height:30px;transition:opacity .4s,transform .4s}.vans svg.gone{opacity:.12;transform:translateY(4px)}
+.shiptrees svg{width:30px;height:34px;fill:#7fc08f}
 .bigline{display:flex;align-items:baseline;gap:10px;margin:6px 0}.bigline b{font-size:40px;color:var(--coral)}.bigline span{font-size:14px;color:var(--mute)}
 .dots{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:14px 0;max-width:340px}
 .dots i{aspect-ratio:1;border-radius:50%;background:#55705d;transition:background .5s,transform .5s}
