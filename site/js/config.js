@@ -8,7 +8,7 @@
      replaced by /formResponse; `rating` and `comment` are the entry IDs of its two questions
      (e.g. 'entry.123456789'). Send Claude the form link and it can fill these in. */
 window.SITE_CONFIG = {
-  GOATCOUNTER: '',
+  GOATCOUNTER: 'overhead',
   CONTACT_EMAIL: 'contactus@whatsoverhead.co.uk',
   REVIEW_FORM: { action: '', rating: '', comment: '', heard: '' }
 };
