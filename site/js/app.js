@@ -781,7 +781,8 @@ function scheduleRedraw() {
   redrawQueued = true;
   requestAnimationFrame(() => {
     redrawQueued = false;
-    const labelsNow = !(MOBILE && gesturing);
+    // (The cruise embed only has a few dozen ports, so they always follow the globe as it turns)
+    const labelsNow = !(MOBILE && gesturing) || EMBED === 'cruise';
     // On the globe the labels would be left behind as it turns, so they are hidden mid-gesture
     gAirports.attr('display', !labelsNow && mode === 'globe' ? 'none' : null);
     if (needBase) { needBase = false; drawBase(!labelsNow); }
@@ -1452,6 +1453,7 @@ onShowMap = () => requestAnimationFrame(() => { drawAirports(); drawPlanes(); })
     vans.forEach((v, j) => v.classList.toggle('gone', j >= keep));
     $('#ship-trees').textContent = Math.round(TREES * LEVEL[i] / 100 / 1e6) + ' million';
     $('#ship-maths').textContent = '4.6 billion parcels × 0.4 kg CO₂ each' + (i ? ` × ${LEVEL[i]}% (${100 - LEVEL[i]}% less for waiting)` : '') + ' ÷ 22 kg absorbed per tree per year';
+    $('#ship-if').textContent = ['if every parcel went next day', 'if every parcel took 1 to 2 days longer', 'if every parcel took 3 to 4 days longer'][i];
     $('#ship-pct').textContent = i ? (100 - LEVEL[i]) + '%' : 'Most';
     $('#ship-says').textContent = i ? 'less CO₂ than next-day delivery' : 'CO₂: next day is the most polluting choice';
     $('#ship-tool').querySelectorAll('[data-i]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === i)));
@@ -1630,4 +1632,9 @@ $('#l-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.prev
 // Looks up on its own once a complete postcode has been typed
 let pcTimer;
 $('#l-place').addEventListener('input', () => { clearTimeout(pcTimer); if (POSTCODE.test($('#l-place').value.trim())) pcTimer = setTimeout(findMP, 500); });
+// Cruise embed: tell the Start page how tall the content is, so the frame fits the map plus any open ship panel
+if (EMBED === 'cruise' && parent !== window) {
+  const report = () => parent.postMessage({ type: 'overhead-embed-height', h: Math.ceil($('#view-map').getBoundingClientRect().bottom + scrollY + 6), panel: !!$('#panel h3') }, location.origin);
+  const ro = new ResizeObserver(report); ro.observe($('#view-map')); ro.observe($('#panel')); report();
+}
 }

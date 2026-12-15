@@ -19,7 +19,7 @@ if (/[?&]embed=cruise\b/.test(location.search)) document.documentElement.classLi
 .embed header,.embed footer,.embed #splash,.embed [data-view]:not(#view-map),.embed #finding,.embed #figs,.embed .chip[data-cat]{display:none!important}
 .embed #view-map{padding:10px 0 4px}.embed #view-map .wrap{padding:0 10px;max-width:none}
 .embed .mapgrid{display:block;position:relative}.embed .mapgrid>div>p{display:none}
-.embed #panel{position:absolute;right:8px;bottom:8px;width:min(330px,calc(100% - 16px));max-height:72%;overflow:auto;z-index:2;box-shadow:0 8px 24px #0006;font-size:14px}
+.embed #panel{position:static;width:auto;margin-top:10px;font-size:14px}.embed #panel:not(:has(h3)){display:none}
 </style>
 <style>
 :root{color-scheme:dark;--mono:"Twemoji Country Flags","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
@@ -217,8 +217,8 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         </div>
         <div class="vans shiptrees" id="ship-vans" aria-hidden="true"></div>
         <p class="bigline"><b id="ship-pct">0%</b> <span id="ship-says">less CO₂ than next-day delivery</span></p>
-        <p class="treeline" style="margin:4px 0"><b id="ship-trees">84 million</b> oak trees needed to absorb the CO₂ from a year of UK parcels</p>
-        <p class="small">Number of mature oak trees needed to offset a year of the UK’s parcel deliveries: <span id="ship-maths">4.6 billion parcels × 0.4 kg CO₂ each ÷ 22 kg absorbed per tree per year</span>. Each tree drawn stands for about 3.3 million trees (4% of the next-day total). Parcel count from <a href="https://www.ofcom.org.uk/post/market-performance/ofcom-reviews-consumer-protections-for-parcel-deliveries" target="_blank" rel="noopener">Ofcom</a> (2025/26); 0.4 kg is the low end of carriers’ own figures of <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7081612" target="_blank" rel="noopener">0.4 to 1.2 kg per parcel</a>; 22 kg per tree from <a href="https://www.cpre.org.uk/discover/facts-about-trees/" target="_blank" rel="noopener">CPRE</a>. Research at the <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">MIT Center for Transportation and Logistics</a> found that waiting one to two days longer can cut a delivery’s CO₂ by 36%, and three to four days by 56%.</p>
+        <p class="treeline" style="margin:4px 0"><b id="ship-trees">84 million</b> oak trees needed to absorb a year of UK parcels’ CO₂, <span id="ship-if">if every parcel went next day</span></p>
+        <p class="small">Number of mature oak trees needed to offset a year of the UK’s parcel deliveries if every parcel were sent at that speed: <span id="ship-maths">4.6 billion parcels × 0.4 kg CO₂ each ÷ 22 kg absorbed per tree per year</span>. Each tree drawn stands for about 3.3 million trees (4% of the next-day total). Parcel count from <a href="https://www.ofcom.org.uk/post/market-performance/ofcom-reviews-consumer-protections-for-parcel-deliveries" target="_blank" rel="noopener">Ofcom</a> (2025/26); 0.4 kg is the low end of carriers’ own figures of <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7081612" target="_blank" rel="noopener">0.4 to 1.2 kg per parcel</a>; 22 kg per tree from <a href="https://www.cpre.org.uk/discover/facts-about-trees/" target="_blank" rel="noopener">CPRE</a>. Research at the <a href="https://ctl.mit.edu/news/fast-shipping-increasing-emissions-heres-why-delivery-has-become-more-polluting" target="_blank" rel="noopener">MIT Center for Transportation and Logistics</a> found that waiting one to two days longer can cut a delivery’s CO₂ by 36%, and three to four days by 56%.</p>
       </div>
     </article>
 
@@ -255,6 +255,15 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
       </div>
       <div class="tool tool-map">
         <iframe src="./?embed=cruise" title="Live map of cruise ships and their emissions" loading="lazy"></iframe>
+        <script>
+        // The cruise map frame grows to fit its content, so a ship's details sit below the map instead of covering it
+        addEventListener('message', e => {
+          if (e.origin !== location.origin || !e.data || e.data.type !== 'overhead-embed-height') return;
+          const f = document.querySelector('.tool-map iframe'), grew = e.data.h > f.offsetHeight + 40;
+          f.style.height = e.data.h + 'px';
+          if (grew && e.data.panel) setTimeout(() => f.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 260);
+        });
+        </script>
         <p class="small">Example ships on real cruise routes, not live positions. <a href="#map">Open the full live map</a>.</p>
       </div>
     </article>
@@ -329,7 +338,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .dots{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:14px 0;max-width:340px}
 .dots i{aspect-ratio:1;border-radius:50%;background:#55705d;transition:background .5s,transform .5s}
 .legend{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:4px;font-size:14px}.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
-.tool-map{padding:10px}.tool-map iframe{width:100%;height:clamp(420px,62vh,640px);border:0;border-radius:10px;display:block;background:var(--g)}
+.tool-map{padding:10px}.tool-map iframe{width:100%;height:clamp(420px,62vh,640px);transition:height .25s;border:0;border-radius:10px;display:block;background:var(--g)}
 .tool-map .small{margin:8px 4px 2px}
 .ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.btnlink.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
 .srcs{margin-top:28px;font-size:14px;color:var(--mute)}.srcs ol{padding-left:22px}.srcs li{margin:5px 0}
