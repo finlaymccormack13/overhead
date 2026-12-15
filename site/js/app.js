@@ -1637,8 +1637,9 @@ function renderGuesses() {
 // the shortest route towards the answer. The answer itself appears only when the game ends.
 /* The guess map can be zoomed and panned (Equal Earth only). Instead of scaling the picture,
    each zoom step redraws the map with a larger projection, so dots, arrows and labels stay the
-   same size. On touch screens one finger still scrolls the page; two fingers zoom, and once
-   zoomed in one finger pans. */
+   same size. On touch screens the map takes touches itself (as the live map does): one finger
+   pans and two fingers pinch to zoom. Letting a first finger scroll the page and waiting for a
+   second one didn't work, because by then the browser has already claimed the gesture. */
 let gameT = d3.zoomIdentity, gameMapArgs = null, gameBase = null;
 /* Panning east or west turns the world (it wraps round, with no edge); panning north or south
    stops where the top of the Arctic or the bottom of Antarctica meets the frame. EE holds Equal
@@ -1653,7 +1654,7 @@ function gameEquatorY(t) {
 }
 const gameZoom = d3.zoom().scaleExtent([1, 24])
   .constrain(t => gameBase ? d3.zoomIdentity.translate(t.x, gameEquatorY(t) - gameBase.ty * t.k).scale(t.k) : t)
-  .filter(e => !e.button && (e.type !== 'touchstart' || e.touches.length > 1 || gameT.k > 1.01))
+  .filter(e => !e.button)
   .on('zoom', e => { gameT = e.transform; if (gameMapArgs) drawGameMap(...gameMapArgs); });
 d3.select('#game-map').call(gameZoom).on('dblclick.zoom', null);
 function resetGameZoom() { gameT = d3.zoomIdentity; d3.select('#game-map').call(gameZoom.transform, d3.zoomIdentity); }
