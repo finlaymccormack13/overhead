@@ -1315,6 +1315,11 @@ destIn.addEventListener('blur', () => { destMatches = []; destActive = -1; rende
 $('#g-type').innerHTML = '<option value="">Choose a size</option>' +
   M.SIZES.map(z => `<option value="${z.id}">${esc(z.name)} · ${esc(z.desc)}</option>`).join('');
 const COMPASS_ABBR = ['N', 'N.E.', 'E', 'S.E.', 'S', 'S.W.', 'W', 'N.W.'];
+// A slow back-and-forth turn across a compass sector, 22.5° each side of the arrow's direction
+// (nothing for visitors who ask for reduced motion). Each arrow starts at a slightly different
+// point so a map full of them doesn't swing in step.
+const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sweep = (i = 0) => STILL ? '' : `<animateTransform attributeName="transform" type="rotate" values="-22.5;22.5;-22.5" dur="5s" begin="${-(i * 0.7) % 5}s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"/>`;
 const DIR_WORDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 let game;
 
@@ -1374,7 +1379,7 @@ function judge(destCode, sizeId) {
   const dir = Math.round(M.mapBearing(g, game.b) / 45) % 8;   // plain map direction
   const size = gap === 0 ? 'Correct' : gap > 0 ? 'answer is bigger ↑' : 'answer is smaller ↓';
   // A small arrow (no compass letters) pointing the plain map direction from the guess to the answer
-  const arrow = `<svg class="dirarrow" viewBox="-10 -10 20 20" role="img" aria-label="towards the ${DIR_WORDS[dir]}"><g transform="rotate(${dir * 45})"><path d="M0,7V-4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M0,-9L-5,-2H5Z" fill="currentColor"/></g></svg>`;
+  const arrow = `<svg class="dirarrow" viewBox="-10 -10 20 20" role="img" aria-label="towards the ${DIR_WORDS[dir]}"><g transform="rotate(${dir * 45})"><g>${sweep(game.guesses.length)}<path d="M0,7V-4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M0,-9L-5,-2H5Z" fill="currentColor"/></g></g></svg>`;
   // Country clue, shown on the flag: green for the right country, yellow for one that shares a land border with it
   const sameCountry = g.iso === game.b.iso;
   const nextDoor = !sameCountry && ((window.NEIGHBOURS || {})[game.b.iso] || []).includes(g.iso);
@@ -1684,12 +1689,13 @@ function drawGameMap(land, over) {
     // Arrow snapped to the nearest of eight compass points of the plain map direction
     // (see mapBearing), pointing straight up for north. Its length grows with the square root
     // of the distance, capped, so near and far guesses look different without giving the answer away.
+    // The arrow sweeps slowly across its whole compass sector (22.5° either side), so it reads
+    // as "somewhere this way", not an exact bearing. The label stays still.
     const [x0, y0] = P(g);
-    const ang = (j.dir * 45 - 90) * Math.PI / 180, L = Math.max(14, Math.min(90, Math.sqrt(j.dist)));
-    const sx = x0 + 7 * Math.cos(ang), sy = y0 + 7 * Math.sin(ang), ex = x0 + L * Math.cos(ang), ey = y0 + L * Math.sin(ang);
-    const lx = ex + 11 * Math.cos(ang), ly = ey + 11 * Math.sin(ang);
-    parts.push(`<path class="garrow" d="M${sx},${sy}L${ex},${ey}"/>
-      <path class="ghead" d="M2,0L-9,-6L-9,6Z" transform="translate(${ex},${ey}) rotate(${ang * 180 / Math.PI})"/>
+    const deg = j.dir * 45 - 90, ang = deg * Math.PI / 180, L = Math.max(14, Math.min(90, Math.sqrt(j.dist)));
+    const lx = x0 + (L + 11) * Math.cos(ang), ly = y0 + (L + 11) * Math.sin(ang);
+    parts.push(`<g transform="translate(${x0},${y0}) rotate(${deg})"><g>${sweep(i)}
+        <path class="garrow" d="M7,0H${L}"/><path class="ghead" d="M${L + 2},0l-11,-6v12Z"/></g></g>
       <text class="gdir" x="${lx}" y="${ly}">${COMPASS_ABBR[j.dir]}</text>`);
   });
   /* Each label tries a few spots around its dot (upper right, lower right, upper left, lower
