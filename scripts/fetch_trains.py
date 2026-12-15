@@ -43,6 +43,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+import hand_timetables
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "site", "data", "trains")
 CACHE = os.path.join(ROOT, ".trains-cache")
@@ -438,6 +440,12 @@ def main():
                 failed.add(iso)
         if n:
             print(f"{fid}: {n} trains")
+    # Countries with no timetable to download, read from web pages by hand
+    by_hand = {}
+    for iso, (name, op, src, rows) in hand_timetables.found(start, end).items():
+        got["hand-" + iso] = (iso, f"{op} ({src})", rows)
+        by_hand[iso] = name
+        print(f"hand-{iso}: {len(rows)} trains")
     # SNCF's own regional trains are in the Paris region's timetable as well
     if "fr-idf" in got and "fr" in got:
         iso, who, found = got["fr-idf"]
@@ -455,11 +463,16 @@ def main():
     began = time.time()
     track.build(pairs)
     used, laid, day = set(), {}, {}
+    names, calls = {}, {}                  # of each station: what it is called, and how often a train calls
     print(f"track worked out in {time.time() - began:.0f} s")
     for iso, who, found in got.values():
         for op, label, zero, pts in found:
             # The same stops at the same times on another day need working out only once
             nodes = [track.node(p[2]) for p in pts]
+            for n, p in zip(nodes, pts):
+                names.setdefault(n, {}).setdefault(p[1], 0)
+                names[n][p[1]] += 1
+                calls[n] = calls.get(n, 0) + 1
             key = (id(pts),)
             if key not in laid:
                 at, along = 0.0, [0.0]
@@ -516,6 +529,11 @@ def main():
     with open(os.path.join(OUT, "rails.json"), "w") as fh:
         json.dump({"lines": track.lines(used)}, fh, separators=(",", ":"))
         print(f"rails.json: {fh.tell() >> 10} KB, {len(used)} joins")
+    # Every station, the busiest first: [lon, lat in 1/1000 degree, name]
+    with open(os.path.join(OUT, "stations.json"), "w") as fh:
+        rows = [[round(track.at[n][1] * 1e3), round(track.at[n][0] * 1e3), max(names[n], key=names[n].get)] for n in sorted(calls, key=lambda n: -calls[n])]
+        json.dump({"stations": rows}, fh, separators=(",", ":"), ensure_ascii=False)
+        print(f"stations.json: {fh.tell() >> 10} KB, {len(rows)} stations")
     print("average running at once, next 24 h:", {c: round(sum(h) / 24) for c, h in day.items()})
     running = {}
     B = blocks[min(blocks)]
@@ -526,7 +544,7 @@ def main():
             running[c] = running.get(c, 0) + 1
     with open(os.path.join(OUT, "index.json"), "w") as fh:
         json.dump({"generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "blockHours": BLOCK_H,
-                   "first": min(blocks), "last": max(blocks), "countries": covered}, fh, ensure_ascii=False, indent=1)
+                   "first": min(blocks), "last": max(blocks), "countries": covered, "names": by_hand}, fh, ensure_ascii=False, indent=1)
     print(f"{len(covered)} countries by timetable, {sum(running.values())} trains running now {running}; {size >> 20} MB in {len(blocks)} files; estimated instead: {sorted(failed)}")
 
 

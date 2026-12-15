@@ -128,9 +128,9 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .playbanner{display:flex;align-items:center;gap:8px;background:var(--coral);color:#132a1b;padding:10px 14px;font-weight:600}
 .playbanner a{flex:1;color:inherit;text-decoration:none;text-align:center}.playbanner a:hover b{text-decoration:underline}
 .playbanner button{background:transparent;border:0;color:inherit;font-size:24px;line-height:1;cursor:pointer;padding:0 4px}
-.mapkey{display:flex;flex-wrap:wrap;gap:10px 28px;background:#38423b;border-radius:12px;padding:10px 14px}
+.mapkey{overflow:hidden;display:flex;flex-wrap:wrap;gap:10px 28px;background:#38423b;border-radius:12px;padding:10px 14px}
 .keygroup{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.keygroup+.keygroup{position:relative}.keygroup+.keygroup::before{content:"";position:absolute;left:-14px;top:4px;bottom:4px;width:1px;background:#5d6b61}
+.keygroup+.keygroup{position:relative}.keygroup+.keygroup::before{content:"";position:absolute;left:-15px;top:4px;bottom:4px;width:1px;background:#5d6b61}
 .chipgroup{font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:#c3d3c8;min-width:52px}
 .mapkey .chip{border-color:#6b7d70}
 @media(max-width:700px){.mapkey{width:100%;flex-direction:column;box-sizing:border-box}.keygroup+.keygroup::before{left:0;right:0;top:-5px;bottom:auto;width:auto;height:1px}.chipgroup{flex-basis:100%}.mapkey .chip{padding-inline:10px}}
@@ -461,6 +461,10 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
           <button class="chip" data-cat="cruise" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise</button>
           <button class="chip" data-cat="ships" aria-pressed="true" id="ships-chip" hidden><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fd3c4"></span>Cargo</button>
         </div>
+        <div class="keygroup" role="group" aria-labelledby="kg-land" id="kg-land-box" hidden>
+          <span class="chipgroup" id="kg-land">Land</span>
+          <button class="chip" data-cat="contours" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#c9be74"></span>Contours</button>
+        </div>
       </div>
     </div>
     <div class="mapgrid">
@@ -468,6 +472,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
         <svg id="map" viewBox="0 0 960 500" role="img" aria-label="World map of the aircraft in the air now"></svg>
         <p class="small" style="color:#b7d3be;margin:8px 0 0">Planes move at their real speed. Drag to turn the globe or scroll the map round, scroll or pinch to zoom, and tap a plane, ship or train for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
         <p class="small" id="trainsnote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
+        <p class="small" id="contournote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
         <p class="small" id="lanesnote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
         <p class="small" id="datanote" style="color:#b7d3be;margin:6px 0 0">Loading live aircraft…</p>
       </div>
@@ -957,6 +962,8 @@ ol li{margin-bottom:6px}
       </ul>
       <h4>Map and game data</h4>
       <ul>
+        <li>Contours: <a href="https://www.ncei.noaa.gov/products/etopo-global-relief-model" target="_blank" rel="noopener">ETOPO 2022</a>, NOAA's global relief model (public domain).</li>
+        <li>Train times read by hand, as these countries publish none as open data: Laos (<a href="https://www.fabionodariphoto.com/en/china-laos-how-cross-border/" target="_blank" rel="noopener">Fabio Nodari</a>), Cambodia (<a href="https://www.travelfish.org/transport/cambodia/phnom_penh_and_surrounds/phnom_penh/phnom_penh/all" target="_blank" rel="noopener">Travelfish</a>), United Arab Emirates (<a href="https://www.khaleejtimes.com/uae/transport/etihad-rail-train-timings-parking-travel-guide" target="_blank" rel="noopener">Khaleej Times</a>), Senegal (<a href="https://senego.com/services/horaires-brt-ter" target="_blank" rel="noopener">Senego</a>), Costa Rica (<a href="https://trencostarica.com/horarios/" target="_blank" rel="noopener">Tren Costa Rica</a>), Zambia (<a href="https://www.seat61.com/Zambia.htm" target="_blank" rel="noopener">Seat 61</a>).</li>
         <li>Train timetables: <span id="src-trains">the operators named on the live map</span>, found through the <a href="https://mobilitydatabase.org/" target="_blank" rel="noopener">Mobility Database</a>. Positions are worked out from the timetable, not tracked.</li>
         <li><a href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/railroads/" target="_blank" rel="noopener">Natural Earth</a> (public domain): railway lines, and the towns and cities in the journey planner. UK places: <a href="https://postcodes.io/" target="_blank" rel="noopener">postcodes.io</a> (Ordnance Survey Open Names). Passenger-kilometres by country, used to estimate trains where no timetable is open: International Union of Railways and OECD, via <a href="https://ourworldindata.org/grapher/railways-passengers-carried-passenger-km" target="_blank" rel="noopener">Our World in Data</a>, and <a href="https://en.wikipedia.org/wiki/List_of_countries_by_rail_usage" target="_blank" rel="noopener">national figures listed by Wikipedia</a>.</li>
         <li>World average for rail, 19 g of CO₂ equivalent per passenger-km: International Energy Agency, as <a href="https://support.google.com/travel/answer/13571996" target="_blank" rel="noopener">cited by Google</a>.</li>

@@ -11,7 +11,7 @@ country gets its own: the difference between its high and low ground (leaving ou
     python scripts/build_contours.py ETOPO_2022_v1_60s_N90W180_surface.nc <folder with ne_10m_admin_0_countries.geojson>
     (an etopo10_ice_g_i2.bin file works too, for trying it out)
 
-Output: {"countries": {ISO: [name, spacing in m, highest line]}, "lines": [[country index, height, lon, lat, then
+Output: {"countries": {ISO: [name, spacing in m, highest line, short name]}, "lines": [[country index, height, lon, lat, then
 differences], ...]}, coordinates in hundredths of a degree, longest lines first.
 """
 import json
@@ -97,7 +97,7 @@ def main(dem, src):
                         lines.append((km(pts), iso, level, pts))
                         top = max(top, level)
         if top:
-            names[iso] = [p["NAME_EN"] or p["ADMIN"], step, top]
+            names[iso] = [p["NAME_EN"] or p["ADMIN"], step, top, p["NAME"]]
     lines.sort(key=lambda r: -r[0])
     order, out, n = {k: i for i, k in enumerate(names)}, [], 0
     for _, iso, level, pts in lines:
@@ -112,7 +112,7 @@ def main(dem, src):
     with open(OUT, "w") as fh:
         json.dump({"source": "NOAA ETOPO 2022", "countries": names, "lines": out}, fh, separators=(",", ":"), ensure_ascii=False)
         print(f"{len(names)} countries, {len(out)} lines, {n} points, {fh.tell() >> 10} KB")
-    print({k: names[k][1:] for k in ("GBR", "NLD", "CHE", "NPL", "USA", "FRA", "DNK", "IND", "AUS", "LAO") if k in names})
+    print({k: names[k][1:3] for k in ("GBR", "NLD", "CHE", "NPL", "USA", "FRA", "DNK", "IND", "AUS", "LAO") if k in names})
 
 
 if __name__ == "__main__":

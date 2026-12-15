@@ -30,6 +30,8 @@ Then open http://localhost:8000.
 | `scripts/fetch_trains.py` | Trains by timetable: downloads open railway timetables and works out every train (daily, `trains.yml`) |
 | `scripts/build_trainlines.py` | Railway lines and estimated trains per country, for everywhere else (`site/data/trainlines.json`) |
 | `scripts/build_places.py` | Towns and cities for the journey planner (`site/data/places.json`) |
+| `scripts/hand_timetables.py` | Trains for countries with no open timetable, read by hand from web pages; check now and then |
+| `scripts/build_contours.py` | Contour lines for each country (`contours.yml` runs it; only needed if the script changes) |
 | `.github/workflows/update.yml` | Ten-minute scheduled fetch and GitHub Pages deploy, for later |
 
 ## The CO2 model

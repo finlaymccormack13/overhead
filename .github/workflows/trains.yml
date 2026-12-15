@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [scripts/fetch_trains.py, .github/workflows/trains.yml]
+    paths: [scripts/fetch_trains.py, scripts/hand_timetables.py, .github/workflows/trains.yml]
 permissions:
   contents: read
 concurrency:

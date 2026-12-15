@@ -23,7 +23,7 @@ import math
 import os
 import sys
 
-from shapely.geometry import LineString, shape
+from shapely.geometry import LineString, Point, shape
 from shapely.strtree import STRtree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -86,6 +86,12 @@ def main(src):
             length = sum(km(a, b) for a, b in zip(pts, pts[1:]))
             if length >= MIN_KM:
                 out.setdefault(iso, []).append((length, pts))
+    towns = {}
+    pl = json.load(open(os.path.join(os.path.dirname(OUT), "places.json")))
+    for nm, c, la, lo, _ in pl["places"]:
+        hits = tree.query(Point(lo / 100, la / 100), predicate="within")
+        if len(hits):
+            towns.setdefault(isos[hits[0]], []).append((lo / 100, la / 100, nm))
     res, total = {}, 0
     for iso, lines in sorted(out.items()):
         speed = SPEED.get(iso, 50)
@@ -99,7 +105,10 @@ def main(src):
             for x, y in pts:
                 p = (round(x * 100), round(y * 100)); q += [p[0] - last[0], p[1] - last[1]]; last = p
             enc.append(q)
-        res[iso] = {"name": names[iso], "n": n, "v": speed, "l": enc}
+        # Towns within 4 km of the line stand in for its stations
+        tl = STRtree([LineString(p) for _, p in lines])
+        st = [[round(x * 100), round(y * 100), nm] for x, y, nm in towns.get(iso, []) if len(tl.query(Point(x, y).buffer(0.04), predicate="intersects"))]
+        res[iso] = {"name": names[iso], "n": n, "v": speed, "l": enc, "s": st}
     with open(OUT, "w") as fh:
         json.dump({"lines": "Natural Earth 1:10m railroads", "hours": HOURS, "countries": res}, fh, separators=(",", ":"))
     print(f"{len(res)} countries, {total} trains at an average moment, {os.path.getsize(OUT) // 1024} KB; no lines for {sorted(set(PKM) - set(res))}")
