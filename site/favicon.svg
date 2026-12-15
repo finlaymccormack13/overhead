@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#2f5439"/>
+  <!-- The Overhead logo: the same arrowhead as in the site header -->
+  <path d="M32,8L48,53.3L32,44 16,53.3Z" fill="#ff5c72"/>
+</svg>
