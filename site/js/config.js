@@ -9,6 +9,6 @@
      (e.g. 'entry.123456789'). Send Claude the form link and it can fill these in. */
 window.SITE_CONFIG = {
   GOATCOUNTER: '',
-  CONTACT_EMAIL: '',
+  CONTACT_EMAIL: 'contactus@whatsoverhead.co.uk',
   REVIEW_FORM: { action: '', rating: '', comment: '', heard: '' }
 };
