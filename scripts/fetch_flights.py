@@ -38,7 +38,7 @@ UA = {"User-Agent": "Overhead climate outreach site (University of Edinburgh stu
 
 MAX_NEW_LOOKUPS = 5000     # adsbdb lookups per run (in practice the time budget below is the limit)
 LOOKUP_WORKERS = 3         # lookups in flight at once: about three a second, still gentle on adsbdb
-LOOKUP_BUDGET_S = 330      # and stop looking up after this long, so a run ends well before the next one starts
+LOOKUP_BUDGET_S = 270      # and stop looking up after this long, so a run ends well before the next one starts
 LOOKUP_GAP_S = 0.12
 TRACKS = os.path.join(ROOT, ".cache", "tracks.json")
 ESTIMATE_H = 4             # keep showing a flight with a known route for up to this long after its signal is lost

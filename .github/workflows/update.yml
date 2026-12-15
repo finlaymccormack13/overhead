@@ -13,9 +13,11 @@ permissions:
   contents: read
   pages: write
   id-token: write
+# A new run waits for the one in progress instead of cancelling it (a cancelled run loses its
+# lookups and the day's shipping lanes); GitHub keeps at most one run waiting, so they can't pile up
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   # Two jobs, as in GitHub's own Pages template: the deploy job starts only after the build job
   # has finished, so the uploaded site is always registered by the time it is fetched.
