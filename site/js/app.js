@@ -65,25 +65,29 @@ function tabWipe(go) {
   wipe.innerHTML = '<i class="tw-a"></i><i class="tw-b"></i>';
   document.body.append(wipe);
   const a = wipe.querySelector('.tw-a'), b = wipe.querySelector('.tw-b');
-  const ease = 'cubic-bezier(.6,0,.3,1)', IN = 460, GAP = 200, HOLD = 160, OUT = 460, LAG = 150;
+  const ease = 'cubic-bezier(.6,0,.3,1)', IN = 460, GAP = 200, HOLD = 380, OUT = 460, LAG = 150;
   const move = (el, from, to, delay, dur) => el.animate([{ transform: `translateX(${from})` }, { transform: `translateX(${to})` }],
     { duration: dur, delay, easing: ease, fill: 'forwards' });
   move(a, '-100%', '0%', 0, IN);
   move(b, '100%', '0%', GAP, IN).finished.then(() => {
     go();                                              // the new tab, hidden under the blocks
-    setTimeout(() => {
+    // Let the new tab lay out and paint its boxes while still covered, so they are all there when it is shown
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
       move(b, '0%', '100%', 0, OUT);                  // the right-hand block goes first
       move(a, '0%', '-100%', LAG, OUT).finished.then(() => wipe.remove());
-    }, HOLD);
+    }, HOLD)));
   });
 }
-// The tab bar and its brand: a change of tab goes through the wipe
-document.querySelectorAll('header nav a, header .brand').forEach(link => link.addEventListener('click', e => {
-  const href = link.getAttribute('href');
-  if (!href || !href.startsWith('#') || href === location.hash || EMBED) return;
+// Any link that changes tab, from the tab bar, the brand or the page itself (the banner, buttons), goes through the wipe
+document.addEventListener('click', e => {
+  const link = e.target.closest && e.target.closest('a[href^="#"]');
+  if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || EMBED) return;
+  const href = link.getAttribute('href'), target = ALIAS[href.slice(1)] || href.slice(1);
+  const current = ALIAS[location.hash.slice(1)] || location.hash.slice(1);
+  if (href === location.hash || !VIEWS.includes(target) || target === current) return;   // same tab: just a jump on the page
   e.preventDefault();
   tabWipe(() => { location.hash = href; });
-}));
+});
 // Arriving at the site (typing the address, a link from elsewhere, a bookmark) always opens the
 // Start page, whatever tab the address points to; reloading or moving between tabs does not.
 // Worked out from how the page was opened, so nothing needs storing on the device.
@@ -1061,9 +1065,8 @@ function buildLabelPlan() {
     const p = proj([a.lon, a.lat]); if (!p) continue;
     // Starting zoom by importance; the random offset (0.77x to 1.3x) staggers airports of the same rank
     const jitter = labelFadeStart(a.iata) / 3;
-    // Small airports used to wait until 18x (28x for airfields) even when nothing else was near;
-    // now any airport is named as soon as its label has room, from 5x to 10x depending on size
-    const base = jitter * (top ? 3 : a.routes >= 100 ? 4 : a.routes >= 30 ? 5 : a.routes >= 10 ? 6 : a.routes >= 1 ? 7 : 10);
+    // Only the top two per country are named from afar (3x); every other airport waits until zoomed well in: the busiest from 14x, the smallest from 48x
+    const base = jitter * (top ? 3 : a.routes >= 100 ? 14 : a.routes >= 30 ? 20 : a.routes >= 10 ? 28 : a.routes >= 1 ? 36 : 48);
     const short = `${a.flag} ${a.iata}`, long = `${a.flag} ${a.label}`;
     const ms = measureLabel(short), ml = measureLabel(long);
     // The label's box at each side of the dot, relative to the dot, at base size (with 1 unit of margin)
