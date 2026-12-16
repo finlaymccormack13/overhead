@@ -2120,6 +2120,7 @@ document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
 // Animate: sample flights advance at 20x real speed; a finished flight starts again.
 let SPEEDUP = 20, LIVE = false; const SHIP_SPEEDUP = 400;   // ships are slow: at 20x they would look parked
 let last = performance.now(), shipsMoved = last;
+let planesDrawn = -Infinity;
 function tick(now) {
   const dtHours = (now - last) / 3.6e6 * SPEEDUP; last = now;
   const nowT = Date.now();
@@ -2134,7 +2135,12 @@ function tick(now) {
     const h = (now - shipsMoved) / 3.6e6; shipsMoved = now;
     for (const f of LANES.markers) if (!f.moored) f.progress = Math.min(0.99, f.progress + f.kmh * h / f.km);
   }
-  if (mapShown && !$('#view-map').hidden) { EMBED === 'shipping' ? freightTick() : refreshTrains(); drawPlanes(); drawHoverLabel(); }
+  // The planes are redrawn every five seconds: at their real speed they move a fraction of a pixel in that time
+  if (mapShown && !$('#view-map').hidden) {
+    EMBED === 'shipping' ? freightTick() : refreshTrains();
+    if (now - planesDrawn >= 5000) { planesDrawn = now; drawPlanes(); }
+    drawHoverLabel();
+  }
   setTimeout(() => requestAnimationFrame(tick), 1000);
 }
 
