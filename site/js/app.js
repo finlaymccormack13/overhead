@@ -1526,7 +1526,7 @@ function stepEmissions(now) {
   const moving = now - camMoved < 180;
   if (moving) for (const q of puffs) q.gone = q.gone || 0.001;
   // On the Start page's cruise map every ship at sea smokes, not only the one tapped
-  const smoking = moving || $('#view-map').hidden ? [] : EMBED === 'cruise' ? flights.filter(f => f.cat === 'cruise' && !f.inPort && f._p) : selected ? [selected] : [];
+  const smoking = moving || $('#view-map').hidden ? [] : EMBED === 'cruise' ? flights.filter(f => f.cat === 'cruise' && !f.inPort && f._p) : EMBED === 'shipping' ? flights.filter(f => f.cat === 'cargo' && f._p) : selected ? [selected] : [];   // the Start page's windows: every ship at sea, or every cargo plane in the air
   for (const f of smoking) if (shown[f.cat] && !f.moored && !onTrack(f)) {
     const small = f !== selected;   // thinner smoke from the ships that aren't selected
     // Aircraft with no emissions estimate (the grey "other" ones) still leave a modest trail
@@ -1572,7 +1572,7 @@ function stepEmissions(now) {
   }
   puffs = puffs.filter(q => q.age < q.life && !(q.gone > 0.35));
   drawEmissions();
-  if (puffs.length || selected || EMBED === 'cruise') requestAnimationFrame(stepEmissions);
+  if (puffs.length || selected || EMBED === 'cruise' || EMBED === 'shipping') requestAnimationFrame(stepEmissions);
   else emitRunning = false;
 }
 // Smoke and jet trails are painted on their own canvas, above the planes, every frame
@@ -2424,7 +2424,7 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     if (!EMBED) $('#view-map .seg[aria-label="Map projection"]').hidden = false;   // the Start page's cruise window stays globe-only
     if (EMBED === 'shipping') freightLoad();
     else if (shown.road) window.addLorries();
-    if (EMBED === 'cruise') startEmissions();
+    if (EMBED === 'cruise' || EMBED === 'shipping') startEmissions();
     renderSummary(); renderPanel();
     requestAnimationFrame(tick);
   })
