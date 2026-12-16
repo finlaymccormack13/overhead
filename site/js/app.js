@@ -213,6 +213,11 @@ function inView(ll, vc, pad = 0) {
 }
 function zoomLevel() { return mode === 'globe' ? projection.scale() / globeBase : k; }
 let gesturing = false;   // a drag or zoom is under way
+// The picture is drawn at one pixel per CSS pixel while it is moving, and at full sharpness when it settles
+const renderDpr = () => (gesturing || spinning ? 1 : Math.min(2, devicePixelRatio || 1));
+// Whether the map is on screen at all: nothing is spun or redrawn while it is hidden
+let mapShown = true;
+new IntersectionObserver(es => { mapShown = es[0].isIntersecting; if (mapShown && spinning) requestAnimationFrame(spin); }).observe($('#view-map'));
 function drawBase(skipLabels) {
   const zl = zoomLevel();
   if (zl > 3) loadDetail(drawBase);
@@ -510,14 +515,26 @@ setTimeout(() => fetch('data/water.json?v=' + window.SITE_V).then(r => r.ok ? r.
 }).catch(() => {}), 500);
 // The frame's own colour behind everything painted so far
 function fillBehind(c, cw, ch) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = BASE.bg; c.fillRect(0, 0, cw, ch); c.restore(); c.globalCompositeOperation = 'source-over'; }
+const snapCv = document.createElement('canvas');   // the last full picture of a flat map, kept while it is dragged
+let snapOf = null, fullDrawn = null;
 function drawCanvas() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (!w || !h || !projection) return;   // the map is hidden: drawn when it is shown
-  const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  const dpr = renderDpr(), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (baseCanvas.width !== cw || baseCanvas.height !== ch) { baseCanvas.width = cw; baseCanvas.height = ch; }
   const s = cw / W, t = viewT();
   const unit = s * t.k, px = dpr / unit;   // one screen pixel, in map units
   const c = bctx;
+  // While a drag or zoom is under way on a flat map, the last full picture is moved and scaled rather than
+  // redrawn: one copy of the picture per frame, instead of the whole map
+  if (gesturing && mode !== 'globe' && fullDrawn && fullDrawn.cw === cw && fullDrawn.ch === ch && fullDrawn.mode === mode) {
+    if (!snapOf) { snapCv.width = cw; snapCv.height = ch; snapCv.getContext('2d').drawImage(baseCanvas, 0, 0); snapOf = fullDrawn.t; }
+    const r = t.k / snapOf.k;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
+    c.drawImage(snapCv, s * (t.x - r * snapOf.x), s * (t.y - r * snapOf.y), cw * r, ch * r);
+    return;
+  }
+  snapOf = null; fullDrawn = { t, cw, ch, mode };
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
   c.setTransform(unit, 0, 0, unit, s * t.x, s * t.y);
   c.lineJoin = 'round';
@@ -623,7 +640,7 @@ const placeWidth = new Map();
 function drawPlaces() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (EMBED || !w || !h || !projection) return;
-  const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  const dpr = renderDpr(), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (placesCanvas.width !== cw || placesCanvas.height !== ch) { placesCanvas.width = cw; placesCanvas.height = ch; }
   const c = placesCanvas.getContext('2d'), zl = zoomLevel(), s = cw / W, t = viewT();
   c.clearRect(0, 0, cw, ch);
@@ -1233,7 +1250,7 @@ function shipPosition(f) {
 function drawPlanes() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (!w || !h || !projection) return;
-  const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  const dpr = renderDpr(), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (planeCanvas.width !== cw || planeCanvas.height !== ch) { planeCanvas.width = cw; planeCanvas.height = ch; }
   const s = cw / W, t = viewT();
   const onScreen = viewTest(viewCircle(), 10);
@@ -2053,7 +2070,7 @@ svg.on('wheel.smooth', e => {
 // Slow spin on the globe until the user drags or zooms it
 let lastSpin = 0;
 function spin(now) {
-  if (!spinning || mode !== 'globe') return;
+  if (!spinning || mode !== 'globe' || !mapShown) return;
   if (zoomLevel() > 1.05) { spinning = false; return; }   // only spins while showing the whole globe
   if (now - lastSpin > 33) {
     const r = projection.rotate(); projection.rotate([r[0] + 0.12, r[1]]);
@@ -2108,7 +2125,7 @@ function tick(now) {
     const h = (now - shipsMoved) / 3.6e6; shipsMoved = now;
     for (const f of LANES.markers) if (!f.moored) f.progress = Math.min(0.99, f.progress + f.kmh * h / f.km);
   }
-  if (!$('#view-map').hidden) { EMBED === 'shipping' ? freightTick() : refreshTrains(); drawPlanes(); drawHoverLabel(); }
+  if (mapShown && !$('#view-map').hidden) { EMBED === 'shipping' ? freightTick() : refreshTrains(); drawPlanes(); drawHoverLabel(); }
   setTimeout(() => requestAnimationFrame(tick), 1000);
 }
 

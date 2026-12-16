@@ -50,6 +50,7 @@ button.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
 :focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+section:not(#view-map){content-visibility:auto;contain-intrinsic-size:auto 700px}
 </style>
 </head>
 <body>
@@ -1044,6 +1045,14 @@ ol li{margin-bottom:6px}
 
 <!-- ?v=f277f6e is replaced with the commit on each deploy, so browsers never mix an old script with a new page -->
 <script>window.SITE_V = "f277f6e";</script>
+<script>
+// Repeat visits: the map's fixed data is kept by the browser (see sw.js)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+// Start loading the map's fixed data when someone hovers Live map, so it opens straight away
+document.querySelector('a[href="#map"]')?.addEventListener('mouseenter', () => {
+  ['data/contours.json', 'data/water.json', 'vendor/countries-110m.json'].forEach(u => fetch(u + (u.startsWith('vendor') ? '' : '?v=' + window.SITE_V)).catch(() => {}));
+}, { once: true });
+</script>
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
 <script src="data/airports.js?v=f277f6e"></script>
