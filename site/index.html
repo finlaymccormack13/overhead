@@ -8,11 +8,11 @@
 <link rel="preload" href="fonts/squarefont.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="fonts/jetbrains-mono-regular.woff" as="font" type="font/woff" crossorigin>
 <meta name="claude:search" content="A prototype climate outreach website with a live-style world map of flights and their estimated CO2, switchable between Equal Earth and Mercator projections. It also has a daily Wordle-style guessing game about flight emissions and a builder for a personalised letter to an MP. Mint and forest-green flight-tracker look with coral highlights for private jets.">
-<link rel="icon" href="favicon.svg?v=f277f6e" type="image/svg+xml">
-<link rel="icon" href="favicon-32.png?v=f277f6e" type="image/png" sizes="32x32">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=f277f6e">
+<link rel="icon" href="favicon.svg?v=__V__" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png?v=__V__" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=__V__">
 <meta name="theme-color" content="#12301d">
-<link rel="stylesheet" href="css/flags.css?v=f277f6e">
+<link rel="stylesheet" href="css/flags.css?v=__V__">
 <script>
 // ?embed=cruise and ?embed=shipping show just the live map, with cruise ships or goods only, for the frames on the Start page
 if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElement.classList.add('embed');
@@ -1062,8 +1062,8 @@ ol li{margin-bottom:6px}
 </div>
 <footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be"><a href="#contact" style="color:inherit">Contact us or leave a review</a> · <a href="#privacy" style="color:inherit">Privacy</a>. Visits are counted anonymously. Your game progress and a few settings are kept in your browser; <a href="#privacy" style="color:inherit">see what is stored, or delete it</a>. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
 
-<!-- ?v=f277f6e is replaced with the commit on each deploy, so browsers never mix an old script with a new page -->
-<script>window.SITE_V = "f277f6e";</script>
+<!-- ?v=__V__ is replaced with the commit on each deploy (update.yml), so browsers never keep an old script under a new page -->
+<script>window.SITE_V = "__V__";</script>
 <script>
 // Repeat visits: the map's fixed data is kept by the browser (see sw.js)
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
@@ -1074,14 +1074,14 @@ document.querySelector('a[href="#map"]')?.addEventListener('mouseenter', () => {
 </script>
 <script src="vendor/d3.min.js"></script>
 <script src="vendor/topojson-client.min.js"></script>
-<script src="data/airports.js?v=f277f6e"></script>
-<script src="data/cruises.js?v=f277f6e"></script>
-<script src="data/extra_ports.js?v=f277f6e"></script>
-<script src="data/neighbours.js?v=f277f6e"></script>
-<script src="js/config.js?v=f277f6e"></script>
-<script src="js/model.js?v=f277f6e"></script>
-<script src="js/place.js?v=f277f6e"></script>
-<script src="js/background.js?v=f277f6e"></script>
-<script src="js/app.js?v=f277f6e"></script>
+<script src="data/airports.js?v=__V__"></script>
+<script src="data/cruises.js?v=__V__"></script>
+<script src="data/extra_ports.js?v=__V__"></script>
+<script src="data/neighbours.js?v=__V__"></script>
+<script src="js/config.js?v=__V__"></script>
+<script src="js/model.js?v=__V__"></script>
+<script src="js/place.js?v=__V__"></script>
+<script src="js/background.js?v=__V__"></script>
+<script src="js/app.js?v=__V__"></script>
 </body>
 </html>
