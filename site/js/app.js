@@ -568,8 +568,6 @@ function meshPattern(dpr) {
 }
 // The frame's own colour behind everything painted so far
 function fillBehind(c, cw, ch) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = BASE.bg; c.fillRect(0, 0, cw, ch); c.restore(); c.globalCompositeOperation = 'source-over'; }
-const snapCv = document.createElement('canvas');   // the last full picture of a flat map, kept while it is dragged
-let snapOf = null, fullDrawn = null;
 function drawCanvas() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (!w || !h || !projection) return;   // the map is hidden: drawn when it is shown
@@ -578,22 +576,6 @@ function drawCanvas() {
   const s = cw / W, t = viewT();
   const unit = s * t.k, px = dpr / unit;   // one screen pixel, in map units
   const c = bctx;   // the lines, names and dots, on top
-  // While a drag or zoom is under way on a flat map, the last full picture is moved and scaled rather than
-  // redrawn: one copy of the picture per frame, instead of the whole map
-  if (gesturing && mode !== 'globe' && fullDrawn && fullDrawn.cw === cw && fullDrawn.ch === ch && fullDrawn.mode === mode) {
-    if (!snapOf) {
-      // The whole picture is kept as one copy, and the layers under the lines are left out while it is moved
-      snapCv.width = cw; snapCv.height = ch; const sc = snapCv.getContext('2d');
-      sc.clearRect(0, 0, cw, ch); for (const cv of under) sc.drawImage(cv, 0, 0); sc.drawImage(baseCanvas, 0, 0);
-      snapOf = fullDrawn.t;
-      for (const cv of under) cv.style.visibility = 'hidden';
-    }
-    const r = t.k / snapOf.k;
-    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
-    c.drawImage(snapCv, s * (t.x - r * snapOf.x), s * (t.y - r * snapOf.y), cw * r, ch * r);
-    return;
-  }
-  snapOf = null; fullDrawn = { t, cw, ch, mode };
   for (const cv of under) cv.style.visibility = '';
   const sea = sctx, land = lctx;
   for (const x of [sea, land, c]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); x.setTransform(unit, 0, 0, unit, s * t.x, s * t.y); x.lineJoin = 'round'; }
@@ -738,7 +720,8 @@ function drawPlaces() {
     layers.push({ cell: (zl >= allFrom ? 3 : gapPx) * dpr, namesOk: zl >= namesFrom, pts }); looks.push(look);
   };
   if (shown.cruise || shown.ships && LANES) layer(portsShown(), PLACE_LOOK.port, 1.5, 2.2, 14, 12);
-  if (shown.trains) { layer(STATIONS, PLACE_LOOK.station, 5, 7, 22, 30); if (zl > 4) loadStations(); }
+  // Station names only from 40x zoom, and every station dot only from 60x: zoomed out the names and the dense dots were slowing every move
+  if (shown.trains) { layer(STATIONS, PLACE_LOOK.station, 5, 40, 22, 60); if (zl > 4) loadStations(); }
   submitPlaces({ req: { dpr, cw, ch, size, fam: placeFam, zl, boxes, layers }, cw, ch, size, zl, dpr, looks, r: (zl < 6 ? 1.7 : zl < 20 ? 2.3 : 3) * dpr });
 }
 function submitPlaces(job) {
@@ -1945,10 +1928,10 @@ const LORRY_KMH = 70, HOME_KM = 300;
     ['Daventry', [-2.24, 51.86], 'Cardiff'], ['Daventry', [-2.24, 51.86], [-2.59, 51.45], [-3.53, 50.72], 'Plymouth'], ['Daventry', [-1.13, 52.63], 'Doncaster', 'Leeds'],
     ['Daventry', [-1.13, 52.63], 'Doncaster', [-1.4, 54.5], 'Newcastle'], ['Daventry', [0.12, 52.2], 'Norwich'], ['Daventry', [-1.26, 51.75], 'Southampton'],
     ['Edinburgh', [-3.43, 56.4], 'Aberdeen'], ['Manchester', [-2.99, 53.4], 'Preston']];
-  const make = (list, cat, every) => list.forEach((way, n) => {
+  const make = (list, cat, every, least = 2) => list.forEach((way, n) => {
       const pts = way.map(p => typeof p === 'string' ? C[p] : p), cum = [0];
       for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + 1.1 * M.distanceKm({ lon: pts[i - 1][0], lat: pts[i - 1][1] }, { lon: pts[i][0], lat: pts[i][1] }));   // roads wind: about a tenth longer
-      const km = cum[cum.length - 1], track = { pts, cum, km }, count = Math.max(2, Math.round(km / every)), end = x => ({ lon: C[x][0], lat: C[x][1], city: x, port: true });
+      const km = cum[cum.length - 1], track = { pts, cum, km }, count = Math.max(least, Math.round(km / every)), end = x => ({ lon: C[x][0], lat: C[x][1], city: x, port: true });
       for (let i = 0; i < count; i++) {
         const f = { id: `${cat}${n}-${i}`, cat, road: true, callsign: 'Lorry', track, line: pts, km, kmh: LORRY_KMH, s0: (i + 0.3 * (n % 3)) / count * km, progress: 0, a: end(way[0]), b: end(way[way.length - 1]) };
         f.interp = () => trainAt(f, Date.now()); flights.push(f); lorryFlights.push(f);
@@ -1959,6 +1942,14 @@ const LORRY_KMH = 70, HOME_KM = 300;
     make(ROAD, 'road', 260); make(HOME, 'home', 90);
     NET = ROAD.map(l => netLine(l.map(p => typeof p === 'string' ? C[p] : p)));
     freightTick();
+    // The rest of the world: example lorries on the road between towns in each country (scripts/build_lorries.py)
+    fetch('data/lorries.json?v=' + window.SITE_V).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
+      if (!d || !d.routes) return;
+      const world = d.routes.map(r => { C[r.a] = r.pts[0]; C[r.b] = r.pts[2]; return [r.a, r.pts[1], r.b]; });
+      make(world, 'road', 900, 1);
+      NET = NET.concat(world.map(l => netLine(l.map(p => typeof p === 'string' ? C[p] : p))));
+      freightTick(); drawCanvas(); drawPlanes();
+    });
   };
   if (EMBED === 'shipping') window.freightLoad = () => {
     window.addLorries();
