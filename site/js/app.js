@@ -688,14 +688,22 @@ async function loadStations() {
    Contour lines for every country (data/contours.json, scripts/build_contours.py), each country with a
    spacing that suits its own land, coloured from green lowlands to pale peaks. */
 let CONTOURS = null;
-const CONTOUR_COLOURS = [[0, '#79ad80'], [300, '#9dbd78'], [800, '#c9be74'], [1500, '#d9a767'], [2500, '#e0b898'], [4000, '#f3ebe0']];
+// Height bands, lowest first: each contour line takes the colour of its band. The ramp runs yellow, orange,
+// brown and then white for snow, so it stands out from the greens of the land and reads as height.
+const CONTOUR_COLOURS = [[0, '#e9ef7c'], [300, '#f5c451'], [800, '#ec8a3b'], [1500, '#c95d2f'], [2500, '#8f3f2c'], [4000, '#f4f1ea']];
+// The key under the map: built from the same list, so it always matches the lines
+const heightKey = () => `<b>Height</b> ` + CONTOUR_COLOURS.map(([m, c], i) => {
+  const hi = CONTOUR_COLOURS[i + 1] ? CONTOUR_COLOURS[i + 1][0].toLocaleString('en-GB') + ' m' : null;
+  const label = i === 0 ? `sea level to ${hi}` : hi ? `${m.toLocaleString('en-GB')} to ${hi}` : `${m.toLocaleString('en-GB')} m and up`;
+  return `<span class="hk"><i style="background:${c}"></i>${label}</span>`;
+}).join('') + `<span class="hk-note">Darker green shading is steepness, not height.</span>`;
 function drawContours(c, t, px) {
   if (!CONTOURS || !shown.contours) return;
   const zl = zoomLevel(), paths = CONTOUR_COLOURS.map(() => new Path2D());
   // Longest first, so further out only the main shapes of the land are drawn
   const n = zl < 1.6 ? 900 : zl < 3 ? 3000 : CONTOURS.lines.length, trace = tracer(t, (gesturing ? 4 : zl < 3 ? 2.5 : 1.5) * px);
   for (let i = 0; i < n && i < CONTOURS.lines.length; i++) trace(CONTOURS.lines[i], paths[CONTOURS.lines[i].band]);
-  c.lineJoin = 'round'; c.lineWidth = (zl < 3 ? 0.5 : zl < 12 ? 0.7 : 1) * px; c.globalAlpha = zl < 1.6 ? 0.16 : zl < 4 ? 0.28 : 0.42;
+  c.lineJoin = 'round'; c.lineWidth = (zl < 3 ? 0.7 : zl < 12 ? 0.9 : 1.2) * px; c.globalAlpha = zl < 1.6 ? 0.45 : zl < 4 ? 0.6 : 0.8;
   paths.forEach((p, i) => { c.strokeStyle = CONTOUR_COLOURS[i][1]; c.stroke(p); });
   c.globalAlpha = 1;
 }
@@ -714,6 +722,7 @@ function renderContourNote() {
     if (shown.tones) bits.push('Each country has a green of its own, picked at random.');
     if (shown.water) bits.push('The sea is lighter where it is warmer (its average temperature from 1991 to 2020), and paler in the shallows.');
     el.hidden = !bits.length; const text = bits.join(' ');
+    const hk = $('#heightkey'); if (hk) { hk.hidden = !(CONTOURS && shown.contours); if (!hk.innerHTML) hk.innerHTML = heightKey(); }
     el.innerHTML = `<b style="color:#c9be74">Map detail</b>: ${text.charAt(0).toLowerCase() + text.slice(1)}`;
   }, 250);
 }

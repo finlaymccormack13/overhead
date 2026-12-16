@@ -51,6 +51,7 @@ button.primary{background:var(--coral);border-color:var(--coral);color:#22100c}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 section:not(#view-map){content-visibility:auto;contain-intrinsic-size:auto 700px}
+.heightkey{font-size:12px;margin:8px 0 0;display:flex;flex-wrap:wrap;gap:5px 12px;color:#d6e6da;align-items:center}.heightkey .hk{display:inline-flex;align-items:center;gap:5px}.heightkey i{width:12px;height:12px;border-radius:2px;display:inline-block;flex:none}.heightkey .hk-note{flex-basis:100%;color:#b7d3be;font-style:italic}
 </style>
 </head>
 <body>
@@ -505,6 +506,7 @@ html.mapfull{overflow:hidden}
         <p class="small" style="color:#b7d3be;margin:8px 0 0">The map starts with private jets and cargo planes: tick anything else to add it. Planes move at their real speed. Drag to turn the globe or scroll the map round, scroll or pinch to zoom, and tap a plane, ship or train for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
         <p class="small" id="trainsnote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
         <p class="small" id="contournote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
+        <div id="heightkey" class="heightkey" hidden></div>
         <p class="small" id="lanesnote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
         <p class="small" id="datanote" style="color:#b7d3be;margin:6px 0 0">Loading live aircraft…</p>
     </div>
