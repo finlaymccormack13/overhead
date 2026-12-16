@@ -156,8 +156,8 @@ function setProjection(name) {
     // Mercator stretches without limit towards the poles: stop at 84°N and 75°S
     if (name === 'merc') { y0 = Math.max(y0, projection([0, 84])[1]); y1 = Math.min(y1, projection([0, -75])[1]); }
     mapBox = [x0, y0, x1, y1];
-    const need = Math.max(W / (x1 - x0), H / (y1 - y0));
-    minK = need < 1.1 ? 1 : need;
+    // Zooming out always shows the whole world, even on a tall phone frame (the map is framed with room to spare)
+    minK = 1;
     // No limit east or west: the map wraps round (see flatRotation)
     zoom.translateExtent(minK === 1 ? [[-Infinity, 0], [Infinity, H]] : [[-Infinity, y0], [Infinity, y1]]).scaleExtent([minK, MAX_ZOOM * minK]);
     flatPPR = projection([180 / Math.PI, 0])[0] - projection([0, 0])[0];
@@ -805,7 +805,8 @@ function startTerrain() {
 setTimeout(startTerrain, 400);
 // Paints the steepness over whatever land is already on the canvas, or the sea behind it. False if it can't
 function shadeLand(c, cw, ch, unit, ox, oy, sea) {
-  if (!terrain.on || (sea ? !terrain.sea || !shown.water : !shown.contours)) return false;
+  // While a finger or mouse is moving, the steepness is left out: copying the full-size picture on every frame is the slow part
+  if (gesturing || spinning || !terrain.on || (sea ? !terrain.sea || !shown.water : !shown.contours)) return false;
   const { gl, loc, cv } = terrain, rot = projection.rotate(), l0 = -rot[0] * Math.PI / 180, f0 = -rot[1] * Math.PI / 180, [tx, ty] = projection.translate();
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
   gl.viewport(0, 0, cw, ch); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -2016,7 +2017,8 @@ function scheduleRedraw() {
   requestAnimationFrame(() => {
     redrawQueued = false;
     // (The cruise embed only has a few dozen ports, so they always follow the globe as it turns)
-    const labelsNow = !(MOBILE && gesturing) || !!EMBED;
+    // While the map is being dragged or zoomed the airport and station names are left off: they are placed again as soon as it settles
+    const labelsNow = !gesturing || !!EMBED;
     // On phones the names are hidden mid-gesture (placing them every frame is the slow part), but
     // the dots keep following the map, or they would sit still and then jump when the finger lifts
     gAirports.attr('display', !labelsNow ? 'none' : null); placesCanvas.style.display = labelsNow ? '' : 'none';
