@@ -65,17 +65,18 @@ function tabWipe(go) {
   wipe.innerHTML = '<i class="tw-a"></i><i class="tw-b"></i>';
   document.body.append(wipe);
   const a = wipe.querySelector('.tw-a'), b = wipe.querySelector('.tw-b');
-  const ease = 'cubic-bezier(.6,0,.3,1)', IN = 460, GAP = 200, HOLD = 380, OUT = 460, LAG = 150;
+  const ease = 'cubic-bezier(.6,0,.3,1)', IN = 460, GAP = 200, OUT = 460, LAG = 150;
   const move = (el, from, to, delay, dur) => el.animate([{ transform: `translateX(${from})` }, { transform: `translateX(${to})` }],
-    { duration: dur, delay, easing: ease, fill: 'forwards' });
+    { duration: dur, delay, easing: ease, fill: 'both' });   // 'both': off-screen during any delay, held in place after it
   move(a, '-100%', '0%', 0, IN);
   move(b, '100%', '0%', GAP, IN).finished.then(() => {
     go();                                              // the new tab, hidden under the blocks
-    // Let the new tab lay out and paint its boxes while still covered, so they are all there when it is shown
-    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+    // The new tab is drawn while the blocks still cover the screen; the blocks then open over it straight away,
+    // so there is no pause on a blank colour and the new tab's own boxes animate in as the blocks leave
+    requestAnimationFrame(() => requestAnimationFrame(() => {
       move(b, '0%', '100%', 0, OUT);                  // the right-hand block goes first
       move(a, '0%', '-100%', LAG, OUT).finished.then(() => wipe.remove());
-    }, HOLD)));
+    }));
   });
 }
 // Any link that changes tab, from the tab bar, the brand or the page itself (the banner, buttons), goes through the wipe
@@ -208,6 +209,8 @@ function setProjection(name) {
    it looks blocky, so the 1:50m outline (and country borders) is fetched the first time
    that happens and used from then on. */
 let detail = null, detailLoading = false, drawnDetail = false;
+// Zoom from which the detailed coastline replaces the light one. Lower is more detail when zoomed out.
+const DETAIL_ZOOM = 8;
 // Fetch the detailed coastline once, the first time either map is zoomed in, then redraw
 function loadDetail(then) {
   if (detail || detailLoading) return;
@@ -255,8 +258,8 @@ let mapShown = true;
 new IntersectionObserver(es => { mapShown = es[0].isIntersecting; if (mapShown && spinning) requestAnimationFrame(spin); }).observe($('#view-map'));
 function drawBase(skipLabels) {
   const zl = zoomLevel();
-  if (zl > 3) loadDetail(drawBase);
-  const useDetail = !!(detail && zl > 3);
+  if (zl > DETAIL_ZOOM) loadDetail(drawBase);
+  const useDetail = !!(detail && zl > DETAIL_ZOOM);
   const vc = viewCircle();
   if (vc) {
     // Clip on the globe itself to a circle just bigger than the window, before projecting: d3
@@ -807,7 +810,8 @@ function drawContours(c, t, px) {
   if (!CONTOURS || !shown.contours) return;
   const zl = zoomLevel(), paths = CONTOUR_COLOURS.map(() => new Path2D());
   // Longest first, so further out only the main shapes of the land are drawn
-  const n = zl < 1.6 ? 900 : zl < 3 ? 3000 : CONTOURS.lines.length, trace = tracer(t, (gesturing ? 4 : zl < 3 ? 2.5 : 1.5) * px);
+  // Zoomed out the contours are drawn coarser: fewer of them, and each traced more loosely
+  const n = zl < 1.6 ? 350 : zl < 3 ? 1500 : CONTOURS.lines.length, trace = tracer(t, (gesturing ? 6 : zl < 1.6 ? 6 : zl < 3 ? 4 : 1.5) * px);
   for (let i = 0; i < n && i < CONTOURS.lines.length; i++) trace(CONTOURS.lines[i], paths[CONTOURS.lines[i].band]);
   c.lineJoin = 'round'; c.lineWidth = (zl < 3 ? 0.7 : zl < 12 ? 0.9 : 1.2) * px; c.globalAlpha = zl < 1.6 ? 0.45 : zl < 4 ? 0.6 : 0.8;
   paths.forEach((p, i) => { c.strokeStyle = CONTOUR_COLOURS[i][1]; c.stroke(p); });
@@ -1583,6 +1587,7 @@ const fxCanvas = document.createElement('canvas');
 fxCanvas.className = 'mapplanes'; fxCanvas.setAttribute('aria-hidden', 'true');
 planeCanvas.after(fxCanvas);
 const fx = fxCanvas.getContext('2d');
+const PIXEL_MAP = 4;   // the size of one smoke pixel on the map, in screen pixels
 function drawEmissions() {
   const node = svg.node(), cw = planeCanvas.width, ch = planeCanvas.height;
   if (fxCanvas.width !== cw || fxCanvas.height !== ch) { fxCanvas.width = cw; fxCanvas.height = ch; }
@@ -1594,9 +1599,13 @@ function drawEmissions() {
     const x = (p[0] * t.k + t.x) * s + q.ox * s, y = (p[1] * t.k + t.y) * s + q.oy * s;
     // As a trail particle spreads it thins: fainter the bigger it gets, so the haze stays soft
     const fade = (1 - q.age / q.life) * (q.gone ? Math.max(0, 1 - q.gone / 0.35) : 1);
-    fx.globalAlpha = q.jet ? 0.42 * Math.min(1, q.age * 6) * fade * fade : 0.5 * Math.min(1, q.age * 6) * fade;
-    fx.fillStyle = q.jet ? '#eef7f0' : '#c9d6cc';
-    fx.beginPath(); fx.arc(x, y, (q.r0 + q.age * q.grow) * s, 0, 2 * Math.PI); fx.fill();
+    // Pixel art: the puff is a disc of square cells on a grid, its opacity in steps
+    const a = q.jet ? 0.42 * Math.min(1, q.age * 6) * fade * fade : 0.5 * Math.min(1, q.age * 6) * fade;
+    if (a < 0.05) continue;
+    const rr = (q.r0 + q.age * q.grow) * s, n = Math.max(1, Math.round(rr / PIXEL_MAP));
+    fx.globalAlpha = Math.round(a * 4) / 4; fx.fillStyle = q.jet ? '#eef7f0' : '#c9d6cc';
+    const gx = Math.round(x / PIXEL_MAP), gy = Math.round(y / PIXEL_MAP);
+    for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) if (dx * dx + dy * dy <= n * n) fx.fillRect((gx + dx) * PIXEL_MAP, (gy + dy) * PIXEL_MAP, PIXEL_MAP, PIXEL_MAP);
   }
   fx.globalAlpha = 1;
 }
@@ -2167,7 +2176,7 @@ const zoom = d3.zoom().scaleExtent([1, MAX_ZOOM]).translateExtent([[0, 0], [W, H
         svg.node().__zoom = fixed; applyFlat(fixed);
       }
       // Flat maps only redraw the coastline when crossing the detail threshold
-      if ((k > 3) !== drawnDetail && (k <= 3 || detail) || (k > 3 && !detail)) needBase = true;
+      if ((k > DETAIL_ZOOM) !== drawnDetail && (k <= DETAIL_ZOOM || detail) || (k > DETAIL_ZOOM && !detail)) needBase = true;
     }
     gesturing = !!e.sourceEvent;
     scheduleRedraw();
@@ -2222,6 +2231,23 @@ svg.on('wheel.smooth', e => {
     if (done) { wheelTimer.stop(); wheelTimer = null; wheelTarget = null; }
   });
 }, { passive: false });
+// Zoom bar: 0 to 100% across the zoom range of the current map (log scale, so each step feels the same)
+const zoomRange = $('#zoom-range'), zoomPct = $('#zoom-pct');
+const zoomBarPct = k => { const [lo, hi] = zoom.scaleExtent(); return Math.max(0, Math.min(100, 100 * Math.log(k / lo) / Math.log(hi / lo))); };
+function syncZoomBar() {
+  if (!zoomRange || document.activeElement === zoomRange) return;   // do not fight the user while they drag it
+  const v = zoomBarPct(d3.zoomTransform(svg.node()).k);
+  zoomRange.value = v.toFixed(1); zoomPct.textContent = Math.round(v) + '%';
+}
+if (zoomRange) {
+  zoomRange.addEventListener('input', () => {
+    const [lo, hi] = zoom.scaleExtent(), k = lo * Math.pow(hi / lo, zoomRange.value / 100);
+    spinning = false; svg.call(zoom.scaleTo, k);
+    zoomPct.textContent = Math.round(+zoomRange.value) + '%';
+  });
+  zoom.on('zoom.bar', syncZoomBar);
+  syncZoomBar();
+}
 // Slow spin on the globe until the user drags or zooms it
 let lastSpin = 0;
 function spin(now) {
@@ -2706,7 +2732,10 @@ function playApproach(km, hit, kind, destOnly, rank) {
   box.hidden = false; box.classList.remove('fade'); stage.classList.remove('tilt'); cap.textContent = '';
   const dpr = Math.min(2, devicePixelRatio || 1), S = 400;
   cv.width = S * dpr; cv.height = S * dpr;
-  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // Pixel art: everything is drawn onto a small canvas (one pixel per 4 units) and scaled up with no smoothing
+  const PIX = 4, off = document.createElement('canvas'); off.width = off.height = S / PIX;
+  const ctx = off.getContext('2d'); ctx.setTransform(1 / PIX, 0, 0, 1 / PIX, 0, 0);
+  const out = cv.getContext('2d'); out.imageSmoothingEnabled = false;
   const ship = kind === 'boat', train = kind === 'train', plane = !ship && !train;
   const sz = Math.max(0, Math.min(4, rank || 0)), scale = [0.78, 0.92, 1.06, 1.2, 1.36][sz];   // bigger craft, bigger drawing
   const smokeRate = [0.05, 0.08, 0.12, 0.17, 0.23][sz];     // puffs per frame, and more from bigger craft
@@ -2926,6 +2955,7 @@ function playApproach(km, hit, kind, destOnly, rank) {
     if (t > T_IN * 0.6 && !cap.textContent) cap.textContent = hit ? 'Right destination' : destOnly ? `Right destination: now the ${ship ? 'ship' : train ? 'train' : 'aircraft'} size` : train ? 'Not this station' : `${fmt(km, 0)} km away`;
     if (hit && plane && t > T_IN + T_ORBIT + 100 && !stage.classList.contains('tilt')) stage.classList.add('tilt');
     if (hit && t > T_DOWN) cap.textContent = ship ? 'Docked' : train ? 'Arrived' : 'Landed';
+    out.clearRect(0, 0, cv.width, cv.height); out.drawImage(off, 0, 0, cv.width, cv.height);
     if (t >= total) return finish();
     requestAnimationFrame(frame);
   };
@@ -3026,12 +3056,31 @@ function craftParts(kind, rank) {
 }
 let craftKey = '';
 // Draws the craft for this kind and size (only when either changes)
+// Turns a craft's SVG into a small bitmap: one pixel per 2 units, with hard edges (no half-transparent pixels)
+function pixelCraft(inner) {
+  const PX = 2, w = 80 / PX, h = 50 / PX;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 4}" height="${h * 4}" viewBox="-40 -25 80 50">${inner}</svg>`;
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h);
+      for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] >= 110 ? 255 : 0;
+      x.putImageData(d, 0, 0);
+      resolve(c.toDataURL());
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+}
 function setCraft(kind, rank) {
   const key = kind + rank;
   if (key === craftKey) return;
   craftKey = key;
   const { svg, anchor } = craftParts(kind, rank);
-  $('#gl-bob').innerHTML = `<g id="gl-${kind}" transform="scale(${CRAFT_SCALE[rank]})">${svg}</g>`;
+  // Pixel art: the craft is drawn once as a small bitmap (2 units to a pixel, hard edges) and shown scaled up
+  $('#gl-bob').innerHTML = `<g id="gl-${kind}" transform="scale(${CRAFT_SCALE[rank]})"><image id="gl-pix" x="-40" y="-25" width="80" height="50" preserveAspectRatio="none" style="image-rendering:pixelated"/></g>`;
+  pixelCraft(svg).then(url => { if (craftKey === key) { const im = $('#gl-pix'); if (im) im.setAttribute('href', url); } });
   glideSmoke.anchor = anchor; glideSmoke.rank = rank;
   $('#gl-smoke').setAttribute('fill', CRAFT_SMOKE[kind]);
   glideSmoke.puffs = [];
@@ -3047,7 +3096,13 @@ function smokeFrame(now) {
   while (glideSmoke.acc >= 1) { glideSmoke.acc -= 1; glideSmoke.puffs.push({ x: ax + (Math.random() - 0.5) * 2, y: ay, age: 0, life: 1400 + Math.random() * 600, r: 1.6 + glideSmoke.rank * 0.45 + Math.random() * 0.8 }); }
   glideSmoke.puffs = glideSmoke.puffs.filter(p => (p.age += dt) < p.life);
   for (const p of glideSmoke.puffs) { p.x -= 0.035 * dt; p.y -= 0.02 * dt; }
-  g.innerHTML = glideSmoke.puffs.map(p => { const q = p.age / p.life; return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(p.r * (0.8 + q * 2.2)).toFixed(2)}" opacity="${(0.5 * (1 - q)).toFixed(2)}"/>`; }).join('');
+  // Pixel art: each puff is a disc of 2-unit squares, its opacity in steps
+  g.innerHTML = glideSmoke.puffs.map(p => {
+    const q = p.age / p.life, rr = p.r * (0.8 + q * 2.2) , n = Math.max(1, Math.round(rr / 2)), gx = Math.round(p.x / 2), gy = Math.round(p.y / 2);
+    let cells = '';
+    for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) if (dx * dx + dy * dy <= n * n) cells += `<rect x="${(gx + dx) * 2}" y="${(gy + dy) * 2}" width="2" height="2"/>`;
+    return `<g opacity="${(Math.round(0.5 * (1 - q) * 4) / 4).toFixed(2)}">${cells}</g>`;
+  }).join('');
   glideSmoke.raf = requestAnimationFrame(smokeFrame);
 }
 // The size the strip shows: the one picked on screen, else the answer once it is locked in, else the last guess

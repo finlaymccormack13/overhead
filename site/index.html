@@ -150,6 +150,11 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
    and the details of a plane, ship or train floating over it. .full is the same filling the whole screen */
 #view-map>.wrap{max-width:1900px}
 .mapgrid,.mapgrid>div{position:relative}
+.mapzoom{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;background:#1c2421e6;border:1px solid #6b7d70;border-radius:8px;color:#fff;font:600 12px var(--mono)}
+.mapzoom svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mapzoom input{width:120px;accent-color:#8fc49c;cursor:pointer}
+.mapzoom span{min-width:40px;text-align:right}
+.embed .mapzoom{display:none!important}
 .mapbtn{position:absolute;top:12px;z-index:5;display:inline-flex;align-items:center;gap:8px;min-height:44px;background:#1c2421e6;border:1px solid #6b7d70;color:#fff;padding:0 12px}
 .mapbtn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.mapbtn:hover{background:#38423b}
 #map-full{right:12px}#map-layers{left:12px;display:none}#map-full .out,.full #map-full .in{display:none}.full #map-full .out{display:inline}
@@ -508,6 +513,7 @@ html.mapfull{overflow:hidden}
         <svg id="map" viewBox="0 0 960 500" role="img" aria-label="World map of the aircraft in the air now"></svg>
         <button type="button" class="mapbtn" id="map-layers" aria-expanded="true" aria-controls="mapside"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg>Layers</button>
         <button type="button" class="mapbtn" id="map-full" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="in" d="M3 8V3h5M12 3h5v5M17 12v5h-5M8 17H3v-5"/><path class="out" d="M8 3v5H3M17 8h-5V3M12 17v-5h5M3 12h5v5"/></svg></button>
+        <label class="mapzoom" id="map-zoom"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg><input type="range" id="zoom-range" min="0" max="100" step="0.1" value="0" aria-label="Zoom, 0 to 100 per cent"><span id="zoom-pct">0%</span></label>
       </div>
       <aside class="panel" id="panel" aria-live="polite"></aside>
     </div>
