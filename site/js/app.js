@@ -636,44 +636,98 @@ function portsShown() {
   }
   return portList;
 }
-const placeWidth = new Map();
+/* The names and dots are worked out by layoutPlaces (js/place.js). It runs in a Web Worker
+   (js/place-worker.js) when that is ready, so a large number of stations does not hold up the page; until then,
+   and in the embeds, it runs on the page. Only the latest request is drawn. */
+const placeNames = [], placeNameId = new Map();   // every name drawn, by id
+const placeMeasureCtx = document.createElement('canvas').getContext('2d');
+let placeFam = '', placeSeq = 0, placeWorker = null, placeReady = false, placeInFlight = null, placeNext = null, workerSent = 0, mainSent = 0;
+const placeMain = makePlaceState((text, size) => { placeMeasureCtx.font = `600 ${size}px ${placeFam}`; return placeMeasureCtx.measureText(text).width; });
+// The names from id 'from' on, as [id, text] pairs, for the layout to remember
+const namesSince = from => placeNames.slice(from).map((text, k) => [from + k, text]);
+function placeIdOf(name) {
+  let id = placeNameId.get(name);
+  if (id === undefined) { id = placeNames.length; placeNames.push(name); placeNameId.set(name, id); }
+  return id;
+}
 function drawPlaces() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (EMBED || !w || !h || !projection) return;
   const dpr = renderDpr(), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (placesCanvas.width !== cw || placesCanvas.height !== ch) { placesCanvas.width = cw; placesCanvas.height = ch; }
-  const c = placesCanvas.getContext('2d'), zl = zoomLevel(), s = cw / W, t = viewT();
-  c.clearRect(0, 0, cw, ch);
+  const zl = zoomLevel(), s = cw / W, t = viewT();
   const size = Math.min(13, 10 + Math.log2(Math.max(1, zl)) * 0.5) * dpr, see = viewer();
-  c.font = `600 ${size}px ${getComputedStyle(document.body).getPropertyValue('--mono')}`; c.lineJoin = 'round'; c.textBaseline = 'middle';
+  placeFam = getComputedStyle(document.body).getPropertyValue('--mono');
   const at = o => { const p = see(o.lon, o.lat, o._v || (o._v = unitVec(o.lon, o.lat))); return p && [(p[0] * t.k + t.x) * s, (p[1] * t.k + t.y) * s]; };
-  const boxes = [], hits = b => boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-  if (planesOn()) for (const o of airBoxes) { const p = at(o); if (p) boxes.push([p[0] + o.box[0] * s, p[1] + o.box[1] * s, p[0] + o.box[2] * s, p[1] + o.box[3] * s]); }
+  // The airport labels already placed, which the names must not cover
+  const boxes = [];
+  if (planesOn()) for (const o of airBoxes) { const p = at(o); if (p) boxes.push(p[0] + o.box[0] * s, p[1] + o.box[1] * s, p[0] + o.box[2] * s, p[1] + o.box[3] * s); }
+  const layers = [], looks = [];
   const layer = (list, look, dotsFrom, namesFrom, gapPx, allFrom) => {
     if (zl < dotsFrom) return;
-    const cell = (zl >= allFrom ? 3 : gapPx) * dpr, taken = new Set(), dots = [], names = [];
+    const pts = [];
     for (const o of list) {
       const p = at(o); if (!p || p[0] < -5 || p[1] < -5 || p[0] > cw + 5 || p[1] > ch + 5) continue;
-      const key = Math.floor(p[0] / cell) * 100000 + Math.floor(p[1] / cell); if (taken.has(key)) continue; taken.add(key);
-      dots.push(p);
-      if (zl < namesFrom || names.length > 160) continue;
-      const id = o.name + '|' + size; let tw = placeWidth.get(id); if (tw === undefined) placeWidth.set(id, tw = c.measureText(o.name).width);
-      for (const side of [1, -1]) {
-        const x0 = side > 0 ? p[0] + 6 * dpr : p[0] - 6 * dpr - tw, b = [x0 - 3 * dpr, p[1] - size * 0.65, x0 + tw + 3 * dpr, p[1] + size * 0.65];
-        if (b[0] < 0 || b[2] > cw || hits(b)) continue;
-        boxes.push(b); names.push([o.name, x0, p[1]]); break;
-      }
+      pts.push(p[0], p[1], placeIdOf(o.name));
     }
-    const r = (zl < 6 ? 1.7 : zl < 20 ? 2.3 : 3) * dpr;
-    c.beginPath();
-    for (const p of dots) if (look === PLACE_LOOK.port) { c.moveTo(p[0] + r * 1.25, p[1]); c.arc(p[0], p[1], r * 1.25, 0, 7); } else c.rect(p[0] - r, p[1] - r, 2 * r, 2 * r);
-    c.fillStyle = '#0d1a2b'; c.strokeStyle = look.dot; c.lineWidth = 1.3 * dpr; c.fill(); c.stroke();
-    c.strokeStyle = '#0d1a2b'; c.lineWidth = 3 * dpr; c.fillStyle = look.text;
-    for (const n of names) { c.strokeText(...n); c.fillText(...n); }
+    layers.push({ cell: (zl >= allFrom ? 3 : gapPx) * dpr, namesOk: zl >= namesFrom, pts }); looks.push(look);
   };
   if (shown.cruise || shown.ships && LANES) layer(portsShown(), PLACE_LOOK.port, 1.5, 2.2, 14, 12);
   if (shown.trains) { layer(STATIONS, PLACE_LOOK.station, 5, 7, 22, 30); if (zl > 4) loadStations(); }
+  submitPlaces({ req: { dpr, cw, ch, size, fam: placeFam, zl, boxes, layers }, cw, ch, size, zl, dpr, looks, r: (zl < 6 ? 1.7 : zl < 20 ? 2.3 : 3) * dpr });
 }
+function submitPlaces(job) {
+  job.req.seq = ++placeSeq;
+  if (placeReady) { placeNext = job; pumpPlaces(); return; }
+  // No worker: the layout is worked out here, straight away
+  job.req.names = namesSince(mainSent); mainSent = placeNames.length;
+  applyPlaces(job, layoutPlaces(job.req, placeMain));
+}
+// Sends the next request to the worker, once the previous one has been answered
+function pumpPlaces() {
+  if (placeInFlight || !placeNext) return;
+  const job = placeInFlight = placeNext; placeNext = null;
+  job.req.names = namesSince(workerSent); workerSent = placeNames.length;   // the names it has not been given yet
+  placeWorker.postMessage(job.req);
+}
+// Draws a layout result, as the first version of drawPlaces did
+function applyPlaces(job, res) {
+  if (placesCanvas.width !== job.cw || placesCanvas.height !== job.ch) return;   // the map was resized since: a new request is on its way
+  const c = placesCanvas.getContext('2d');
+  c.clearRect(0, 0, job.cw, job.ch);
+  c.font = `600 ${job.size}px ${placeFam}`; c.lineJoin = 'round'; c.textBaseline = 'middle';
+  const { r, dpr } = job;
+  res.layers.forEach((L, i) => {
+    const look = job.looks[i], { dots, names } = L;
+    c.beginPath();
+    for (let j = 0; j < dots.length; j += 2) {
+      const x = dots[j], y = dots[j + 1];
+      if (look === PLACE_LOOK.port) { c.moveTo(x + r * 1.25, y); c.arc(x, y, r * 1.25, 0, 7); } else c.rect(x - r, y - r, 2 * r, 2 * r);
+    }
+    c.fillStyle = '#0d1a2b'; c.strokeStyle = look.dot; c.lineWidth = 1.3 * dpr; c.fill(); c.stroke();
+    c.strokeStyle = '#0d1a2b'; c.lineWidth = 3 * dpr; c.fillStyle = look.text;
+    for (let j = 0; j < names.length; j += 3) { const text = placeNames[names[j]]; c.strokeText(text, names[j + 1], names[j + 2]); c.fillText(text, names[j + 1], names[j + 2]); }
+  });
+}
+// Starts the worker. If it fails, or cannot load its fonts, the layout goes back to the page.
+function startPlaceWorker() {
+  try { placeWorker = new Worker('js/place-worker.js?v=' + window.SITE_V); } catch (err) { placeWorker = null; return; }
+  placeWorker.onmessage = e => {
+    if (e.data.ready !== undefined) { placeReady = !!e.data.ready; if (!placeReady) stopPlaceWorker(); return; }
+    const job = placeInFlight; placeInFlight = null;
+    if (job && e.data.seq === job.req.seq && job.req.seq === placeSeq) applyPlaces(job, e.data);
+    pumpPlaces();
+  };
+  placeWorker.onerror = () => stopPlaceWorker();
+}
+function stopPlaceWorker() {
+  // Whatever was asked for last is worked out on the page instead; the page then needs every name again
+  const latest = placeNext || (placeInFlight && placeInFlight.req.seq === placeSeq ? placeInFlight : null);
+  if (placeWorker) placeWorker.terminate();
+  placeWorker = null; placeReady = false; placeInFlight = null; placeNext = null; mainSent = 0;
+  if (latest) submitPlaces(latest);
+}
+if (!EMBED) startPlaceWorker();
 // The stations of the timetables are a large file, so they wait until the map is first zoomed in
 let stationsAsked = false;
 async function loadStations() {
