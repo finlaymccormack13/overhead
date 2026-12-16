@@ -254,6 +254,14 @@ const baseCanvas = document.createElement('canvas');
 baseCanvas.className = 'mapbase'; baseCanvas.setAttribute('aria-hidden', 'true');
 { const node = svg.node(), wrap = document.createElement('div'); wrap.className = 'mapwrap'; node.before(wrap); wrap.append(baseCanvas, node); }
 const bctx = baseCanvas.getContext('2d');
+/* The map is painted in layers, from the bottom: the sea, the sea's steepness, the land (with its shore glow),
+   the land's steepness, then the lines, names and dots on top (baseCanvas). The steepness is drawn by WebGL on
+   a canvas of its own, which the browser stacks on the rest, so it is never copied back from the GPU. */
+const mapLayer = () => { const cv = document.createElement('canvas'); cv.className = 'mapbase'; cv.setAttribute('aria-hidden', 'true'); return cv; };
+const seaCv = mapLayer(), seaSteepCv = mapLayer(), landCv = mapLayer(), landSteepCv = mapLayer();
+const under = [seaCv, seaSteepCv, landCv, landSteepCv];   // bottom to top, below the lines
+baseCanvas.before(...under);
+const sctx = seaCv.getContext('2d'), lctx = landCv.getContext('2d');
 const BASE = { bg: '#2b302d', sea: '#0a1a33', land: '#3f6b4b', coast: '#5f8f6b', dot: 'rgba(220,252,228,.38)' };
 // Flat maps: each shape is turned into a Path2D once per projection, then just redrawn at the
 // current zoom; the airport dots are projected once and only culled to the window each frame
@@ -521,46 +529,56 @@ function drawCanvas() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (!w || !h || !projection) return;   // the map is hidden: drawn when it is shown
   const dpr = renderDpr(), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
-  if (baseCanvas.width !== cw || baseCanvas.height !== ch) { baseCanvas.width = cw; baseCanvas.height = ch; }
+  for (const cv of [...under, baseCanvas]) if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
   const s = cw / W, t = viewT();
   const unit = s * t.k, px = dpr / unit;   // one screen pixel, in map units
-  const c = bctx;
+  const c = bctx;   // the lines, names and dots, on top
   // While a drag or zoom is under way on a flat map, the last full picture is moved and scaled rather than
   // redrawn: one copy of the picture per frame, instead of the whole map
   if (gesturing && mode !== 'globe' && fullDrawn && fullDrawn.cw === cw && fullDrawn.ch === ch && fullDrawn.mode === mode) {
-    if (!snapOf) { snapCv.width = cw; snapCv.height = ch; snapCv.getContext('2d').drawImage(baseCanvas, 0, 0); snapOf = fullDrawn.t; }
+    if (!snapOf) {
+      // The whole picture is kept as one copy, and the layers under the lines are left out while it is moved
+      snapCv.width = cw; snapCv.height = ch; const sc = snapCv.getContext('2d');
+      sc.clearRect(0, 0, cw, ch); for (const cv of under) sc.drawImage(cv, 0, 0); sc.drawImage(baseCanvas, 0, 0);
+      snapOf = fullDrawn.t;
+      for (const cv of under) cv.style.visibility = 'hidden';
+    }
     const r = t.k / snapOf.k;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
     c.drawImage(snapCv, s * (t.x - r * snapOf.x), s * (t.y - r * snapOf.y), cw * r, ch * r);
     return;
   }
   snapOf = null; fullDrawn = { t, cw, ch, mode };
-  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
-  c.setTransform(unit, 0, 0, unit, s * t.x, s * t.y);
-  c.lineJoin = 'round';
+  for (const cv of under) cv.style.visibility = '';
+  const sea = sctx, land = lctx;
+  for (const x of [sea, land, c]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); x.setTransform(unit, 0, 0, unit, s * t.x, s * t.y); x.lineJoin = 'round'; }
   let dots;
   // The faint dots for every airport fade in as you zoom in, and aren't drawn at all when zoomed
   // right out, where thousands of them would only blur together and cost time on every frame
   const dotAlpha = Math.max(0, Math.min(1, (zoomLevel() - 1.6) / 1.4));
   const wantDots = false;   // the faint unnamed dot for every airport is no longer drawn (see drawAirports)
   if (mode === 'globe') {
-    const gp = d3.geoPath(projection, c), [tx, ty] = projection.translate(), R = projection.scale();
+    const gpSea = d3.geoPath(projection, sea), gpLand = d3.geoPath(projection, land), gp = d3.geoPath(projection, c), [tx, ty] = projection.translate(), R = projection.scale();
     // The globe's shading, as the old SVG gradient: centred 38% across and 32% down, 70% wide
-    const grad = c.createRadialGradient(tx - R + 0.76 * R, ty - R + 0.64 * R, 0, tx - R + 0.76 * R, ty - R + 0.64 * R, 1.4 * R);
+    const grad = sea.createRadialGradient(tx - R + 0.76 * R, ty - R + 0.64 * R, 0, tx - R + 0.76 * R, ty - R + 0.64 * R, 1.4 * R);
     grad.addColorStop(0, '#12305c'); grad.addColorStop(1, '#050d1d');
     // Land first, so the steepness can be painted on to it alone; then the sea is put in behind
-    if (baseGeo && baseGeo.land) { c.beginPath(); gp(baseGeo.land); c.fillStyle = BASE.land; c.fill(); }
+    const haveLand = !!(baseGeo && baseGeo.land);
+    if (haveLand) { land.beginPath(); gpLand(baseGeo.land); land.fillStyle = BASE.land; land.fill(); }
     const vc = viewCircle();
     if (shown.tones) for (const q of (baseGeo && baseGeo.detail ? detail.countries : worldCountries) || []) {
       const near = q.parts.filter(p => d3.geoDistance(p.c, vc.c) < vc.r + p.r + 0.01); if (!near.length) continue;
-      c.beginPath(); gp({ type: 'MultiPolygon', coordinates: near.map(p => p.coords) }); c.fillStyle = c.strokeStyle = countryTone(q.name); c.fill(); c.lineWidth = 0.6 * px; c.stroke();
+      land.beginPath(); gpLand({ type: 'MultiPolygon', coordinates: near.map(p => p.coords) }); land.fillStyle = land.strokeStyle = countryTone(q.name); land.fill(); land.lineWidth = 0.6 * px; land.stroke();
     }
-    shadeLand(c, cw, ch, unit, s * t.x, s * t.y);
-    c.globalCompositeOperation = 'destination-over';
+    steepness(false, cw, ch, unit, s * t.x, s * t.y, haveLand);
+    land.globalCompositeOperation = 'destination-over';
     const coast = baseGeo && baseGeo.detail ? { type: 'MultiLineString', coordinates: detail.coastParts.filter(p => d3.geoDistance(p.c, vc.c) < vc.r + p.r + 0.01).map(p => p.coords) } : worldCoast;
-    c.beginPath(); if (coast) gp(coast); if (shown.water) shoreGlow(c, px);
-    if (!shadeLand(c, cw, ch, unit, s * t.x, s * t.y, true)) { c.beginPath(); gp({ type: 'Sphere' }); c.fillStyle = grad; c.fill(); }
-    fillBehind(c, cw, ch);
+    land.beginPath(); if (coast) gpLand(coast); if (shown.water) shoreGlow(land, px);
+    land.globalCompositeOperation = 'source-over';
+    const seaOn = steepness(true, cw, ch, unit, s * t.x, s * t.y);
+    // The sea, behind everything: its background, then the globe's shading if there is no steepness for it
+    sea.save(); sea.setTransform(1, 0, 0, 1, 0, 0); sea.fillStyle = BASE.bg; sea.fillRect(0, 0, cw, ch); sea.restore();
+    if (!seaOn) { sea.beginPath(); gpSea({ type: 'Sphere' }); sea.fillStyle = grad; sea.fill(); }
     if (coast) { c.beginPath(); gp(coast); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(); }
     drawContours(c, t, px); drawWater(c, t, px); drawLanes(c, t, px); drawNet(c, t, px);
     if (wantDots) {
@@ -569,12 +587,14 @@ function drawCanvas() {
     }
   } else {
     const f = flatShapes();
-    if (f.land) { c.fillStyle = BASE.land; c.fill(f.land); }
-    c.lineWidth = 0.6 * px; if (shown.tones) for (const [tone, p] of f.countries) if (p) { c.fillStyle = c.strokeStyle = tone; c.fill(p); c.stroke(p); }
-    shadeLand(c, cw, ch, unit, s * t.x, s * t.y);
-    c.globalCompositeOperation = 'destination-over'; if (shown.water && f.coast) shoreGlow(c, px, f.coast);
-    if (!shadeLand(c, cw, ch, unit, s * t.x, s * t.y, true)) { c.fillStyle = BASE.sea; c.fill(f.sphere); }
-    fillBehind(c, cw, ch);
+    if (f.land) { land.fillStyle = BASE.land; land.fill(f.land); }
+    land.lineWidth = 0.6 * px; if (shown.tones) for (const [tone, p] of f.countries) if (p) { land.fillStyle = land.strokeStyle = tone; land.fill(p); land.stroke(p); }
+    steepness(false, cw, ch, unit, s * t.x, s * t.y, !!f.land);
+    land.globalCompositeOperation = 'destination-over'; if (shown.water && f.coast) shoreGlow(land, px, f.coast);
+    land.globalCompositeOperation = 'source-over';
+    const seaOn = steepness(true, cw, ch, unit, s * t.x, s * t.y);
+    sea.save(); sea.setTransform(1, 0, 0, 1, 0, 0); sea.fillStyle = BASE.bg; sea.fillRect(0, 0, cw, ch); sea.restore();
+    if (!seaOn) { sea.fillStyle = BASE.sea; sea.fill(f.sphere); }
     if (f.coast) { c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(f.coast); }
     drawContours(c, t, px); drawWater(c, t, px); drawLanes(c, t, px); drawNet(c, t, px);
     if (wantDots) {
@@ -824,19 +844,21 @@ function coastLines(topo) {
   }
   return out;
 }
-const terrain = { gl: null, tex: [], on: false };
+const terrain = { L: null, S: null, tex: [], seaTex: null, on: false };   // L and S: the WebGL contexts for the land and the sea
 /* The sea is coloured by the same program from data/ocean.webp (scripts/build_water.py): very deep blue
    where the water is cold, lighter where it is warm (the average of 1991 to 2020), and greener and
    paler over shallow water near the shore. */
 const picture = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src + '?v=' + window.SITE_V; });
 function startTerrain() {
   Promise.all([picture('data/terrain.webp'), picture('data/ocean.webp').catch(() => null)]).then(([img, sea]) => {
-    const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true }); if (!gl) return;
-    const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    const prog = gl.createProgram();
-    gl.attachShader(prog, make(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
-    gl.attachShader(prog, make(gl.FRAGMENT_SHADER, `precision highp float;
-      uniform sampler2D map; uniform float what; uniform vec2 size, off, mid; uniform float unit, scale, rot, kind; uniform vec3 E, N, C;
+    // One WebGL context for each picture, so that the land and the sea can each be drawn on a canvas of their own
+    const context = cv => {
+      const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true }); if (!gl) return null;
+      const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+      const prog = gl.createProgram();
+      gl.attachShader(prog, make(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
+      gl.attachShader(prog, make(gl.FRAGMENT_SHADER, `precision highp float;
+      uniform sampler2D map, mask; uniform float what; uniform vec2 size, off, mid; uniform float unit, scale, rot, kind; uniform vec3 E, N, C;
       void main() {
         vec2 m = (vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) - off) / unit;      // map units
         float x = (m.x - mid.x) / scale, y = (mid.y - m.y) / scale, lon, lat;
@@ -857,12 +879,19 @@ function startTerrain() {
           gl_FragColor = vec4(c, 1.); return;
         }
         float v = texture2D(map, at).r;
-        float a = .78 * smoothstep(.08, .95, v); gl_FragColor = vec4(vec3(.035, .13, .085) * a, a);
+        float a = .78 * smoothstep(.08, .95, v) * texture2D(mask, vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / size).a;
+        gl_FragColor = vec4(vec3(.035, .13, .085) * a, a);
       }`));
-    gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
-    gl.useProgram(prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+      gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+      gl.useProgram(prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+      const loc = {}; for (const n of ['what', 'mask', 'size', 'off', 'mid', 'unit', 'scale', 'rot', 'kind', 'E', 'N', 'C']) loc[n] = gl.getUniformLocation(prog, n);
+      cv.addEventListener('webglcontextlost', () => { terrain.on = false; });
+      return { gl, loc };
+    };
+    const L = context(landSteepCv); if (!L) return;
+    const gl = L.gl;
     // Full size for close up, and a quarter size for the world view, where the full one would sparkle
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     for (const w of [Math.min(4096, max), 1024]) {
@@ -873,29 +902,40 @@ function startTerrain() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       terrain.tex.push(t);
     }
-    if (sea) {
-      const t = terrain.sea = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, sea);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    // The land's own mask: the land layer is copied into this texture each time the land is drawn (see steepness)
+    terrain.maskTex = gl.createTexture(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, terrain.maskTex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(L.loc.mask, 1); gl.activeTexture(gl.TEXTURE0);
+    terrain.L = L;
+    const S = sea && context(seaSteepCv);
+    if (S) {
+      const t = terrain.seaTex = S.gl.createTexture(); S.gl.bindTexture(S.gl.TEXTURE_2D, t); S.gl.texImage2D(S.gl.TEXTURE_2D, 0, S.gl.LUMINANCE, S.gl.LUMINANCE, S.gl.UNSIGNED_BYTE, sea);
+      S.gl.texParameteri(S.gl.TEXTURE_2D, S.gl.TEXTURE_MIN_FILTER, S.gl.LINEAR); S.gl.texParameteri(S.gl.TEXTURE_2D, S.gl.TEXTURE_WRAP_S, S.gl.REPEAT); S.gl.texParameteri(S.gl.TEXTURE_2D, S.gl.TEXTURE_WRAP_T, S.gl.CLAMP_TO_EDGE);
+      terrain.S = S;
     }
-    const loc = {}; for (const n of ['what', 'size', 'off', 'mid', 'unit', 'scale', 'rot', 'kind', 'E', 'N', 'C']) loc[n] = gl.getUniformLocation(prog, n);
-    cv.addEventListener('webglcontextlost', () => { terrain.on = false; });
-    Object.assign(terrain, { gl, loc, cv, on: true }); drawCanvas();
+    terrain.on = true; drawCanvas();
   }).catch(() => {});
 }
 setTimeout(startTerrain, 400);
-// Paints the steepness over whatever land is already on the canvas, or the sea behind it. False if it can't
-function shadeLand(c, cw, ch, unit, ox, oy, sea) {
-  // While a finger or mouse is moving, the steepness is left out: copying the full-size picture on every frame is the slow part
-  if (gesturing || spinning || !terrain.on || (sea ? !terrain.sea || !shown.water : !shown.contours)) return false;
-  const { gl, loc, cv } = terrain, rot = projection.rotate(), l0 = -rot[0] * Math.PI / 180, f0 = -rot[1] * Math.PI / 180, [tx, ty] = projection.translate();
+// Paints the steepness of the land (or of the sea, with sea) on its own canvas, straight from WebGL. False, with
+// the canvas left clear, when it is not wanted: while the map is moving, or when that layer is switched off
+function steepness(sea, cw, ch, unit, ox, oy, wanted = true) {
+  const G = sea ? terrain.S : terrain.L, cv = sea ? seaSteepCv : landSteepCv;
+  const on = wanted && !(gesturing || spinning || !terrain.on || !G || (sea ? !terrain.seaTex || !shown.water : !shown.contours));
+  if (!on) { if (G) { G.gl.clearColor(0, 0, 0, 0); G.gl.clear(G.gl.COLOR_BUFFER_BIT); } return false; }
+  const { gl, loc } = G, rot = projection.rotate(), l0 = -rot[0] * Math.PI / 180, f0 = -rot[1] * Math.PI / 180, [tx, ty] = projection.translate();
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
   gl.viewport(0, 0, cw, ch); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.bindTexture(gl.TEXTURE_2D, sea ? terrain.sea : terrain.tex[zoomLevel() < 2.2 ? 1 : 0]); gl.uniform1f(loc.what, sea ? 1 : 0);
+  if (!sea) {   // the land as it is now, before the glow goes behind it: the steepness is only shown on the land itself
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, terrain.maskTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, landCv); gl.activeTexture(gl.TEXTURE0);
+  }
+  gl.bindTexture(gl.TEXTURE_2D, sea ? terrain.seaTex : terrain.tex[zoomLevel() < 2.2 ? 1 : 0]); gl.uniform1f(loc.what, sea ? 1 : 0);
   gl.uniform2f(loc.size, cw, ch); gl.uniform2f(loc.off, ox, oy); gl.uniform2f(loc.mid, tx, ty); gl.uniform1f(loc.unit, unit); gl.uniform1f(loc.scale, projection.scale());
   gl.uniform1f(loc.rot, rot[0] * Math.PI / 180); gl.uniform1f(loc.kind, mode === 'globe' ? 0 : mode === 'merc' ? 1 : 2);
   gl.uniform3f(loc.E, -Math.sin(l0), Math.cos(l0), 0); gl.uniform3f(loc.N, -Math.sin(f0) * Math.cos(l0), -Math.sin(f0) * Math.sin(l0), Math.cos(f0)); gl.uniform3f(loc.C, ...unitVec(-rot[0], -rot[1]));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = sea ? 'destination-over' : 'source-atop'; c.drawImage(cv, 0, 0); c.restore();
   return true;
 }
 
