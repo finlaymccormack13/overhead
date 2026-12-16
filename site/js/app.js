@@ -123,7 +123,7 @@ let projection, path, world, flights = [], selected = null, hovered = null, k = 
 // The grey "other aircraft" (unidentified, or with no emissions estimate) start switched off
 const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false, tones: true, water: true } : EMBED === 'shipping' ? { cargo: true, road: false, home: false, tones: true, water: true } : { airline: false, cargo: true, private: true, cruise: false, other: false, ships: false, trains: false, road: true, contours: true, tones: true, water: true };
 
-const MAX_ZOOM = 400;
+const MAX_ZOOM = 1500;   // close enough to read a single street on a flat map
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
 function homeView() {
@@ -845,6 +845,10 @@ if (!EMBED) setTimeout(() => Promise.all([fetch('data/contours.json?v=' + window
    land stays light, mountains go dark. The picture covers the whole world, so a small WebGL program
    bends it to whichever map is showing; without WebGL there are just the country greens and a plain sea. */
 const toneOf = new Map();
+// Subtle nudges on each country's green, by what its land is like: deserts a touch yellower, the cold north a touch whiter
+const DESERT = ['Algeria', 'Libya', 'Egypt', 'Sudan', 'Chad', 'Niger', 'Mali', 'Mauritania', 'Western Sahara', 'Morocco', 'Saudi Arabia', 'Oman', 'United Arab Emirates', 'Yemen', 'Iraq', 'Iran', 'Namibia', 'Botswana', 'Turkmenistan', 'Kazakhstan', 'Uzbekistan'];
+const COLD = ['Russia', 'Canada', 'Norway', 'Sweden', 'Finland', 'Iceland', 'Greenland', 'Mongolia'];
+const TONE_NUDGE = Object.fromEntries([...DESERT.map(n => [n, { h: 50, hw: 0.5, s: 4, l: 6 }]), ...COLD.map(n => [n, { s: -12, l: 9 }])]);
 function countryTone(name) {
   let c = toneOf.get(name);
   if (!c) {
@@ -852,7 +856,10 @@ function countryTone(name) {
     for (const ch of name) { x ^= ch.codePointAt(0); x = Math.imul(x, 16777619) >>> 0; }
     x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13;
     const r = (x >>> 0) / 4294967296, q = r * 7 % 1;
-    toneOf.set(name, c = `hsl(${Math.round(112 + 34 * q)} ${Math.round(24 + 8 * q)}% ${(29 + 17 * r).toFixed(1)}%)`);
+    let h = 112 + 34 * q, sat = 24 + 8 * q, l = 29 + 17 * r;
+    const nudge = TONE_NUDGE[name];   // a little yellower for deserts, a little whiter for the cold north
+    if (nudge) { h += ((nudge.h ?? h) - h) * (nudge.hw || 0); sat += nudge.s || 0; l += nudge.l || 0; }
+    toneOf.set(name, c = `hsl(${Math.round(h)} ${Math.round(sat)}% ${l.toFixed(1)}%)`);
   }
   return c;
 }
