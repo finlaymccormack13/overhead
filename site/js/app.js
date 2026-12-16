@@ -53,6 +53,37 @@ if (CFG.GOATCOUNTER && !EMBED && !countingOff()) {
   document.head.appendChild(sc);
 }
 window.addEventListener('hashchange', route);
+/* Changing tab: two green blocks slide in from the left and from the right, one passing over the
+   other, until they cover the page below the tab bar. The new tab is shown under them, then they
+   slide away again in reverse, uncovering it. Off for reduced motion, and in the embedded frames. */
+function tabWipe(go) {
+  if (EMBED || matchMedia('(prefers-reduced-motion: reduce)').matches || !document.body.animate) return go();
+  const bar = document.querySelector('header');
+  const wipe = document.createElement('div');
+  wipe.className = 'tabwipe'; wipe.setAttribute('aria-hidden', 'true');
+  wipe.style.top = (bar ? bar.getBoundingClientRect().bottom : 60) + 'px';
+  wipe.innerHTML = '<i class="tw-a"></i><i class="tw-b"></i>';
+  document.body.append(wipe);
+  const a = wipe.querySelector('.tw-a'), b = wipe.querySelector('.tw-b');
+  const ease = 'cubic-bezier(.6,0,.3,1)', IN = 460, GAP = 200, HOLD = 160, OUT = 460, LAG = 150;
+  const move = (el, from, to, delay, dur) => el.animate([{ transform: `translateX(${from})` }, { transform: `translateX(${to})` }],
+    { duration: dur, delay, easing: ease, fill: 'forwards' });
+  move(a, '-100%', '0%', 0, IN);
+  move(b, '100%', '0%', GAP, IN).finished.then(() => {
+    go();                                              // the new tab, hidden under the blocks
+    setTimeout(() => {
+      move(b, '0%', '100%', 0, OUT);                  // the right-hand block goes first
+      move(a, '0%', '-100%', LAG, OUT).finished.then(() => wipe.remove());
+    }, HOLD);
+  });
+}
+// The tab bar and its brand: a change of tab goes through the wipe
+document.querySelectorAll('header nav a, header .brand').forEach(link => link.addEventListener('click', e => {
+  const href = link.getAttribute('href');
+  if (!href || !href.startsWith('#') || href === location.hash || EMBED) return;
+  e.preventDefault();
+  tabWipe(() => { location.hash = href; });
+}));
 // Arriving at the site (typing the address, a link from elsewhere, a bookmark) always opens the
 // Start page, whatever tab the address points to; reloading or moving between tabs does not.
 // Worked out from how the page was opened, so nothing needs storing on the device.
@@ -90,7 +121,7 @@ const gPlanes = root.append('g');
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
 // The map opens with private jets and cargo planes only; everything else is ticked on.
 // The grey "other aircraft" (unidentified, or with no emissions estimate) start switched off
-const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false, tones: true, water: true } : EMBED === 'shipping' ? { cargo: true, road: false, home: false, tones: true, water: true } : { airline: false, cargo: true, private: true, cruise: false, other: false, ships: false, trains: false, contours: true, tones: true, water: true };
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false, tones: true, water: true } : EMBED === 'shipping' ? { cargo: true, road: false, home: false, tones: true, water: true } : { airline: false, cargo: true, private: true, cruise: false, other: false, ships: false, trains: false, road: true, contours: true, tones: true, water: true };
 
 const MAX_ZOOM = 400;
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
@@ -521,6 +552,20 @@ setTimeout(() => fetch('data/water.json?v=' + window.SITE_V).then(r => r.ok ? r.
   WATER = { lakes: d.lakes.map(([rank, ...rings]) => ({ rank, rings: rings.map(line) })), rivers: d.rivers.map(([rank, ...q]) => Object.assign(line(q), { rank })) };
   drawCanvas();
 }).catch(() => {}), 500);
+// The grey behind the map (and the globe): a fine mesh, fixed to the frame so it does not move with the map
+const meshCache = new Map();
+function meshPattern(dpr) {
+  if (!meshCache.has(dpr)) {
+    const G = Math.round(24 * dpr), off = document.createElement('canvas'); off.width = off.height = G;
+    const m = off.getContext('2d');
+    m.fillStyle = BASE.bg; m.fillRect(0, 0, G, G);
+    m.strokeStyle = 'rgba(220,252,228,0.075)'; m.lineWidth = Math.max(1, dpr);
+    m.beginPath(); m.moveTo(0, 0.5); m.lineTo(G, 0.5); m.moveTo(0.5, 0); m.lineTo(0.5, G); m.stroke();
+    m.fillStyle = 'rgba(220,252,228,0.16)'; m.beginPath(); m.arc(0.5, 0.5, 1.4 * dpr, 0, 2 * Math.PI); m.fill();
+    meshCache.set(dpr, sctx.createPattern(off, 'repeat'));
+  }
+  return meshCache.get(dpr);
+}
 // The frame's own colour behind everything painted so far
 function fillBehind(c, cw, ch) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = BASE.bg; c.fillRect(0, 0, cw, ch); c.restore(); c.globalCompositeOperation = 'source-over'; }
 const snapCv = document.createElement('canvas');   // the last full picture of a flat map, kept while it is dragged
@@ -577,7 +622,7 @@ function drawCanvas() {
     land.globalCompositeOperation = 'source-over';
     const seaOn = steepness(true, cw, ch, unit, s * t.x, s * t.y);
     // The sea, behind everything: its background, then the globe's shading if there is no steepness for it
-    sea.save(); sea.setTransform(1, 0, 0, 1, 0, 0); sea.fillStyle = BASE.bg; sea.fillRect(0, 0, cw, ch); sea.restore();
+    sea.save(); sea.setTransform(1, 0, 0, 1, 0, 0); sea.fillStyle = meshPattern(dpr); sea.fillRect(0, 0, cw, ch); sea.restore();
     if (!seaOn) { sea.beginPath(); gpSea({ type: 'Sphere' }); sea.fillStyle = grad; sea.fill(); }
     if (coast) { c.beginPath(); gp(coast); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(); }
     drawContours(c, t, px); drawWater(c, t, px); drawLanes(c, t, px); drawNet(c, t, px);
@@ -593,7 +638,7 @@ function drawCanvas() {
     land.globalCompositeOperation = 'destination-over'; if (shown.water && f.coast) shoreGlow(land, px, f.coast);
     land.globalCompositeOperation = 'source-over';
     const seaOn = steepness(true, cw, ch, unit, s * t.x, s * t.y);
-    sea.save(); sea.setTransform(1, 0, 0, 1, 0, 0); sea.fillStyle = BASE.bg; sea.fillRect(0, 0, cw, ch); sea.restore();
+    sea.save(); sea.setTransform(1, 0, 0, 1, 0, 0); sea.fillStyle = meshPattern(dpr); sea.fillRect(0, 0, cw, ch); sea.restore();
     if (!seaOn) { sea.fillStyle = BASE.sea; sea.fill(f.sphere); }
     if (f.coast) { c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(f.coast); }
     drawContours(c, t, px); drawWater(c, t, px); drawLanes(c, t, px); drawNet(c, t, px);
@@ -1590,7 +1635,7 @@ function renderPanelInner() {
     el.classList.add('closed'); return;   // nothing over the map until something is tapped
   }
   const f = selected, c = f.co2;
-  if (EMBED === 'shipping') return renderFreightPanel(el, f);
+  if (EMBED === 'shipping' || f.road) return renderFreightPanel(el, f);
   if (f.cat === 'other') {
     el.innerHTML = `<div class="small" style="color:#a9cbbf">Other aircraft · ${esc(f.callsign)}</div>
       <h3>${esc(f.model ? `${f.maker ? f.maker + ' ' : ''}${f.model}` : 'Type not identified yet')}</h3>
@@ -1881,9 +1926,10 @@ function loadTrains() {
    live cargo planes of the main map. Nobody publishes where lorries are, so those are examples on
    main roads between real cities, and the page says so. Each panel gives one kilogram's share. */
 let freightWay = 'air';
+let lorryFlights = [], lorriesOn = false;   // example lorries: on the main map and in the Start page's freight window
 const FREIGHT = { air: M.GOV.cargo, road: 0.10356, rail: 0.02583, sea: M.GOV.sea };   // kg CO2e per tonne-km, UK government 2026: average laden HGV; freight train; container ship
 const LORRY_KMH = 70, HOME_KM = 300;
-if (EMBED === 'shipping') {
+{
   const C = { London: [-0.12, 51.5], Dover: [1.31, 51.13], Calais: [1.86, 50.95], Brussels: [4.35, 50.85], Cologne: [6.96, 50.94], Birmingham: [-1.9, 52.48], Daventry: [-1.16, 52.26], Preston: [-2.7, 53.76], Carlisle: [-2.93, 54.9], Budapest: [19.04, 47.5], Doncaster: [-1.13, 53.52],
     Istanbul: [28.98, 41.01], Bucharest: [26.1, 44.43], Milan: [9.19, 45.46], Warsaw: [21.01, 52.23], Madrid: [-3.7, 40.42], Rotterdam: [4.48, 51.92], Manchester: [-2.24, 53.48], Leeds: [-1.55, 53.8], Edinburgh: [-3.19, 55.95], Glasgow: [-4.25, 55.86], Cardiff: [-3.18, 51.48], Plymouth: [-4.14, 50.37], Newcastle: [-1.61, 54.98], Norwich: [1.3, 52.63], Southampton: [-1.4, 50.9], Aberdeen: [-2.1, 57.15] };
   const toCalais = [[17.1, 48.15], [16.37, 48.21], [13.46, 48.57], [11.08, 49.45], [8.68, 50.11], 'Cologne', 'Brussels', 'Calais', 'Dover', 'London'];
@@ -1899,18 +1945,23 @@ if (EMBED === 'shipping') {
     ['Daventry', [-2.24, 51.86], 'Cardiff'], ['Daventry', [-2.24, 51.86], [-2.59, 51.45], [-3.53, 50.72], 'Plymouth'], ['Daventry', [-1.13, 52.63], 'Doncaster', 'Leeds'],
     ['Daventry', [-1.13, 52.63], 'Doncaster', [-1.4, 54.5], 'Newcastle'], ['Daventry', [0.12, 52.2], 'Norwich'], ['Daventry', [-1.26, 51.75], 'Southampton'],
     ['Edinburgh', [-3.43, 56.4], 'Aberdeen'], ['Manchester', [-2.99, 53.4], 'Preston']];
-  window.freightLoad = () => {
-    const make = (list, cat, every) => list.forEach((way, n) => {
+  const make = (list, cat, every) => list.forEach((way, n) => {
       const pts = way.map(p => typeof p === 'string' ? C[p] : p), cum = [0];
       for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + 1.1 * M.distanceKm({ lon: pts[i - 1][0], lat: pts[i - 1][1] }, { lon: pts[i][0], lat: pts[i][1] }));   // roads wind: about a tenth longer
       const km = cum[cum.length - 1], track = { pts, cum, km }, count = Math.max(2, Math.round(km / every)), end = x => ({ lon: C[x][0], lat: C[x][1], city: x, port: true });
       for (let i = 0; i < count; i++) {
         const f = { id: `${cat}${n}-${i}`, cat, road: true, callsign: 'Lorry', track, line: pts, km, kmh: LORRY_KMH, s0: (i + 0.3 * (n % 3)) / count * km, progress: 0, a: end(way[0]), b: end(way[way.length - 1]) };
-        f.interp = () => trainAt(f, Date.now()); flights.push(f);
+        f.interp = () => trainAt(f, Date.now()); flights.push(f); lorryFlights.push(f);
       }
     });
+  window.addLorries = () => {
+    if (lorriesOn) return; lorriesOn = true;
     make(ROAD, 'road', 260); make(HOME, 'home', 90);
+    NET = ROAD.map(l => netLine(l.map(p => typeof p === 'string' ? C[p] : p)));
     freightTick();
+  };
+  if (EMBED === 'shipping') window.freightLoad = () => {
+    window.addLorries();
     const flag = x => ({ Istanbul: '🇹🇷', Bucharest: '🇷🇴', Milan: '🇮🇹', Warsaw: '🇵🇱', Madrid: '🇪🇸', Rotterdam: '🇳🇱', Calais: '🇫🇷', Brussels: '🇧🇪', Cologne: '🇩🇪', Budapest: '🇭🇺' }[x] || '🇬🇧');
     const places = list => [...new Set(list.flatMap(l => [l[0], l[l.length - 1]]))]   // named: where each road starts and ends
      .map(x => ({ iata: x, city: x, flag: flag(x), lon: C[x][0], lat: C[x][1] }));
@@ -2013,7 +2064,7 @@ function renderRealShipPanel(el, f, c) {
 }
 
 function renderSummary() {
-  const aircraft = flights.filter(f => f.cat !== 'cruise');
+  const aircraft = flights.filter(f => f.cat !== 'cruise' && !f.road);   // the example lorries are not aircraft
   const all = aircraft.filter(f => f.cat !== 'other');   // identified aircraft, which have emissions estimates
   // Per-km comparisons and totals only use flights with a known route
   const vis = all.filter(f => !f.open);
@@ -2205,6 +2256,7 @@ document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
   shown[b.dataset.cat] = !shown[b.dataset.cat];
   b.setAttribute('aria-pressed', shown[b.dataset.cat]);
   if (b.dataset.cat === 'trains') { if (shown.trains) loadTrains(); trainsDue = 0; renderTrainsNote(); drawCanvas(); }
+  if (b.dataset.cat === 'road') { if (shown.road) window.addLorries(); drawCanvas(); }
   if (b.dataset.cat === 'ships') { drawCanvas(); const n = $('#lanesnote'); if (n && LANES) n.hidden = !shown.ships; }
   if (['contours', 'tones', 'water'].includes(b.dataset.cat)) drawCanvas();
   if (!EMBED) drawAirports();
@@ -2231,7 +2283,7 @@ function tick(now) {
   }
   // The planes are redrawn every five seconds: at their real speed they move a fraction of a pixel in that time
   if (mapShown && !$('#view-map').hidden) {
-    EMBED === 'shipping' ? freightTick() : refreshTrains();
+    if (EMBED === 'shipping') freightTick(); else { refreshTrains(); if (lorriesOn) freightTick(); }
     if (now - planesDrawn >= 5000) { planesDrawn = now; drawPlanes(); }
     drawHoverLabel();
   }
@@ -2344,6 +2396,7 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     // only used if that file is missing or has no ship at sea or in port right now
     const real = (voyages && voyages.ships || []).map((v, i) => makeVoyageShip(v, i)).filter(Boolean);
     flights.push(...real);
+    flights.push(...lorryFlights);   // the example lorries are kept across each refresh of the live flights
     CRUISE_SOURCE = real.length ? 'real' : 'sample';
     // The ports shown on the cruise maps: those the real ships call at (or the example ports)
     if (real.length) PORT_SET = [...new Set(real.flatMap(f => f.voyage.calls.map(c => c.port)))].map(id => M.portById[id]).filter(Boolean);
@@ -2372,6 +2425,7 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     fitFrame(); setProjection('globe');   // the live map opens on the globe; Equal Earth and Mercator are one tap away
     if (!EMBED) $('#view-map .seg[aria-label="Map projection"]').hidden = false;   // the Start page's cruise window stays globe-only
     if (EMBED === 'shipping') freightLoad();
+    else if (shown.road) window.addLorries();
     if (EMBED === 'cruise') startEmissions();
     renderSummary(); renderPanel();
     requestAnimationFrame(tick);
@@ -2389,7 +2443,7 @@ const PORT_INDEX = M.GUESS_PORTS.map(a => ({ a, words: norm(a.search).split(/\s+
 function searchAirports(q) {
   q = norm(q); if (!q) return [];
   const terms = q.split(/\s+/);
-  return (isCruise() ? PORT_INDEX : INDEX).map(({ a, words, all }) => {
+  return (isTrain() ? TRAIN_SEARCH : isCruise() ? PORT_INDEX : INDEX).map(({ a, words, all }) => {
     if (!terms.every(t => all.includes(t))) return null;          // every typed word must appear
     let score = 0;
     if (norm(a.iata) === q) score += 100;                          // exact code first
@@ -2436,59 +2490,122 @@ const COMPASS_ABBR = ['N', 'N.E.', 'E', 'S.E.', 'S', 'S.W.', 'W', 'N.W.'];
 const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sweep = (i = 0) => STILL ? '' : `<animateTransform attributeName="transform" type="rotate" values="-22.5;22.5;-22.5" dur="5s" begin="${-(i * 0.7) % 5}s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.5;1" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"/>`;
 const DIR_WORDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-let game;
+let game;   // the round on screen: its puzzle, the two places, the CO2, and its guesses
 
-let PUZZLES = [], todayIdx = 0;
-// Daily puzzle: picked by date, guesses and stats saved. Practice puzzle: random, nothing saved.
-function startPuzzle(idx, daily) {
-  const p = PUZZLES[idx], cruise = p.mode === 'cruise';
-  const a = cruise ? M.portById[p.from] : M.airportByCode[p.from], b = cruise ? M.portById[p.to] : M.airportByCode[p.to];
+/* The daily game is three rounds, one of each kind: a flight (plane), a cruise (boat) and a train.
+   Each round's puzzle is picked by the date from its own list. Practice is three random rounds, not
+   counted. day holds the rounds and each one's guesses; game is the round on screen. */
+const KINDS = ['plane', 'boat', 'train'];
+const KIND_NAME = { plane: 'Plane', boat: 'Boat', train: 'Train' };
+let PUZZLES = { plane: [], boat: [], train: [] }, TRAIN_PLACE = new Map(), TRAIN_GUESS = [], TRAIN_SEARCH = [];
+let day = null, dayStart = null;
+const DAY_KEY = () => 'overhead-game3-' + todayStr();
+// Round n of a day, and a day's round outcomes
+const roundWon = (r, guesses) => guesses.some(([d]) => d === r.p.to) && guesses.some(([, z]) => z === answerIdOf(r));
+const answerIdOf = r => r.kind === 'plane' ? M.typeByCode[r.p.type].size : r.p.size;
+const roundOver = (r, guesses) => roundWon(r, guesses) || guesses.length >= MAX_GUESSES;
+const dayOver = () => day.rounds.every((r, i) => roundOver(r, day.guesses[i]));
+const dayWon = () => day.rounds.every((r, i) => roundWon(r, day.guesses[i]));
+const modN = (n, m) => ((n % m) + m) % m;
+// Starts a day: the three rounds for today (daily), or three random ones (practice)
+function startDay(daily) {
+  const dayNum = daily ? Math.floor((new Date(todayStr()) - new Date(dayStart)) / 864e5) : 0;
+  const rounds = KINDS.map(kind => {
+    const n = PUZZLES[kind].length;
+    const idx = daily ? modN(dayNum, n) : Math.floor(Math.random() * n);
+    return { kind, idx, p: PUZZLES[kind][idx] };
+  });
+  const guesses = daily ? (store.get(DAY_KEY(), null) || [[], [], []]) : [[], [], []];
+  // Today's game opens at the first round not yet finished; a practice game at its first round
+  const first = daily ? Math.max(0, rounds.findIndex((r, i) => !roundOver(r, guesses[i]))) : 0;
+  day = { daily, num: daily ? dayNum + 1 : 0, rounds, guesses, cur: first };
+  startRound(first);
+  if (!daily) $('#view-play').scrollIntoView({ behavior: 'smooth' });
+}
+// One round, with everything the page needs to show it
+function makeRound(kind, p) {
+  const cruise = kind === 'boat', train = kind === 'train';
+  const a = placeFor(kind, p.from), b = placeFor(kind, p.to);
   const route = cruise ? M.seaRoute(p.from, p.to) : null;
-  const km = route ? route.km : M.distanceKm(a, b);
-  game = { p, a, b, km, idx, daily, line: route ? route.line : null,
-    co2: cruise ? M.cruiseCO2(p.size, km) : M.journeyCO2(p.type, km, a, b), num: idx + 1,
-    key: daily ? 'overhead-game2-' + todayStr() : null };
-  // Words and size choices for this kind of puzzle
-  $('#game-title').textContent = cruise ? 'Where did this cruise go, and how big was the ship?' : 'Where did this flight go, and what flew it?';
-  $('#clue-verb').textContent = cruise ? 'Sailed from' : 'Took off from';
-  $('#dest-word').textContent = cruise ? 'Destination port' : 'Destination airport';
-  $('#size-word').textContent = cruise ? 'Ship size' : 'Aircraft size';
-  $('#size-head').textContent = cruise ? 'Ship' : 'Aircraft';
-  destIn.placeholder = cruise ? 'City, port or country' : 'City, airport, country or code';
+  const km = route ? route.km : train ? M.distanceKm(a, b) * M.RAIL_DETOUR : M.distanceKm(a, b);
+  const co2 = train ? M.trainCO2(p.size, km) : cruise ? M.cruiseCO2(p.size, km) : M.journeyCO2(p.type, km, a, b);
+  return { kind, p, a, b, km, line: route ? route.line : null, co2 };
+}
+function startRound(i) {
+  day.cur = i;
+  const round = day.rounds[i], kind = round.kind;
+  game = Object.assign(makeRound(kind, round.p), { idx: round.idx, daily: day.daily, num: day.num, guesses: day.guesses[i], key: day.daily ? DAY_KEY() : null, round: i });
+  // Words and size choices for this kind of round
+  $('#game-title').textContent = { plane: 'Where did this flight go, and what flew it?', boat: 'Where did this cruise go, and how big was the ship?', train: 'Where did this train go, and what kind of train was it?' }[kind];
+  $('#clue-verb').textContent = { plane: 'Took off from', boat: 'Sailed from', train: 'Left from' }[kind];
+  $('#dest-word').textContent = { plane: 'Destination airport', boat: 'Destination port', train: 'Destination town' }[kind];
+  $('#size-word').textContent = { plane: 'Aircraft size', boat: 'Ship size', train: 'Train size' }[kind];
+  $('#size-head').textContent = { plane: 'Aircraft', boat: 'Ship', train: 'Train' }[kind];
+  destIn.placeholder = { plane: 'City, airport, country or code', boat: 'City, port or country', train: 'Town, city or country' }[kind];
   $('#g-type').innerHTML = '<option value="">Choose a size</option>' +
-    (cruise ? M.CRUISE_SIZES : M.SIZES).map(z => `<option value="${z.id}">${esc(z.name)} · ${esc(z.desc)}</option>`).join('');
-  game.guesses = daily ? store.get(game.key, []) : [];
-  $('#puzzle-meta').textContent = (cruise ? 'Cruise puzzle · ' : '') + (daily ? `Daily puzzle · a new one every day` : `Practice puzzle · not counted in your stats`);
-  $('#clue-from').textContent = label(a);
-  $('#clue-co2').textContent = fmt(game.co2.total, cruise ? 0 : 1);
+    sizeList(kind).map(z => `<option value="${z.id}">${esc(z.name)} · ${esc(z.desc)}</option>`).join('');
+  $('#puzzle-meta').textContent = (day.daily ? `Daily game · round ${i + 1} of 3` : 'Practice game · not counted in your stats') + ` · ${KIND_NAME[kind]}`;
+  $('#clue-from').textContent = label(game.a);
+  $('#clue-co2').textContent = fmt(game.co2.total, kind === 'boat' ? 0 : 1);
   resetGameZoom();
   $('#reveal').hidden = true; $('#g-msg').textContent = ''; $('#g-dest').value = ''; $('#g-type').value = ''; destChosen = null;
-  renderGuesses();
+  renderRounds(); renderGuesses();
 }
-let recent = [];   // puzzles played lately
-function practice() {
-  // At random, but not today's daily puzzle (it would give it away) or any of the last forty
-  recent = recent.concat(game.idx).slice(-40);
-  const left = PUZZLES.map((_, n) => n).filter(n => n !== todayIdx && !recent.includes(n));
-  const i = left[Math.floor(Math.random() * left.length)];
-  startPuzzle(i, false);
-  $('#view-play').scrollIntoView({ behavior: 'smooth' });
+// The three rounds, with how each has gone, to move between them
+function renderRounds() {
+  const el = $('#rounds'); if (!el) return;
+  el.innerHTML = day.rounds.map((r, i) => {
+    const g = day.guesses[i], won = roundWon(r, g), over = roundOver(r, g);
+    const state = won ? 'got it' : over ? 'not this time' : g.length ? `${g.length} of ${MAX_GUESSES}` : 'to play';
+    return `<button type="button" data-r="${i}" aria-pressed="${i === day.cur}" class="${won ? 'won' : over ? 'out' : ''}"><b>${KIND_NAME[r.kind]}</b><span>${state}</span></button>`;
+  }).join('');
 }
-fetch('data/puzzles.json?v=' + window.SITE_V).then(r => r.json()).then(({ start, puzzles }) => {
-  PUZZLES = puzzles;
-  const day = Math.floor((new Date(todayStr()) - new Date(start)) / 864e5);
-  todayIdx = ((day % puzzles.length) + puzzles.length) % puzzles.length;
-  startPuzzle(todayIdx, true);
-});
+function saveGuesses() { if (day && day.daily) store.set(DAY_KEY(), day.guesses); }
+// Counted once the day is complete: played, and won if every round was
+function recordDay() {
+  if (!day || !day.daily || !dayOver()) return;
+  const stats = store.get('overhead-stats', { played: 0, won: 0, streak: 0, last: null });
+  if (stats.last === todayStr()) return;
+  stats.played++; if (dayWon()) { stats.won++; stats.streak++; } else stats.streak = 0;
+  stats.last = todayStr(); store.set('overhead-stats', stats);
+}
+function practice() { startDay(false); }
 $('#new-puzzle').onclick = practice;
-$('#daily-puzzle').onclick = () => startPuzzle(todayIdx, true);
+$('#daily-puzzle').onclick = () => startDay(true);
+$('#rounds').onclick = e => { const b = e.target.closest('button[data-r]'); if (b) startRound(+b.dataset.r); };
+// The lists: flights and cruises from puzzles.json, trains from train_puzzles.json and places.json
+Promise.all([
+  fetch('data/puzzles.json?v=' + window.SITE_V).then(r => r.json()),
+  fetch('data/train_puzzles.json?v=' + window.SITE_V).then(r => r.json()).catch(() => ({ puzzles: [] })),
+  fetch('data/places.json?v=' + window.SITE_V).then(r => r.json())
+]).then(([pz, tz, pl]) => {
+  dayStart = pz.start;
+  PUZZLES.plane = pz.puzzles.filter(p => p.mode !== 'cruise');
+  PUZZLES.boat = pz.puzzles.filter(p => p.mode === 'cruise');
+  // Train places are the towns and cities of countries with trains. Ids are their places.json positions.
+  pl.places.forEach((p, i) => {
+    const [cc, country, rail] = pl.countries[p[1]];
+    if (!rail) return;
+    const flag = cc.length === 2 ? String.fromCodePoint(...[...cc].map(ch => 127397 + ch.charCodeAt(0))) : '';
+    TRAIN_PLACE.set('T' + i, { iata: 'T' + i, city: p[0], label: p[0], name: '', lat: p[2] / 100, lon: p[3] / 100, country, iso: cc, flag, port: true, rank: 0, search: [p[0], country, cc].join(' ') });
+  });
+  PUZZLES.train = tz.puzzles.filter(p => TRAIN_PLACE.has(p.from) && TRAIN_PLACE.has(p.to));
+  TRAIN_GUESS = [...TRAIN_PLACE.values()];
+  TRAIN_SEARCH = TRAIN_GUESS.map(a => ({ a, words: norm(a.search).split(/\s+/), all: norm(a.search) }));
+  startDay(true);
+});
 
-/* Two kinds of puzzle share one game: flights (airports, aircraft sizes) and, now and then,
-   cruises (ports, ship sizes). These helpers pick the right list for the current puzzle. */
-const isCruise = () => !!(game && game.p.mode === 'cruise');
-const place = code => isCruise() ? M.portById[code] : M.airportByCode[code];
-const sizeOf = id => isCruise() ? M.cruiseSizeById[id] : M.sizeById[id];
-const answerSize = () => isCruise() ? M.cruiseSizeById[game.p.size] : M.sizeById[M.typeByCode[game.p.type].size];
+/* Three kinds of round share one game: flights (airports, aircraft sizes), cruises (ports, ship sizes)
+   and trains (towns and cities, train sizes). These helpers pick the right list for the round on screen. */
+const kindOf = () => game ? game.kind : 'plane';
+const isCruise = () => kindOf() === 'boat';
+const isTrain = () => kindOf() === 'train';
+const placeFor = (kind, code) => kind === 'train' ? TRAIN_PLACE.get(code) : kind === 'boat' ? M.portById[code] : M.airportByCode[code];
+const place = code => placeFor(kindOf(), code);
+const guessList = kind => kind === 'train' ? TRAIN_GUESS : kind === 'boat' ? M.GUESS_PORTS : M.AIRPORTS;
+const sizeList = kind => kind === 'train' ? M.TRAIN_SIZES : kind === 'boat' ? M.CRUISE_SIZES : M.SIZES;
+const sizeOf = id => kindOf() === 'train' ? M.trainSizeById[id] : isCruise() ? M.cruiseSizeById[id] : M.sizeById[id];
+const answerSize = () => kindOf() === 'train' ? M.trainSizeById[game.p.size] : isCruise() ? M.cruiseSizeById[game.p.size] : M.sizeById[M.typeByCode[game.p.type].size];
 function judge(destCode, sizeId) {
   const g = place(destCode), z = sizeOf(sizeId), ans = answerSize();
   const dist = M.distanceKm(g, game.b);
@@ -2576,24 +2693,34 @@ function stepBurst() {
    destination is right, the plane circles the dot once, flies one circuit round the airstrip as the
    view tilts into perspective, and lands (a cruise ship turns in and docks on the dot instead). Then the tiles are revealed. Tap or any key skips it; people
    who ask their system for reduced motion don't see it. */
-/* hit: destination and size both right, so it lands. destOnly: right destination but the wrong
-   aircraft (or ship) size, so it circles close in and waits instead of landing. */
-function playApproach(km, hit, ship, destOnly) {
+/* hit: destination and size both right, so it lands (a plane), docks (a boat) or pulls into the
+   station (a train). destOnly: right destination but the wrong size, so it circles close in and
+   waits instead. kind: 'plane', 'boat' or 'train'. rank: the size the player guessed (0 smallest),
+   which sets how big the craft is drawn and how much smoke it gives off. */
+function playApproach(km, hit, kind, destOnly, rank) {
   if (reduceMotionGame) return Promise.resolve();
   const box = $('#approach'), stage = box.querySelector('.ap-stage'), cv = stage.querySelector('canvas'), cap = box.querySelector('.ap-cap');
   const css = getComputedStyle(document.documentElement);
-  const C = { lime: '#dcfce4', coral: css.getPropertyValue('--coral').trim() || '#ff5c72', gold: '#ffd166', land: '#3d6b48', sea: '#1f3a27', ok: '#2fb36d' };
+  const C = { lime: '#dcfce4', coral: css.getPropertyValue('--coral').trim() || '#ff5c72', gold: '#ffd166', land: '#3d6b48', sea: '#1f3a27', ok: '#2fb36d', rail: '#8a7a5a' };
   box.hidden = false; box.classList.remove('fade'); stage.classList.remove('tilt'); cap.textContent = '';
   const dpr = Math.min(2, devicePixelRatio || 1), S = 400;
   cv.width = S * dpr; cv.height = S * dpr;
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ship = kind === 'boat', train = kind === 'train', plane = !ship && !train;
+  const sz = Math.max(0, Math.min(4, rank || 0)), scale = [0.78, 0.92, 1.06, 1.2, 1.36][sz];   // bigger craft, bigger drawing
+  const smokeRate = [0.05, 0.08, 0.12, 0.17, 0.23][sz];     // puffs per frame, and more from bigger craft
   const r = hit ? 34 : 26 + 150 * Math.min(1, Math.log(1 + km / 40) / Math.log(1 + 20000 / 40));
-  const T_IN = 400, T_ORBIT = hit ? 550 : 800;
-  const T_LAP = ship ? 600 : 1150, T_ROLL = 800;   // a landing: circuit to touchdown, then the roll
-  const T_DOWN = T_IN + T_ORBIT + T_LAP;            // touchdown, 2.1 s in
-  const total = hit ? (ship ? T_DOWN + 700 : T_DOWN + T_ROLL + 300) : T_IN + T_ORBIT + 250;
-  const th0 = Math.PI * 1.15, w = 2 * Math.PI / 1700;   // starting angle, and one lap every 1.7 s
   const cx = S / 2, cy = S / 2;
+  /* Timings (ms). Routed craft (a landing plane, a docking boat, a train pulling in) follow one
+     line, with set times and speeds at its marks. A plane that misses circles as before. */
+  let T_IN, T_ORBIT, T_LAP = 0, T_ROLL = 0, T_EXIT = 0;
+  if (plane) { T_IN = 400; T_ORBIT = hit ? 550 : 800; T_LAP = hit ? 1150 : 0; T_ROLL = hit ? 800 : 0; T_EXIT = hit ? 900 : 0; }
+  else if (ship) { T_IN = hit ? 900 : 400; T_ORBIT = hit ? 0 : 800; }
+  else { T_IN = 900; T_ORBIT = hit ? 0 : 600; T_EXIT = 1000; }
+  const T_DOWN = T_IN + T_ORBIT + T_LAP;            // the craft is down (landed, docked or stopped), or going round
+  const routed = hit || train;
+  const total = !routed ? T_IN + T_ORBIT + 250 : plane ? T_DOWN + T_ROLL + T_EXIT + 150 : ship ? 3200 : train ? (hit ? 2600 + 150 : 1500 + 1000 + 150) : 0;
+  const th0 = Math.PI * 1.15, w = 2 * Math.PI / 1700;   // starting angle, and one lap every 1.7 s
   let last = null, done = false, resolveFn;
   const promise = new Promise(res => { resolveFn = res; });
   const finish = () => {
@@ -2613,34 +2740,60 @@ function playApproach(km, hit, ship, destOnly) {
   };
   box.addEventListener('click', skip); addEventListener('keydown', skip);
   const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
-  /* The winning route is one unbroken line, sampled into points and followed by distance, so the
-     craft never jumps, kinks or turns on the spot. Every leg starts in the direction the last one
-     ended. marks holds the distance along it at the end of each leg. */
+  /* The route is one unbroken line, sampled into points and followed by distance, so the craft
+     never jumps, kinks or turns on the spot. marks holds the distance along it at each mark. */
   const route = [], marks = [0];
-  if (hit) {
+  let times = [0], speeds = [0];
+  if (routed) {
     let len = 0;
     const add = (x, y) => { const p = route[route.length - 1]; if (p) len += Math.hypot(x - p[0], y - p[1]); route.push([x, y, len]); };
     const arc = (ax, ay, rx, ry, from, to) => { for (let i = 1; i <= 48; i++) { const a = from + (to - from) * i / 48; add(ax + rx * Math.cos(a), ay + ry * Math.sin(a)); } };
+    const line = (x0, y0, x1, y1) => { if (!route.length) add(x0, y0); for (let i = 1; i <= 40; i++) add(x0 + (x1 - x0) * i / 40, y0 + (y1 - y0) * i / 40); };
     const PI = Math.PI;
-    for (let i = 0; i <= 48; i++) { const q = i / 48, rr = r + 226 * (1 - ease(q)), a = -PI - 0.9 * (1 - q); add(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
-    marks.push(len);                                   // flown in, at the left of the dot
-    arc(cx, cy, r, r, -PI, ship ? PI / 2 : PI);        // round the dot
-    marks.push(len);
-    if (ship) {
-      add(cx - 40, cy + r); arc(cx - 40, cy + r / 2, r / 2, r / 2, PI / 2, 3 * PI / 2); add(cx, cy);   // turn in and dock
+    if (plane) {
+      // Comes in from off the bottom left of the frame, curving up onto the orbit
+      const P0 = [-70, cy + 175], C1 = [cx - r - 70, cy + 175], C2 = [cx - r, cy + 90], P1 = [cx - r, cy];
+      add(P0[0], P0[1]);
+      for (let i = 1; i <= 48; i++) { const q = i / 48, u = 1 - q; add(u * u * u * P0[0] + 3 * u * u * q * C1[0] + 3 * u * q * q * C2[0] + q * q * q * P1[0], u * u * u * P0[1] + 3 * u * u * q * C1[1] + 3 * u * q * q * C2[1] + q * q * q * P1[1]); }
+      marks.push(len);                                   // flown in, at the left of the dot
+      arc(cx, cy, r, r, -PI, PI);                        // round the dot
       marks.push(len);
+      if (hit) {
+        arc(cx + 10, cy, r + 10, 50, PI, 3 * PI / 2);    // widen out from the dot
+        add(cx + 90, cy - 50);                           // along the far side of the airstrip
+        arc(cx + 90, cy, 50, 50, -PI / 2, PI / 2);       // round its east end
+        add(cx - 120, cy + 50);                          // back along the near side
+        arc(cx - 120, cy + 25, 25, 25, PI / 2, 3 * PI / 2);   // round the west end onto the centreline
+        add(cx - 95, cy); marks.push(len);               // touchdown
+        add(cx + 75, cy); marks.push(len);               // rolled out
+        line(cx + 75, cy, S + 180, cy); marks.push(len); // and off the right of the frame
+        times = [0, T_IN, T_IN + T_ORBIT, T_DOWN, T_DOWN + T_ROLL, T_DOWN + T_ROLL + T_EXIT];
+        speeds = [0.8, 0.45, 0.5, 0.45, 0.5, 0];
+      }
+    } else if (ship) {
+      // Comes in from the left, level with the dot; docks on it, turns in the water and leaves to the left
+      line(-90, cy, cx, cy); marks.push(len);
+      marks.push(len);                                   // docked
+      arc(cx, cy + 18, 18, 18, -PI / 2, PI / 2);         // turns round
+      marks.push(len);
+      line(cx, cy + 36, -90, cy + 36); marks.push(len);  // and leaves to the left
+      times = [0, 900, 1500, 2100, 3000]; speeds = [0.45, 0, 0, 0.2, 0.2];
+    } else if (hit) {
+      // A train pulls in from the left and stops at the station, then goes on to the right
+      line(-170, cy, cx, cy); marks.push(len);
+      marks.push(len);                                   // stopped at the station
+      line(cx, cy, S + 200, cy); marks.push(len);        // and away to the right
+      times = [0, 900, 1600, 2600]; speeds = [0.4, 0, 0, 0.5];
     } else {
-      arc(cx + 10, cy, r + 10, 50, PI, 3 * PI / 2);    // widen out from the dot
-      add(cx + 90, cy - 50);                           // along the far side of the airstrip
-      arc(cx + 90, cy, 50, 50, -PI / 2, PI / 2);       // round its east end
-      add(cx - 120, cy + 50);                          // back along the near side
-      arc(cx - 120, cy + 25, 25, 25, PI / 2, 3 * PI / 2);   // round the west end onto the centreline
-      add(cx - 95, cy); marks.push(len);               // touchdown
-      add(cx + 75, cy); marks.push(len);               // rolled out
+      // A train that misses stops short of the station, then goes on to the right
+      line(-170, cy, cx - r, cy); marks.push(len);
+      marks.push(len);
+      line(cx - r, cy, S + 200, cy); marks.push(len);
+      times = [0, 900, 1500, 2500]; speeds = [0.4, 0, 0, 0.5];
     }
+    if (!times.length || times.length !== marks.length) throw new Error('route timing mismatch');
   }
   // Distance along the route at time t: set times and speeds (px/ms) at the marks, smooth in between
-  const times = [0, T_IN, T_IN + T_ORBIT, T_DOWN, T_DOWN + T_ROLL], speeds = ship ? [0.8, 0.4, 0.25, 0] : [0.8, 0.45, 0.5, 0.45, 0];
   const along = t => {
     let i = 0; while (i < marks.length - 2 && t > times[i + 1]) i++;
     const h = times[i + 1] - times[i], q = Math.max(0, Math.min(1, (t - times[i]) / h)), q2 = q * q, q3 = q2 * q;
@@ -2654,33 +2807,35 @@ function playApproach(km, hit, ship, destOnly) {
   };
   // Where the craft is at time t (ms), which way it points, and how high (1 = cruising, 0 = on the ground)
   const where = t => {
-    if (hit) {
-      const d = Math.max(4, Math.min(route[route.length - 1][2] - 4, along(t))), [x, y] = at(along(t)), [xa, ya] = at(d - 4), [xb, yb] = at(d + 4);
-      return [x, y, Math.atan2(yb - ya, xb - xa), ship ? 0 : 1 - ease((t - T_IN - T_ORBIT - T_LAP * 0.4) / (T_LAP * 0.6))];
+    if (routed) {
+      const end = route[route.length - 1][2];
+      const d = Math.max(4, Math.min(end - 4, along(t))), [x, y] = at(d), [xa, ya] = at(Math.max(0, d - 4)), [xb, yb] = at(Math.min(end, d + 4));
+      const landing = plane ? 1 - ease((t - T_IN - T_ORBIT - T_LAP * 0.4) / (T_LAP * 0.6)) : 0;
+      return [x, y, Math.atan2(yb - ya, xb - xa), hit ? landing : 0];
     }
     const spot = u => { const a = th0 + w * u, rr = r + (u < T_IN ? (240 - r) * (1 - ease(u / T_IN)) : 0); return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; };
     const [x, y] = spot(t), [x2, y2] = spot(t + 16);
-    return [x, y, Math.atan2(y2 - y, x2 - x), ship ? 0 : 1];
+    return [x, y, Math.atan2(y2 - y, x2 - x), plane ? 1 : 0];
   };
-  const plane = (x, y, ang, alt, col, t) => {
-    /* Floating: the plane rises and falls on the air while its shadow stays put, easing off as it
-       lands; a ship bobs and rocks on the water the whole time. */
-    const wave = Math.sin(t / 700 * 2 * Math.PI), lift = ship ? 2.5 * wave : 5 * wave * alt;
-    // Shadow on the ground first, offset by height
-    ctx.save(); ctx.translate(x + 10 * alt, y + 14 * alt); ctx.rotate(ang); ctx.globalAlpha = 0.25 + 0.25 * (1 - alt);
-    ctx.fillStyle = '#081a0f'; craft(1); ctx.restore();
-    ctx.save(); ctx.translate(x, y - lift); ctx.rotate(ang + (ship ? 0.06 * Math.cos(t / 700 * 2 * Math.PI) : 0)); const sc = 1 + 0.35 * alt + lift * 0.012; ctx.scale(sc, sc);
-    ctx.fillStyle = col; ctx.strokeStyle = C.sea; ctx.lineWidth = 1.2; craft(1, true); ctx.restore();
-  };
-  const craft = (k, stroke) => {
+  // The craft's outline, nose along +x, at the size it is drawn
+  const craft = (stroke) => {
     ctx.beginPath();
-    if (ship) { ctx.moveTo(14, 0); ctx.lineTo(4, -7); ctx.lineTo(-12, -7); ctx.lineTo(-12, 7); ctx.lineTo(4, 7); ctx.closePath(); }
-    else { // a small airliner seen from above, nose pointing along +x
+    if (ship) {
+      ctx.moveTo(14, 0); ctx.lineTo(4, -7); ctx.lineTo(-12, -7); ctx.lineTo(-12, 7); ctx.lineTo(4, 7); ctx.closePath();
+      ctx.moveTo(-2, -7); ctx.lineTo(-2, -12); ctx.lineTo(3, -12); ctx.lineTo(3, -7); ctx.closePath();   // funnel
+    } else if (train) {
+      // Cars in a row, the lead car at the front: each a rounded box with a chimney on its roof
+      const cars = sz + 1;
+      for (let k = 0; k < cars; k++) ctx.rect(-18 + k * 16.5 + 0.5, -6, 15, 12);
+      ctx.rect(-18 + (cars - 1) * 16.5 + 9, -11, 3.5, 5);   // the chimney on the lead car
+    } else { // a small airliner seen from above, nose pointing along +x
       ctx.moveTo(16, 0); ctx.lineTo(10, -2); ctx.lineTo(2, -2.5); ctx.lineTo(-4, -14); ctx.lineTo(-8, -14); ctx.lineTo(-5, -2.5); ctx.lineTo(-12, -2.5);
       ctx.lineTo(-16, -7); ctx.lineTo(-18, -7); ctx.lineTo(-16, 0); ctx.lineTo(-18, 7); ctx.lineTo(-16, 7); ctx.lineTo(-12, 2.5); ctx.lineTo(-5, 2.5);
       ctx.lineTo(-8, 14); ctx.lineTo(-4, 14); ctx.lineTo(2, 2.5); ctx.lineTo(10, 2); ctx.closePath(); }
     ctx.fill(); if (stroke) ctx.stroke();
   };
+  // Where the smoke comes from, in the craft's own outline: the engines, the funnel, the chimney
+  const anchor = () => ship ? [-2, -12] : train ? [-18 + sz * 16.5 + 10.75, -11] : [-17, 0];
   const runway = a => {
     if (a <= 0) return;
     ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy);
@@ -2688,6 +2843,14 @@ function playApproach(km, hit, ship, destOnly) {
     ctx.fillStyle = '#e8efe9';
     for (let i = 0; i < 6; i++) { ctx.fillRect(-109, -12 + i * 4.4, 12, 2.4); ctx.fillRect(97, -12 + i * 4.4, 12, 2.4); }   // threshold stripes
     for (let x = -83; x < 80; x += 22) ctx.fillRect(x, -1, 12, 2);                                                         // centreline
+    ctx.restore();
+  };
+  // The track a train runs along: two rails and sleepers, along the line of the station
+  const track = () => {
+    ctx.save(); ctx.strokeStyle = 'rgba(138,122,90,.9)'; ctx.lineWidth = 1.2;
+    for (let x = 0; x < S; x += 9) { ctx.beginPath(); ctx.moveTo(x, cy + 22); ctx.lineTo(x, cy + 27); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(220,252,228,.55)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, cy + 22.5); ctx.lineTo(S, cy + 22.5); ctx.moveTo(0, cy + 26.5); ctx.lineTo(S, cy + 26.5); ctx.stroke();
     ctx.restore();
   };
   // The sea under a ship: rows of short crests rolling to the left, each row a little out of step,
@@ -2702,31 +2865,66 @@ function playApproach(km, hit, ship, destOnly) {
       }
     }
   };
+  /* Smoke: the same puffs as the live map's emitter, from the engines, the funnel or the chimney,
+     and more of them from bigger craft. Each puff swells and fades as it drifts back. */
+  const puffs = []; let puffAcc = 0;
+  const smoke = (x, y, ang, sc, dt, alt) => {
+    if (plane && alt < 0.3) return;   // no exhaust once it is on the ground
+    puffAcc += smokeRate * dt / 16;
+    const colour = train ? '154,165,158' : '201,214,204';
+    const [ax, ay] = anchor();
+    while (puffAcc >= 1) {
+      puffAcc -= 1;
+      const jx = (Math.random() - 0.5) * 3, jy = (Math.random() - 0.5) * 3;
+      const px = x + (Math.cos(ang) * (ax + jx) - Math.sin(ang) * (ay + jy)) * sc, py = y + (Math.sin(ang) * (ax + jx) + Math.cos(ang) * (ay + jy)) * sc;
+      puffs.push({ x: px, y: py, vx: -0.25 - Math.random() * 0.2, vy: -0.25 - Math.random() * 0.25, age: 0, life: 1100 + Math.random() * 500, r: (2.4 + sz * 0.9) * sc, colour });
+    }
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i]; p.age += dt; if (p.age > p.life) { puffs.splice(i, 1); continue; }
+      const q = p.age / p.life; p.x += p.vx * dt / 16; p.y += p.vy * dt / 16;
+      ctx.globalAlpha = 0.5 * (1 - q); ctx.fillStyle = `rgb(${p.colour})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.8 + q * 2.2), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  };
+  const drawCraft = (x, y, ang, alt, col, t) => {
+    /* Floating: a plane rises and falls on the air while its shadow stays put, easing off as it
+       lands; a boat bobs and rocks on the water; a train stays on its rails. */
+    const wave = Math.sin(t / 700 * 2 * Math.PI), lift = ship ? 2.5 * wave : train ? 0 : 5 * wave * alt;
+    const sc = scale * (1 + 0.35 * alt + lift * 0.012) * (plane ? 1 : 1.1);
+    ctx.save(); ctx.translate(x + 10 * alt, y + 14 * alt); ctx.rotate(ang); ctx.globalAlpha = 0.25 + 0.25 * (1 - alt);
+    ctx.fillStyle = '#081a0f'; ctx.scale(scale, scale); craft(false); ctx.restore();
+    ctx.save(); ctx.translate(x, y - lift); ctx.rotate(ang + (ship ? 0.06 * Math.cos(t / 700 * 2 * Math.PI) : 0)); ctx.scale(sc, sc);
+    ctx.fillStyle = col; ctx.strokeStyle = C.sea; ctx.lineWidth = 1.2 / sc; craft(true); ctx.restore();
+    return sc;
+  };
   const frame = now => {
     if (done) return;
     if (last === null) last = now;
-    const t = now - last;
+    const t = now - last, dt = Math.min(64, t - (frame.prev ?? t)); frame.prev = t;
     ctx.clearRect(0, 0, S, S);
-    // Ground: a soft disc of land around the destination
+    // Ground: a soft disc of land around the destination (a blue one for water)
     const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 200); g.addColorStop(0, ship ? '#23647a' : C.land); g.addColorStop(1, ship ? 'rgba(35,100,122,0)' : 'rgba(61,107,72,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
     if (ship) waves(t);
+    if (train) track();
     const onApproach = hit && t > T_IN + T_ORBIT;
-    if (hit && !ship) runway(Math.min(1, Math.max(0, (t - T_IN - T_ORBIT * 0.7) / 350)));
+    if (plane && hit) runway(Math.min(1, Math.max(0, (t - T_IN - T_ORBIT * 0.7) / 350)));
     // The orbit ring, and the destination
     ctx.strokeStyle = 'rgba(220,252,228,.35)'; ctx.setLineDash([4, 6]); ctx.lineWidth = 1.2;
-    if (!onApproach) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke(); }
+    if (!onApproach && !(train && hit)) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke(); }
     ctx.setLineDash([]);
     const pulse = 6 + 3 * Math.sin(t / 180);
-    ctx.fillStyle = hit ? C.ok : C.lime; ctx.beginPath(); ctx.arc(cx, cy, onApproach && !ship ? 0 : 5, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = hit ? C.ok : C.lime; ctx.beginPath(); ctx.arc(cx, cy, onApproach && plane ? 0 : 5, 0, 2 * Math.PI); ctx.fill();
     if (!onApproach) { ctx.strokeStyle = hit ? C.ok : C.lime; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, pulse, 0, 2 * Math.PI); ctx.stroke(); }
-    // The craft, pointing the way it is moving
+    // The craft, pointing the way it is moving, with its smoke behind it
     const [x, y, ang, alt] = where(t);
-    plane(x, y, ang, alt, ship ? C.gold : C.lime, t);
+    const sc = drawCraft(x, y, ang, alt, ship ? C.gold : train ? '#f1ead8' : C.lime, t);
+    smoke(x, y, ang, sc, dt, alt);
     // Words, and the tilt into the landing view
-    if (t > T_IN * 0.6 && !cap.textContent) cap.textContent = hit ? 'Right destination' : destOnly ? `Right destination: now the ${ship ? 'ship' : 'aircraft'} size` : `${fmt(km, 0)} km away`;
-    if (hit && t > T_IN + T_ORBIT + 100 && !stage.classList.contains('tilt') && !ship) stage.classList.add('tilt');
-    if (hit && t > T_DOWN) cap.textContent = ship ? 'Docked' : 'Landed';
+    if (t > T_IN * 0.6 && !cap.textContent) cap.textContent = hit ? 'Right destination' : destOnly ? `Right destination: now the ${ship ? 'ship' : train ? 'train' : 'aircraft'} size` : train ? 'Not this station' : `${fmt(km, 0)} km away`;
+    if (hit && plane && t > T_IN + T_ORBIT + 100 && !stage.classList.contains('tilt')) stage.classList.add('tilt');
+    if (hit && t > T_DOWN) cap.textContent = ship ? 'Docked' : train ? 'Arrived' : 'Landed';
     if (t >= total) return finish();
     requestAnimationFrame(frame);
   };
@@ -2742,11 +2940,12 @@ const SEA_KG_PER_TKM = M.GOV.sea;      // average container ship (both UK govern
 function gameFacts() {
   const c = game.co2, cruise = isCruise(), t = c.total;
   const trees = t * 1000 / TREE_KG_PER_YEAR, carKm = t * 1000 / CAR_KG_PER_KM;
-  const kmh = cruise ? 33 : (M.typeByCode[game.p.type] || {}).kmh || 800, hours = game.km / kmh;
+  const train = isTrain(), kmh = cruise ? 33 : train ? 100 : (M.typeByCode[game.p.type] || {}).kmh || 800, hours = game.km / kmh;
+  const this_ = cruise ? 'this voyage' : train ? 'this journey' : 'this flight';
   const dur = hours >= 48 ? `${fmt(hours / 24, 0)} days` : hours >= 1.5 ? `${fmt(hours, 0)} hours` : `${fmt(hours * 60, 0)} minutes`;
   const cargo = c.unit === 'tonne of cargo', per = 'per passenger';
   return [
-    [`${fmt(trees, 0)} trees`, `would take a year to absorb ${cruise ? 'this voyage' : 'this flight'}'s CO₂.`, 'A mature tree absorbs about 22 kg of CO₂ a year (CPRE).'],
+    [`${fmt(trees, 0)} trees`, `would take a year to absorb ${this_}'s CO₂.`, 'A mature tree absorbs about 22 kg of CO₂ a year (CPRE).'],
     [`${fmt(carKm, 0)} km`, `of driving an average car gives off the same CO₂${carKm > 40075 ? `: ${fmt(carKm / 40075, 1)} times round the Earth` : ''}.`, 'About 0.166 kg of CO₂ per km (UK government conversion factors).'],
     cargo
       // Cargo: the same goods by container ship instead. Sea routes follow the coasts, so the voyage
@@ -2757,15 +2956,15 @@ function gameFacts() {
           return [`${fmt(sea, sea < 1 ? 2 : 1)} tonnes of CO₂ by sea`, `if its ${fmt(goods, 0)} tonnes of cargo went by container ship instead: ${fmt(t / sea, 0)} times less CO₂, saving ${fmt(t - sea, t - sea < 10 ? 1 : 0)} tonnes of CO₂.`, 'Container ship: about 0.016 kg of CO₂ per tonne per km (UK government conversion factors); the sea route is taken as a third longer than the flight.'];
         })()
       : [`${c.atLeast ? 'at least ' : ''}${fmt(c.share, c.share < 1 ? 2 : 1)} tonnes of CO₂`, `${per}, the same as about ${fmt(c.share * 1000 / CAR_KG_PER_KM, 0)} km of driving.`, null],
-    [`About ${dur}`, cruise ? 'at sea from port to port.' : 'in the air, at a typical cruising speed for this aircraft.', null],
-    [`${fmt(game.km, 0)} km`, cruise ? 'sailed between the two ports.' : 'flown, the shortest way between the two airports.', null]
+    [`About ${dur}`, cruise ? 'at sea from port to port.' : train ? 'by rail, stops included, at an average speed.' : 'in the air, at a typical cruising speed for this aircraft.', null],
+    [`${fmt(game.km, 0)} km`, cruise ? 'sailed between the two ports.' : train ? 'travelled by rail, following the track.' : 'flown, the shortest way between the two airports.', null]
   ];
 }
 function renderFacts(over) {
   const n = over ? 5 : Math.min(5, game.guesses.length), list = $('#game-facts');
   const facts = gameFacts().slice(0, n);
   // Only the new ones are added, so earlier facts don't replay their entrance
-  if (list.children.length > n || list.dataset.game !== String(game.idx) + game.daily) { list.innerHTML = ''; list.dataset.game = String(game.idx) + game.daily; }
+  if (list.children.length > n || list.dataset.game !== game.kind + game.idx + game.daily) { list.innerHTML = ''; list.dataset.game = game.kind + game.idx + game.daily; }
   for (let i = list.children.length; i < facts.length; i++) {
     const [big, text, src] = facts[i], li = document.createElement('li');
     li.innerHTML = `<b>${esc(big)}</b>${esc(text)}${src ? `<span class="src">${esc(src)}</span>` : ''}`;
@@ -2776,34 +2975,123 @@ function renderFacts(over) {
 /* The approach strip at the top of the game: with each guess the plane comes one step further
    down the glide path towards the runway. A win lands it and it rolls out along the runway; running
    out of guesses sends it round again, climbing away. Cruise puzzles use a ship sailing in to a quay. */
+/* The craft in the strip, drawn for its kind and its size (five sizes of each: a bigger aircraft is
+   longer and has more engines, a bigger ship more decks and funnels, a bigger train more coaches).
+   Each gives off smoke from its engines, funnel or chimney, from the same kind of emitter as the
+   map's puffs, more of it from bigger craft. Each craft is drawn about its centre, nose to the right. */
+const CRAFT_SCALE = [0.7, 0.84, 1, 1.18, 1.36];
+const CRAFT_FILL = { plane: '#dcfce4', boat: '#ffd166', train: '#f1ead8' };
+const CRAFT_SMOKE = { plane: '#c9d6cc', boat: '#c9d6cc', train: '#9aa59e' };
+function craftParts(kind, rank) {
+  const stroke = 'stroke="#1f3a27" stroke-width="0.8"';
+  if (kind === 'plane') {
+    const L = [22, 26, 30, 34, 38][rank], h = [2.2, 2.5, 2.8, 3.1, 3.4][rank], xt = -L / 2, xn = L / 2;
+    const nacelles = [0, 1, 1, 1, 2][rank];   // a turboprop has a propeller instead of jet engines
+    let svg = `<path d="M${xn},0 C${xn},${-h * 0.8} ${xn - h * 1.2},${-h} ${xn - h * 2.4},${-h} L${xt + h * 2},${-h} C${xt},${-h} ${xt},${h} ${xt + h * 2},${h} L${xn - h * 2.4},${h} C${xn - h * 1.2},${h} ${xn},${h * 0.8} ${xn},0Z" fill="${CRAFT_FILL.plane}" ${stroke}/>`;
+    svg += `<path d="M${xt + h * 2},${-h} L${xt},${-h * 2.8} L${xt + h * 1.2},${-h * 2.8} L${xt + h * 3.2},${-h} Z" fill="${CRAFT_FILL.plane}" ${stroke}/>`;
+    svg += `<path d="M${-L * 0.12},${h * 0.6} L${L * 0.2},${h * 0.6} L${-L * 0.02},${h * 3.4} L${-L * 0.2},${h * 3.4} Z" fill="${CRAFT_FILL.plane}" ${stroke}/>`;
+    if (!nacelles) svg += `<path d="M${xn + 1},${-h * 1.8} L${xn + 1},${h * 1.8}" stroke="${CRAFT_FILL.plane}" stroke-width="1.3" stroke-linecap="round"/>`;
+    for (let k = 0; k < nacelles; k++) {
+      const x = nacelles === 2 ? (k ? L * 0.1 : -L * 0.16) : -L * 0.08, w = nacelles === 2 ? L * 0.14 : L * 0.18;
+      svg += `<rect x="${x}" y="${h * 0.8}" width="${w}" height="${h * 1.3}" rx="${h * 0.6}" fill="${CRAFT_FILL.plane}" ${stroke}/>`;
+    }
+    return { svg, anchor: [xt - 1, 0] };
+  }
+  if (kind === 'boat') {
+    const L = [22, 26, 30, 34, 38][rank], h = 3.2, tiers = [1, 1, 2, 2, 3][rank], funnels = [1, 1, 1, 2, 2][rank];
+    const cx = -L * 0.05;
+    let svg = `<path d="M${-L / 2},${-h} L${L / 2 + 3},${-h} L${L / 2 - 4},${h * 1.6} L${-L / 2 + 4},${h * 1.6} Z" fill="${CRAFT_FILL.boat}" ${stroke}/>`;
+    for (let k = 0; k < tiers; k++) {
+      const w = L * (0.66 - k * 0.14);
+      svg += `<rect x="${cx - w / 2}" y="${-h - (k + 1) * h * 0.8}" width="${w}" height="${h * 0.8}" rx="0.8" fill="#f4f1ea" ${stroke}/>`;
+    }
+    const top = -h - tiers * h * 0.8, fx = i => cx + (i - (funnels - 1) / 2) * L * 0.13;
+    for (let f = 0; f < funnels; f++) svg += `<rect x="${fx(f) - 1.9}" y="${top - h * 1.5}" width="3.8" height="${h * 1.5}" rx="0.8" fill="#ff5c72" ${stroke}/>`;
+    return { svg, anchor: [fx(0), top - h * 1.5] };
+  }
+  // A train: coaches in a row, the lead coach at the right with a nose and a chimney
+  const cars = rank + 1, cw = 11, ch = rank >= 3 ? 8 : 7, gap = 1.5, W = cars * cw + (cars - 1) * gap, xr = W / 2 - 0;
+  let svg = '';
+  for (let k = 0; k < cars; k++) {
+    const x = -W / 2 + k * (cw + gap);
+    svg += `<rect x="${x}" y="${-ch}" width="${cw}" height="${ch}" rx="2" fill="${CRAFT_FILL.train}" ${stroke}/>`;
+    svg += `<rect x="${x + 2}" y="${-ch + 2}" width="3" height="2.4" fill="#2b302d"/><rect x="${x + 6.5}" y="${-ch + 2}" width="3" height="2.4" fill="#2b302d"/>`;
+    svg += `<circle cx="${x + 3}" cy="0.8" r="1.1" fill="#2b302d"/><circle cx="${x + cw - 3}" cy="0.8" r="1.1" fill="#2b302d"/>`;
+  }
+  const lead = W / 2;
+  svg += `<path d="M${lead},${-ch} L${lead + 3.5},${-ch * 0.5} L${lead},0Z" fill="${CRAFT_FILL.train}" ${stroke}/>`;
+  svg += `<rect x="${lead - cw * 0.4}" y="${-ch - 3.5}" width="3" height="3.5" fill="#9aa59e" ${stroke}/>`;
+  return { svg, anchor: [lead - cw * 0.4 + 1.5, -ch - 3.5] };
+}
+let craftKey = '';
+// Draws the craft for this kind and size (only when either changes)
+function setCraft(kind, rank) {
+  const key = kind + rank;
+  if (key === craftKey) return;
+  craftKey = key;
+  const { svg, anchor } = craftParts(kind, rank);
+  $('#gl-bob').innerHTML = `<g id="gl-${kind}" transform="scale(${CRAFT_SCALE[rank]})">${svg}</g>`;
+  glideSmoke.anchor = anchor; glideSmoke.rank = rank;
+  $('#gl-smoke').setAttribute('fill', CRAFT_SMOKE[kind]);
+  glideSmoke.puffs = [];
+}
+// The smoke: puffs from the craft's exhaust, funnel or chimney, drifting back along its track
+const glideSmoke = { puffs: [], acc: 0, last: 0, anchor: [0, 0], rank: 0, raf: 0 };
+function smokeFrame(now) {
+  glideSmoke.raf = 0;
+  const g = $('#gl-smoke'); if (!g || !$('#gl-craft')) return;
+  const dt = glideSmoke.last ? Math.min(64, now - glideSmoke.last) : 16; glideSmoke.last = now;
+  glideSmoke.acc += [0.05, 0.08, 0.12, 0.18, 0.25][glideSmoke.rank] * dt / 16;
+  const [ax, ay] = glideSmoke.anchor;
+  while (glideSmoke.acc >= 1) { glideSmoke.acc -= 1; glideSmoke.puffs.push({ x: ax + (Math.random() - 0.5) * 2, y: ay, age: 0, life: 1400 + Math.random() * 600, r: 1.6 + glideSmoke.rank * 0.45 + Math.random() * 0.8 }); }
+  glideSmoke.puffs = glideSmoke.puffs.filter(p => (p.age += dt) < p.life);
+  for (const p of glideSmoke.puffs) { p.x -= 0.035 * dt; p.y -= 0.02 * dt; }
+  g.innerHTML = glideSmoke.puffs.map(p => { const q = p.age / p.life; return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(p.r * (0.8 + q * 2.2)).toFixed(2)}" opacity="${(0.5 * (1 - q)).toFixed(2)}"/>`; }).join('');
+  glideSmoke.raf = requestAnimationFrame(smokeFrame);
+}
+// The size the strip shows: the one picked on screen, else the answer once it is locked in, else the last guess
+function craftRank() {
+  if (sizeSolved()) return answerSize().rank;
+  const v = $('#g-type').value;
+  if (v && sizeOf(v)) return sizeOf(v).rank;
+  if (game.guesses.length) return sizeOf(game.guesses[game.guesses.length - 1][1]).rank;
+  return 2;
+}
+$('#g-type').addEventListener('change', () => { if (game) setCraft(game.kind, craftRank()); });
+
+/* The approach strip at the top of the game: with each guess the craft comes one step further down
+   the glide path towards the runway (a plane), along to the quay (a boat) or along the track to the
+   platform (a train). A win lands it, docks it or brings it in, and running out of guesses sends it
+   away. A new round sends the old craft off to the right, and the next one comes in from the left. */
 let glideFor = null, glideTimer = null;
 function renderGlide(over, won) {
   const craft = $('#gl-craft'); if (!craft) return;
-  /* A new puzzle: the plane flies off to the right (taking off again if it had landed), then
-     comes back in from the far left for the new one. Anything that redraws the strip meanwhile
-     waits for it: the last state asked for is drawn when the plane returns. */
-  const puzzle = (game.daily ? 'd' : 'p') + game.idx + '-' + game.p.from + game.p.to;
+  /* A new puzzle: the craft flies off to the right (taking off again if it had landed), then comes
+     back in from the far left for the new one. Anything that redraws the strip meanwhile waits for
+     it: the last state asked for is drawn when the craft returns. */
+  const puzzle = game.kind + (game.daily ? 'd' : 'p') + game.idx + '-' + game.p.from + game.p.to;
   if (glideTimer && puzzle === glideFor) { glideTimer.next = () => renderGlide(over, won); return; }
   if (glideFor !== null && puzzle !== glideFor && !reduceMotionGame) {
-    const wasPlane = !$('#gl-plane').hasAttribute('hidden');
     if (glideTimer) clearTimeout(glideTimer.id);
     glideFor = puzzle;
     const wait = { next: () => renderGlide(over, won) }; glideTimer = wait;
     $('.glide').classList.remove('still'); $('#gl-note').textContent = '';
-    if (wasPlane) { craft.style.transition = 'transform 1.1s cubic-bezier(.5,0,.8,.6)'; craft.style.transform = 'translate(650px,18px) rotate(-9deg)'; }
+    craft.style.transition = 'transform 1.1s cubic-bezier(.5,0,.8,.6)'; craft.style.transform = 'translate(650px,18px) rotate(-9deg)';
     wait.id = setTimeout(() => {
       craft.style.transition = 'none'; craft.style.transform = 'translate(-40px,18px) rotate(0deg)';
       craft.getBoundingClientRect();   // apply the jump before the next move is animated
       craft.style.transition = '';
       glideTimer = null; wait.next();
-    }, wasPlane ? 1150 : 0);
+    }, 1150);
     return;
   }
   glideFor = puzzle;
-  const ship = isCruise(), n = game.guesses.length;
-  $('#gl-plane').toggleAttribute('hidden', ship); $('#gl-ship').toggleAttribute('hidden', !ship);
-  $('#gl-ground').toggleAttribute('hidden', ship); $('#gl-water').toggleAttribute('hidden', !ship); $('#gl-waves').toggleAttribute('hidden', !ship);
-  $('#gl-path').toggleAttribute('hidden', ship);
+  const kind = game.kind, n = game.guesses.length;
+  setCraft(kind, craftRank());
+  if (!glideSmoke.raf && !reduceMotionGame) glideSmoke.raf = requestAnimationFrame(smokeFrame);
+  $('#gl-ground').toggleAttribute('hidden', kind === 'boat');
+  $('#gl-water').toggleAttribute('hidden', kind !== 'boat'); $('#gl-waves').toggleAttribute('hidden', kind !== 'boat');
+  $('#gl-path').toggleAttribute('hidden', kind !== 'plane'); $('#gl-rails').toggleAttribute('hidden', kind !== 'train');
   /* How far along: how close the best guess so far is to the answer, on the same scale as the
      circling animation (0 for 20,000 km away, 1 for the right place). Without a guess it starts
      at the far left; with the right destination but the wrong size it waits just short of the runway. */
@@ -2811,15 +3099,16 @@ function renderGlide(over, won) {
   const best = n ? Math.max(...game.guesses.map(([d, ty]) => { const j = judge(d, ty); return j.destCls === 'ok' ? 1 : near(j.dist); })) : 0;
   const f = destSolved() && !won ? 0.92 : Math.min(0.88, best * 0.88);
   let x, y, deg;
-  if (ship) { x = won ? 538 : 30 + f * 500; y = 54; deg = 0; }
+  if (kind === 'boat') { x = won ? 538 : 30 + f * 500; y = 54; deg = 0; }
+  else if (kind === 'train') { x = won ? 538 : over ? 620 : 30 + f * 500; y = 57; deg = 0; }
   else if (won) { x = 560; y = 57; deg = 0; }                     // touched down and rolled out
   else if (over) { x = 620; y = -12; deg = -14; }                   // going round
   else { x = 30 + f * 414; y = 21 + f * 39 - 3; deg = Math.atan2(39, 414) * 180 / Math.PI; }
   craft.style.transform = `translate(${x}px,${y}px) rotate(${deg}deg)`;
   $('.glide').classList.toggle('still', !!(won || over));
   const left = MAX_GUESSES - n;
-  $('#gl-note').textContent = won ? (ship ? 'Docked' : 'Landed') : over ? (ship ? 'Turned away' : 'Go-around: out of guesses')
-    : n ? `${left} guess${left === 1 ? '' : 'es'} left` : '';
+  const done = { plane: 'Landed', boat: 'Docked', train: 'Arrived' }[kind], away = { plane: 'Go-around: out of guesses', boat: 'Turned away', train: 'Left without you' }[kind];
+  $('#gl-note').textContent = won ? done : over ? away : n ? `${left} guess${left === 1 ? '' : 'es'} left` : '';
 }
 
 function renderGuesses() {
@@ -3008,6 +3297,12 @@ function drawGameMap(land, over) {
 const trainKg = () => game.p.train.km * M.GOV.rail;
 function lessonText() {
   const p = game.p;
+  if (p.lesson.includes('{trainFly}')) {
+    // One passenger flying the same straight-line distance, against the train's share of the same journey
+    const flight = M.journeyCO2('A20N', M.distanceKm(game.a, game.b), game.a, game.b);
+    const times = flight.share / game.co2.share;
+    return p.lesson.replace('{trainFly}', fmt(times, times < 10 ? 1 : 0));
+  }
   if (p.lesson.includes('{flyTimes}')) {
     // Cruise against flying the same trip: per passenger, government flight figures
     const fly = M.journeyCO2('A20N', M.distanceKm(game.a, game.b), game.a, game.b);
@@ -3026,48 +3321,60 @@ function lessonText() {
   return p.lesson.replace('{trainTimes}', n(game.co2.share * 1000 / trainKg()));
 }
 function renderReveal(won) {
-  const { p, a, b, co2, km } = game, t = p.type ? M.typeByCode[p.type] : null;
+  recordDay();   // counted once the whole day is done
+  const { p, a, b, co2, km, kind } = game;
   const stats = store.get('overhead-stats', { played: 0, won: 0, streak: 0, last: null });
-  if (game.daily && stats.last !== todayStr()) {
-    stats.played++; if (won) { stats.won++; stats.streak++; } else stats.streak = 0;
-    stats.last = todayStr(); store.set('overhead-stats', stats);
-  }
   const el = $('#reveal'); el.hidden = false;
-  const cz = isCruise() ? M.cruiseSizeById[p.size] : null, z = cz ? null : M.sizeById[t.size];
-  const boxes = cz
-    ? `<div><span class="small">The ship</span><b>${esc(cz.name)} cruise ship</b><span class="small">about ${cz.berths.toLocaleString('en-GB')} passengers</span></div>
-      <div><span class="small">Distance by sea</span><b>${fmt(km, 0)} km</b><span class="small">${fmt(km / 1.852, 0)} nautical miles</span></div>`
-    : `<div><span class="small">The aircraft</span><b>${esc(t.name)}</b><span class="small">${esc(z.name)} · ${esc(CAT_NAME[t.cat].toLowerCase())}</span></div>
-      <div><span class="small">Distance flown</span><b>${fmt(km, 0)} km</b><span class="small">${fmt(km / 1.609344, 0)} miles</span></div>`;
+  const t = kind === 'plane' ? M.typeByCode[p.type] : null;
+  const boxes = kind === 'boat'
+    ? (() => { const cz = M.cruiseSizeById[p.size]; return `<div><span class="small">The ship</span><b>${esc(cz.name)} cruise ship</b><span class="small">about ${cz.berths.toLocaleString('en-GB')} passengers</span></div>
+      <div><span class="small">Distance by sea</span><b>${fmt(km, 0)} km</b><span class="small">${fmt(km / 1.852, 0)} nautical miles</span></div>`; })()
+    : kind === 'train'
+      ? (() => { const z = M.trainSizeById[p.size]; return `<div><span class="small">The train</span><b>${esc(z.name)}</b><span class="small">${esc(z.desc)} · about ${z.seats} seats</span></div>
+      <div><span class="small">Distance by rail</span><b>${fmt(km, 0)} km</b><span class="small">the straight line, times 1.2 for the track</span></div>`; })()
+      : (() => { const z = M.sizeById[t.size]; return `<div><span class="small">The aircraft</span><b>${esc(t.name)}</b><span class="small">${esc(z.name)} · ${esc(CAT_NAME[t.cat].toLowerCase())}</span></div>
+      <div><span class="small">Distance flown</span><b>${fmt(km, 0)} km</b><span class="small">${fmt(km / 1.609344, 0)} miles</span></div>`; })();
+  // The next round still to play, after this one if there is one
+  const after = day.rounds.findIndex((r, i) => i > day.cur && !roundOver(r, day.guesses[i]));
+  const next = after >= 0 ? after : day.rounds.findIndex((r, i) => i !== day.cur && !roundOver(r, day.guesses[i]));
+  const allDone = dayOver();
+  const table = `<ul class="facts" style="grid-template-columns:repeat(3,minmax(0,1fr))">${day.rounds.map((r, i) => {
+    const g = day.guesses[i];
+    return `<li><b>${KIND_NAME[r.kind]}</b>${roundWon(r, g) ? `Got it in ${g.length}` : 'Not this time'}<span class="src">${esc(label(placeFor(r.kind, r.p.to)))}</span></li>`;
+  }).join('')}</ul>`;
+  const record = day.daily && allDone ? `<p class="small">Played ${stats.played} · won ${stats.won} · streak ${stats.streak}</p>` : '';
   el.innerHTML = `<h3>${won ? 'Got it.' : 'Not this time.'} ${esc(a.city)} → ${esc(b.city)}</h3>
     <div class="plane-reveal">${boxes}</div>
     <p>${fmt(km, 0)} km. ${co2.atLeast ? 'At least ' : ''}${(co2.atLeast ? atLeastFmt : fmt)(co2.total, 1)} tonnes of CO₂ emitted in total, ${co2.atLeast ? 'at least' : 'about'} ${(co2.atLeast ? atLeastFmt : fmt)(co2.share, 2)} tonnes of CO₂ per ${esc(co2.unit)}.</p>
     <p class="small">${esc(co2.basis)}.</p>
     <p><b>${esc(lessonText())}</b></p>${p.train ? `<p class="small">UK government figures, per passenger: flight ${fmt(km, 0)} km × ${M.GOV.pax.domestic} kg of CO₂ per km = ${fmt(co2.share * 1000, 0)} kg of CO₂; train (${esc(p.train.route)}) ${fmt(p.train.km, 0)} km × ${M.GOV.rail} kg of CO₂ per km = ${fmt(trainKg(), 0)} kg of CO₂.</p>` : ''}
-    <p class="small">Played ${stats.played} · won ${stats.won} · streak ${stats.streak}</p>
-    <div class="bar"><button class="primary" id="share">Copy result</button><button id="again">Play another</button><a href="#act">Do something about it →</a><span class="small" id="share-msg" role="status"></span></div>`;
-  $('#again').onclick = practice;
+    ${allDone ? `${table}${record}` : ''}
+    <div class="bar">${allDone ? '' : next >= 0 ? `<button class="primary" id="next-round">Next round: ${KIND_NAME[day.rounds[next].kind]} →</button>` : ''}<button ${allDone ? 'class="primary"' : ''} id="share">${allDone && day.daily ? 'Copy today’s result' : 'Copy this round'}</button>${day.daily ? '' : '<button id="again">New practice game</button>'}<a href="#act">Do something about it →</a><span class="small" id="share-msg" role="status"></span></div>`;
+  const nb = $('#next-round'); if (nb) nb.onclick = () => startRound(next);
+  const again = $('#again'); if (again) again.onclick = practice;
   $('#share').onclick = async () => {
-    const grid = game.guesses.map(([d, ty]) => { const j = judge(d, ty); return ({ ok: '🟩', mid: '🟨', bad: '🟥' })[j.destCls] + ({ ok: '🟩', mid: '🟨', bad: '🟥' })[j.typeCls]; }).join('\n');
-    const text = `Overhead ${game.daily ? 'daily' : 'practice'} #${game.num} ${won ? game.guesses.length : 'X'}/${MAX_GUESSES}\n${grid}`;
+    const text = allDone && day.daily
+      ? `Overhead daily #${day.num} · ${day.rounds.map((r, i) => `${KIND_NAME[r.kind]} ${roundWon(r, day.guesses[i]) ? day.guesses[i].length : 'X'}/${MAX_GUESSES}`).join(' · ')}`
+      : `Overhead ${game.daily ? 'daily' : 'practice'} #${game.num} ${KIND_NAME[kind]} ${won ? game.guesses.length : 'X'}/${MAX_GUESSES}\n` +
+        game.guesses.map(([d, ty]) => { const j = judge(d, ty), c = { ok: '🟩', mid: '🟨', bad: '🟥' }; return c[j.destCls] + c[j.typeCls]; }).join('\n');
     try { await navigator.clipboard.writeText(text); $('#share-msg').textContent = 'Copied.'; }
-    catch { $('#share-msg').textContent = 'Copy blocked here. Select and copy: ' + text.replace(/\n/g, ' '); }
+    catch { $('#share-msg').textContent = 'Copy blocked here. Select and copy: ' + text; }
   };
 }
 
 $('#guess-form').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('#g-dest').value.trim();
-  const dest = destChosen || (isCruise() ? M.GUESS_PORTS : M.AIRPORTS).find(a => norm(label(a)) === norm(v) || norm(a.label) === norm(v) || norm(a.iata) === norm(v)) || (searchAirports(v).length === 1 ? searchAirports(v)[0] : null);
+  const dest = destChosen || guessList(kindOf()).find(a => norm(label(a)) === norm(v) || norm(a.label) === norm(v) || norm(a.iata) === norm(v)) || (searchAirports(v).length === 1 ? searchAirports(v)[0] : null);
   const type = sizeSolved() ? answerSize().id : $('#g-type').value;
   if (!dest) { $('#g-msg').textContent = 'Pick a destination from the suggestions.'; return; }
-  if (!type) { $('#g-msg').textContent = isCruise() ? 'Pick a ship size.' : 'Pick an aircraft size.'; return; }
+  if (!type) { $('#g-msg').textContent = { plane: 'Pick an aircraft size.', boat: 'Pick a ship size.', train: 'Pick a train size.' }[kindOf()]; return; }
   $('#g-msg').textContent = '';
   const destWasSolved = destSolved();   // once the destination is locked in, wrong-size guesses skip the approach
   if (!game.guesses.length) { track(game.daily ? 'game/daily-started' : 'game/practice-started'); askHeard(); }
   game.guesses.push([dest.iata, type]);
   game.animate = game.guesses.length - 1;
-  if (game.key) store.set(game.key, game.guesses);
+  saveGuesses();
   $('#g-dest').value = ''; destChosen = null;
   // The plane (or ship) approaches first; the tiles flip once it has finished
   const j = judge(dest.iata, type);
@@ -3075,9 +3382,10 @@ $('#guess-form').addEventListener('submit', e => {
   // It only lands when the destination and the size are both right. The right destination with
   // the wrong size circles close in and waits; after that, guesses play nothing until the size is right.
   const destRight = j.destCls === 'ok', bothRight = destRight && j.typeCls === 'ok';
-  (bothRight ? playApproach(0, true, isCruise())
+  const rank = sizeOf(type).rank;   // the craft is drawn at the size guessed
+  (bothRight ? playApproach(0, true, kindOf(), false, rank)
     : destWasSolved ? Promise.resolve()
-    : playApproach(j.dist, false, isCruise(), destRight)).then(() => {
+    : playApproach(j.dist, false, kindOf(), destRight, rank)).then(() => {
     $('#guess-form button[type=submit]').disabled = false;
     renderGuesses();
   });

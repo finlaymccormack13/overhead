@@ -314,6 +314,28 @@
       basis: `No live ship data, so a conservative estimate from verified EU emissions data: at least ${CRUISE_G_PER_PAX_NM} g of CO₂ per passenger per nautical mile (the figure for Anthem of the Seas, a large modern ship) with every one of about ${z.berths.toLocaleString('en-GB')} berths full` };
   }
 
+  /* Trains (the game's train round). The UK government's rail factor (GOV.rail) is an average per
+     passenger-km, so a train's total is its seats, times the share typically filled, times the
+     distance. Rail routes run a fifth further than the straight line, as in the journey planner. */
+  const RAIL_DETOUR = 1.2;
+  const RAIL_LOAD_FACTOR = 0.6;   // share of seats filled: an assumption, stated on the site
+  // Train sizes, smallest first, by the kind of train: the seats are typical for that kind
+  const TRAIN_SIZES = [
+    { id: 'small', name: 'Light', desc: 'a tram or a single-car railcar', seats: 90 },
+    { id: 'medium', name: 'Regional', desc: 'two or three coaches', seats: 260 },
+    { id: 'large', name: 'Intercity', desc: 'five or six coaches', seats: 480 },
+    { id: 'xl', name: 'Long distance', desc: 'nine to twelve coaches', seats: 800 },
+    { id: 'huge', name: 'High speed', desc: 'a sixteen-car high-speed train', seats: 1300 }
+  ];
+  TRAIN_SIZES.forEach((z, i) => { z.rank = i; });
+  const trainSizeById = Object.fromEntries(TRAIN_SIZES.map(z => [z.id, z]));
+  function trainCO2(sizeId, km) {
+    const z = trainSizeById[sizeId], share = GOV.rail * km / 1000;   // tonnes per passenger
+    const total = share * z.seats * RAIL_LOAD_FACTOR;
+    return { total, share, unit: 'passenger', atLeast: false,
+      basis: `UK government rail factor, ${GOV.rail} kg of CO₂ per passenger-km, for ${km.toFixed(0)} km by rail; a ${z.name.toLowerCase()} train with ${z.seats} seats, ${Math.round(RAIL_LOAD_FACTOR * 100)}% of them filled (an assumption)` };
+  }
+
   // Cruise ports, from data/cruises.js, shaped like airports so the map and game can use them
   const CDATA = (typeof module !== 'undefined') ? require('../data/cruises.js') : root.CRUISE_DATA;
   const PORTS = (CDATA ? CDATA.ports : []).map(p => {
@@ -338,6 +360,6 @@
   };
 
   const MODEL = { CO2_PER_KG_FUEL, FUEL_KG_PER_LITRE, litresPerKm, AIRLINE_LOAD_FACTOR, CARGO_LOAD_FACTOR,
-    GOV, haul, hourlyCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, cruiseCO2ForPax, PORTS, GUESS_PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, SEATS, PAYLOAD, JETS, specOf, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
+    GOV, haul, hourlyCO2, RAIL_DETOUR, RAIL_LOAD_FACTOR, TRAIN_SIZES, trainSizeById, trainCO2, PRIVATE_JET_PAX, CRUISE_G_PER_PAX_NM, CRUISE_SIZES, cruiseSizeById, cruiseCO2, cruiseCO2ForPax, PORTS, GUESS_PORTS, portById, seaRoute, CRUISE_DATA: CDATA, TYPES, SIZES, sizeById, SEATS, PAYLOAD, JETS, specOf, LITRES_PER_MILE, AIRPORTS, typeByCode, airportByCode, distanceKm, bearing, mapBearing, journeyCO2 };
   if (typeof module !== 'undefined') module.exports = MODEL; else root.MODEL = MODEL;
 })(this);

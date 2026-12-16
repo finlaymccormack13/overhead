@@ -34,6 +34,12 @@ if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElem
 @font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-regular.woff) format("woff");font-weight:400;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-bold.woff) format("woff");font-weight:600 800;font-display:swap}
 *{box-sizing:border-box;min-width:0}
+/* The contour background: fixed to the window, behind everything, so it stays put as the page scrolls */
+#bgcontour{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;display:block}
+/* The tab change: two green blocks that cover the page below the tab bar (see tabWipe in app.js) */
+.tabwipe{position:fixed;left:0;right:0;bottom:0;z-index:55;overflow:hidden;pointer-events:auto}
+.tabwipe i{position:absolute;inset:0;display:block}
+.tabwipe .tw-a{background:#2a4d33}.tabwipe .tw-b{background:#3f7a52}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--mono);overflow-x:clip}
 h1,h2,h3{font-family:var(--display);font-weight:400;font-synthesis:none;line-height:1.1;margin:0 0 .4em;letter-spacing:.01em}
 .brand,nav a,#splash p,.kicker,.stat,.guessrow b,.bigline b{font-family:var(--display);font-weight:400;font-synthesis:none}
@@ -476,6 +482,10 @@ html.mapfull{overflow:hidden}
           <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
           <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private</button>
         </div>
+        <div class="keygroup" role="group" aria-labelledby="kg-road">
+          <span class="chipgroup" id="kg-road">Roads:</span>
+          <button class="chip" data-cat="road" aria-pressed="true" title="Example lorries on main roads: nobody publishes where real lorries are"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#ffb27a"></span>Lorries (examples)</button>
+        </div>
         <div class="keygroup" role="group" aria-labelledby="kg-trains" id="kg-trains-box">
           <span class="chipgroup" id="kg-trains">Trains:</span>
           <button class="chip" data-cat="trains" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#c4a7ff"></span>Passenger</button>
@@ -524,6 +534,12 @@ html.mapfull{overflow:hidden}
    climbs; it stops once it has landed or gone round. The ship rides the swell, docked or not. */
 #gl-plane,#gl-ship{transform-box:fill-box;transform-origin:center}
 #gl-plane{animation:glfloat 2.6s ease-in-out infinite}#gl-ship{animation:glswell 3s ease-in-out infinite}
+.rounds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.rounds button{display:grid;gap:2px;justify-items:start;text-align:start;background:transparent;color:var(--lime);border:1px solid #6f9a7b;min-height:52px;padding:8px 12px}
+.rounds button b{font:400 19px/1.1 var(--display);font-synthesis:none}.rounds button span{font-size:12px;color:#b7d3be}
+.rounds button[aria-pressed=true]{background:var(--lime);color:var(--g);border-color:var(--lime)}.rounds button[aria-pressed=true] span{color:var(--g)}
+.rounds button.won span{color:#9ff0bd}.rounds button.out span{color:#f6a3ad}.rounds button[aria-pressed=true].won span,.rounds button[aria-pressed=true].out span{color:var(--g)}
+#gl-smoke circle{pointer-events:none}
 @keyframes glfloat{0%,100%{transform:translateY(2px) rotate(0deg)}25%{transform:translateY(-1px) rotate(-3deg)}50%{transform:translateY(-4px) rotate(0deg)}75%{transform:translateY(-1px) rotate(3deg)}}
 @keyframes glswell{0%,100%{transform:translateY(2.5px) rotate(0deg)}25%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-2.5px) rotate(0deg)}75%{transform:translateY(0) rotate(3deg)}}
 .glide.still #gl-plane{animation:none}
@@ -603,7 +619,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 <section id="view-play" data-view="play" hidden>
   <div class="wrap">
     <h2 id="game-title">Where did this flight go, and what flew it?</h2>
-    <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="daily-puzzle" class="ghost">Today's puzzle</button><button id="new-puzzle" class="ghost">New practice puzzle</button></span></div>
+    <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="daily-puzzle" class="ghost">Today's game</button><button id="new-puzzle" class="ghost">New practice game</button></span></div>
     <div class="glide" aria-hidden="true"><svg id="glide" viewBox="0 0 600 76">
       <defs><clipPath id="gl-clip"><rect width="600" height="76" rx="10"/></clipPath><linearGradient id="gl-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c3524"/><stop offset="1" stop-color="#2a4a33"/></linearGradient></defs>
       <rect width="600" height="76" rx="10" fill="url(#gl-sky)"/>
@@ -612,13 +628,14 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
         <g fill="#e8efe9"><rect x="444" y="61.6" width="6" height="0.9"/><rect x="444" y="63.2" width="6" height="0.9"/><rect x="580" y="61.6" width="6" height="0.9"/><rect x="580" y="63.2" width="6" height="0.9"/>
         <rect x="460" y="62.6" width="8" height="0.8"/><rect x="478" y="62.6" width="8" height="0.8"/><rect x="496" y="62.6" width="8" height="0.8"/><rect x="514" y="62.6" width="8" height="0.8"/><rect x="532" y="62.6" width="8" height="0.8"/><rect x="550" y="62.6" width="8" height="0.8"/></g></g>
       <g id="gl-water" clip-path="url(#gl-clip)" hidden><path class="gl-w1" d="M0,57.5 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 V80 H0Z" fill="#256074"/><path class="gl-w2" d="M0,60 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 V80 H0Z" fill="#1f5467"/><rect x="560" y="44" width="40" height="18" fill="#3d6b48"/><rect x="548" y="54" width="14" height="4" fill="#8a7a5a"/></g>
+      <g id="gl-rails" hidden><path d="M0,62.5 H600M0,65.5 H600" stroke="#8a7a5a" stroke-width="1.2"/><path d="M0,64 H600" stroke="#8a7a5a" stroke-width="2" stroke-dasharray="1.5 5"/></g>
       <path id="gl-path" d="M30,21 L444,60" stroke="rgba(220,252,228,.28)" stroke-width="1" stroke-dasharray="3 5" fill="none"/>
-      <g id="gl-craft"><g id="gl-bob"><path id="gl-plane" d="M14,0 C14,-2 11,-3 8,-3 L-12,-3 L-17,-10 L-20,-10 L-18,-3 C-20,-2 -20,2 -17,3 L8,3 C11,3 14,2 14,0Z M2,1 L-7,1 L-11,7 L-8,7Z" fill="#dcfce4" stroke="#1f3a27" stroke-width="0.8"/>
-        <path id="gl-ship" hidden d="M-20,-2 L18,-2 L14,6 L-16,6Z M-12,-2 L-12,-9 L6,-9 L6,-2Z M-6,-9 L-6,-13 L-1,-13 L-1,-9Z" fill="#ffd166" stroke="#1f3a27" stroke-width="0.8"/></g></g>
+      <g id="gl-craft"><g id="gl-smoke" fill="#c9d6cc"></g><g id="gl-bob"></g></g>
       <g id="gl-waves" clip-path="url(#gl-clip)" hidden><path class="gl-w3" d="M0,63 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 V80 H0Z" fill="#1a4a5a"/></g>
       <text id="gl-note" x="300" y="13" text-anchor="middle"></text>
     </svg></div>
     <ol class="facts" id="game-facts" aria-live="polite"></ol>
+    <div class="rounds" id="rounds" role="group" aria-label="The three rounds of today’s game"></div>
     <div class="game">
       <div class="clue">
         <div id="clue-verb">Took off from</div>
@@ -1064,6 +1081,7 @@ document.querySelector('a[href="#map"]')?.addEventListener('mouseenter', () => {
 <script src="js/config.js?v=f277f6e"></script>
 <script src="js/model.js?v=f277f6e"></script>
 <script src="js/place.js?v=f277f6e"></script>
+<script src="js/background.js?v=f277f6e"></script>
 <script src="js/app.js?v=f277f6e"></script>
 </body>
 </html>
