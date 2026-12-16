@@ -1315,7 +1315,7 @@ function position(f) {
    and selected one on top with a glow. Clicking and hovering work as before, by finding the
    nearest plane to the pointer (see pick). */
 const planeCanvas = document.createElement('canvas');
-planeCanvas.className = 'mapplanes'; planeCanvas.setAttribute('aria-hidden', 'true');
+planeCanvas.className = 'mapplanes mapvehicles'; planeCanvas.setAttribute('aria-hidden', 'true');
 svg.node().after(planeCanvas);
 const pctx = planeCanvas.getContext('2d');
 const SHAPE = { plane: [[0, -5], [3.5, 4], [0, 2], [-3.5, 4]], ship: [[0, -5.5], [2.6, -1.5], [2.6, 4.5], [-2.6, 4.5], [-2.6, -1.5]] };
@@ -1396,7 +1396,7 @@ function shipPosition(f) {
 function drawPlanes() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (!w || !h || !projection) return;
-  const dpr = renderDpr(), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.round(w * dpr), ch = Math.round(h * dpr);   // vehicles stay smooth: full resolution
   if (planeCanvas.width !== cw || planeCanvas.height !== ch) { planeCanvas.width = cw; planeCanvas.height = ch; }
   const s = cw / W, t = viewT();
   const onScreen = viewTest(viewCircle(), 10);
@@ -1412,7 +1412,7 @@ function drawPlanes() {
       if (!onScreen(scratch)) return;
     }
     const p = f.cat === 'ships' ? shipPosition(f) : onTrack(f) ? trainPosition(f) : position(f); if (!p) return;
-    const sx = Math.round((p.x * t.k + t.x) * s), sy = Math.round((p.y * t.k + t.y) * s);   // whole pixels: pixel-locked movement
+    const sx = (p.x * t.k + t.x) * s, sy = (p.y * t.k + t.y) * s;
     if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) return;
     f._p = p; f._sx = sx; f._sy = sy; f._deg = p.deg;   // remembered for picking with the cursor
     if (f !== selected && f !== hovered) (f.est != null ? estList : groups[f.cat]).push(f);
@@ -1588,7 +1588,7 @@ const fxCanvas = document.createElement('canvas');
 fxCanvas.className = 'mapplanes'; fxCanvas.setAttribute('aria-hidden', 'true');
 planeCanvas.after(fxCanvas);
 const fx = fxCanvas.getContext('2d');
-const PIXEL_MAP = 4;   // the size of one smoke pixel on the map, in screen pixels
+const PIXEL_MAP = 2;   // the size of one smoke pixel on the map, in canvas pixels (2 screen px each)
 function drawEmissions() {
   const node = svg.node(), cw = planeCanvas.width, ch = planeCanvas.height;
   if (fxCanvas.width !== cw || fxCanvas.height !== ch) { fxCanvas.width = cw; fxCanvas.height = ch; }
@@ -1603,7 +1603,7 @@ function drawEmissions() {
     // Pixel art: the puff is a disc of square cells on a grid, its opacity in steps
     const a = q.jet ? 0.42 * Math.min(1, q.age * 6) * fade * fade : 0.5 * Math.min(1, q.age * 6) * fade;
     if (a < 0.05) continue;
-    const rr = (q.r0 + q.age * q.grow) * s, n = Math.max(1, Math.round(rr / PIXEL_MAP));
+    const rr = (q.r0 + q.age * q.grow) * s * 0.6, n = Math.max(1, Math.round(rr / PIXEL_MAP));
     fx.globalAlpha = Math.round(a * 4) / 4; fx.fillStyle = q.jet ? '#eef7f0' : '#c9d6cc';
     const gx = Math.round(x / PIXEL_MAP), gy = Math.round(y / PIXEL_MAP);
     for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) if (dx * dx + dy * dy <= n * n) fx.fillRect((gx + dx) * PIXEL_MAP, (gy + dy) * PIXEL_MAP, PIXEL_MAP, PIXEL_MAP);
