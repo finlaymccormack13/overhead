@@ -68,15 +68,15 @@ route();
 /* Map frame in viewBox units. Phones and tablets get a narrower, much taller frame: the map
    fills most of the screen height, and planes and labels come out larger relative to it. */
 const MOBILE = matchMedia('(max-width: 820px), (pointer: coarse)').matches;
-const W = MOBILE ? 600 : 960;
-const H = MOBILE ? Math.round(W * Math.max(1, Math.min(1.7, innerHeight * 0.72 / Math.max(280, Math.min(innerWidth, 820) - 40)))) : 500;
+// Both change with the size of the map's window (see fitFrame)
+let W = MOBILE ? 600 : 960;
+let H = MOBILE ? Math.round(W * Math.max(1, Math.min(1.7, innerHeight * 0.72 / Math.max(280, Math.min(innerWidth, 820) - 40)))) : 500;
 const PLANE_SIZE = MOBILE ? 2.6 : 2;
 const svg = d3.select('#map').attr('viewBox', `0 0 ${W} ${H}`);
 const root = svg.append('g');
 const defs = svg.append('defs');
 defs.html(`<filter id="glow-sel" x="-1" y="-1" width="3" height="3"><feMorphology in="SourceAlpha" operator="dilate" radius="0.4" result="d"/><feGaussianBlur in="d" stdDeviation="1.1" result="b"/><feFlood flood-color="#4ade80"/><feComposite in2="b" operator="in" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge></filter><filter id="glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><radialGradient id="globe-shade" cx="38%" cy="32%" r="70%"><stop offset="0" stop-color="#2c5a3a"/><stop offset="1" stop-color="#132a1b"/></radialGradient>`);
 const gSphere = root.append('path').attr('class', 'sphere');
-const gGrat = root.append('path').attr('class', 'grat');
 const gLand = root.append('path').attr('class', 'land');
 const gBorders = root.append('path').attr('class', 'borders');
 const gAllDots = root.append('path').attr('class', 'alldots').attr('aria-hidden', 'true');
@@ -88,9 +88,11 @@ const gRoute = root.append('g');
 const gEmit = root.append('g').attr('class', 'emit').attr('aria-hidden', 'true');   // CO2 puffs from the selected plane
 const gPlanes = root.append('g');
 let projection, path, world, flights = [], selected = null, hovered = null, k = 1;
+// The map opens with private jets and cargo planes only; everything else is ticked on.
 // The grey "other aircraft" (unidentified, or with no emissions estimate) start switched off
-const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false } : EMBED === 'shipping' ? { cargo: true, road: false, home: false } : { airline: true, cargo: true, private: true, cruise: false, other: false, ships: true, trains: true, contours: true };
+const shown = EMBED === 'cruise' ? { airline: false, cargo: false, private: false, cruise: true, other: false, tones: true, water: true } : EMBED === 'shipping' ? { cargo: true, road: false, home: false, tones: true, water: true } : { airline: false, cargo: true, private: true, cruise: false, other: false, ships: false, trains: false, contours: true, tones: true, water: true };
 
+const MAX_ZOOM = 400;
 let mode = 'ee', globeBase = 240, spinning = false, minK = 1, mapBox = [0, 0, 960, 500];
 // The starting view: the whole map, or on a tall phone frame, zoomed to fill it and centred on Europe
 function homeView() {
@@ -147,7 +149,7 @@ function setProjection(name) {
   // Globe: dragging rotates and scrolling zooms the globe itself; flat maps pan and zoom the picture
   // Flat maps: you can pan only as far as the edge of the world, and never zoom out past the
   // point where the map fills the frame (on a tall phone frame that starts zoomed in, on Europe)
-  if (name === 'globe') { zoom.translateExtent([[-Infinity, -Infinity], [Infinity, Infinity]]).scaleExtent([1, 80]); minK = 1; }
+  if (name === 'globe') { zoom.translateExtent([[-Infinity, -Infinity], [Infinity, Infinity]]).scaleExtent([1, MAX_ZOOM]); minK = 1; }
   else {
     const b = path.bounds({ type: 'Sphere' });
     let x0 = Math.max(0, b[0][0]), y0 = Math.max(0, b[0][1]), x1 = Math.min(W, b[1][0]), y1 = Math.min(H, b[1][1]);
@@ -157,7 +159,7 @@ function setProjection(name) {
     const need = Math.max(W / (x1 - x0), H / (y1 - y0));
     minK = need < 1.1 ? 1 : need;
     // No limit east or west: the map wraps round (see flatRotation)
-    zoom.translateExtent(minK === 1 ? [[-Infinity, 0], [Infinity, H]] : [[-Infinity, y0], [Infinity, y1]]).scaleExtent([minK, 80 * minK]);
+    zoom.translateExtent(minK === 1 ? [[-Infinity, 0], [Infinity, H]] : [[-Infinity, y0], [Infinity, y1]]).scaleExtent([minK, MAX_ZOOM * minK]);
     flatPPR = projection([180 / Math.PI, 0])[0] - projection([0, 0])[0];
   }
   prevT = d3.zoomIdentity; k = minK; flatT = d3.zoomIdentity; root.attr('transform', null); svg.call(zoom.transform, homeView());
@@ -167,7 +169,6 @@ function setProjection(name) {
   drawBase(); drawPlanes(); drawRoute();
 }
 
-const graticule = d3.geoGraticule10();
 /* Coastlines: the 1:110m outline is small and fine for the whole world. Zoomed in past 3x
    it looks blocky, so the 1:50m outline (and country borders) is fetched the first time
    that happens and used from then on. */
@@ -184,6 +185,8 @@ function loadDetail(then) {
     const land = detail.land.type === 'FeatureCollection' ? detail.land.features.map(f => f.geometry) : [detail.land.geometry || detail.land];
     detail.landParts = land.flatMap(g => g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : []).map(poly => ({ coords: poly, ...circle(poly[0]) }));
     detail.borderParts = (detail.borders.type === 'MultiLineString' ? detail.borders.coordinates : [detail.borders.coordinates]).map(line => ({ coords: line, ...circle(line) }));
+    detail.countries = splitCountries(topo, circle);
+    const lines = coastLines(topo); detail.coast = { type: 'MultiLineString', coordinates: lines }; detail.coastParts = lines.map(l => ({ coords: l, ...circle(l) }));
     then(); if (gameMapArgs) drawGameMap(...gameMapArgs);
   });
 }
@@ -246,7 +249,7 @@ const baseCanvas = document.createElement('canvas');
 baseCanvas.className = 'mapbase'; baseCanvas.setAttribute('aria-hidden', 'true');
 { const node = svg.node(), wrap = document.createElement('div'); wrap.className = 'mapwrap'; node.before(wrap); wrap.append(baseCanvas, node); }
 const bctx = baseCanvas.getContext('2d');
-const BASE = { bg: '#2b302d', sea: '#0a1a33', land: '#3f6b4b', coast: '#5f8f6b', grat: 'rgba(220,252,228,.12)', dot: 'rgba(220,252,228,.38)' };
+const BASE = { bg: '#2b302d', sea: '#0a1a33', land: '#3f6b4b', coast: '#5f8f6b', dot: 'rgba(220,252,228,.38)' };
 // Flat maps: each shape is turned into a Path2D once per projection, then just redrawn at the
 // current zoom; the airport dots are projected once and only culled to the window each frame
 let flatCache = null;
@@ -259,6 +262,8 @@ function flatShapes() {
   if (flatCache && flatCache.key === key && flatCache.rot === rot && flatCache.det === det) return flatCache;
   const P = g => g ? new Path2D(path(g) || '') : null;
   flatCache = { key, rot, det, sphere: P({ type: 'Sphere' }), land: P(coarse ? world : baseGeo && baseGeo.land), borders: P(coarse ? null : baseGeo && baseGeo.borders),
+    coast: P(det ? detail.coast : worldCoast),
+    countries: ((det ? detail.countries : worldCountries) || []).map(q => [countryTone(q.name), P(q.geo)]),
     dots: M.AIRPORTS.map(a => projection([a.lon, a.lat])).filter(Boolean) };
   return flatCache;
 }
@@ -365,7 +370,7 @@ function laneAxis(hoursAt, i, j, h, cell) {
    uses the same drawing for its lorry routes. Painted on the base map, so it only costs anything when
    the map moves; places are projected by hand (see viewer) because d3 would take too long over 60,000 points. */
 let NET = [];
-const NET_LOOK = { line: '#b9a6ee', bed: '#4b4468', sleeper: '#d9cdfa' };
+const NET_LOOK = '#a99bd6';
 function netLine(pts) {
   const n = pts.length, v = new Float32Array(n * 3), ll = new Float32Array(n * 2);
   let x = 0, y = 0, z = 0;
@@ -431,13 +436,9 @@ function drawNet(c, t, px) {
   if (!NET.length || !(shown.trains || shown.road || shown.home)) return;
   const zl = zoomLevel(), out = new Path2D(), trace = tracer(t, 1.5 * px);
   for (const l of NET) trace(l, out);
-  c.lineJoin = 'round';
-  if (zl > 14) {   // close up: a track bed with sleepers
-    c.strokeStyle = NET_LOOK.bed; c.lineWidth = 3.4 * px; c.stroke(out);
-    c.strokeStyle = NET_LOOK.sleeper; c.globalAlpha = 0.75; c.lineWidth = 1.8 * px; c.setLineDash([1.6 * px, 3.4 * px]); c.stroke(out); c.setLineDash([]);
-  } else {
-    c.strokeStyle = NET_LOOK.line; c.globalAlpha = Math.min(0.75, 0.3 + 0.07 * zl); c.lineWidth = (zl < 2 ? 0.6 : zl < 6 ? 0.8 : 1.1) * px; c.stroke(out);
-  }
+  c.lineJoin = c.lineCap = 'round';
+  c.strokeStyle = NET_LOOK; c.lineWidth = (zl < 2 ? 0.6 : zl < 6 ? 0.9 : zl < 30 ? 1.3 : 2) * px; c.globalAlpha = zl < 2 ? 0.5 : zl < 6 ? 0.7 : 1; c.stroke(out);
+  c.lineCap = 'butt';
   c.globalAlpha = 1;
 }
 function drawLanes(c, t, px) {
@@ -472,6 +473,43 @@ function renderLanesNote() {
   el.innerHTML = `<b style="color:${LANE_COLOUR}">Cargo shipping</b>: the teal haze is where cargo ships spent time from ${day(LANES.from)} to ${day(LANES.to)}, from <a href="https://globalfishingwatch.org" target="_blank" rel="noopener" style="color:inherit">Global Fishing Watch</a> (its data runs a few days behind). The map has one marker for each of the ${LANES.avgAtSea.toLocaleString('en-GB')} or so cargo ships at sea or in port at any moment that week; more of them appear as you zoom in. The data gives where ships were, not each vessel's exact position, so positions are estimated and each ship points along its lane. They move at a real ship's speed, about ${CARGO_SHIP_KMH} km/h, which you will only notice zoomed right in.`;
 }
 
+// A pale edge where the sea meets the land, fading outwards. Painted behind the land, narrowest first
+function shoreGlow(c, px, land) {
+  const zl = zoomLevel(), w = Math.min(1.6, 0.6 + 0.25 * Math.log2(Math.max(1, zl)));
+  c.lineJoin = 'round';
+  // Each width adds a little, so together they fade smoothly; fewer while the map is moving
+  const n = gesturing ? 4 : 10;
+  for (let i = 0; i < n; i++) {
+    const u = (i + 1) / n, wide = 1.6 + 22 * u * u, a = (i ? 0.42 * (1 - u * 0.75) : 1.6) / n; c.strokeStyle = `rgba(110,205,218,${a.toFixed(3)})`; c.lineWidth = wide * w * px; land ? c.stroke(land) : c.stroke(); }
+}
+/* Lakes and rivers (data/water.json): the great ones from afar, smaller ones as you zoom in */
+let WATER = null;
+function drawWater(c, t, px) {
+  if (!WATER || !shown.water) return;
+  const zl = zoomLevel(), most = zl < 1.6 ? 1 : zl < 3 ? 3 : zl < 6 ? 5 : 9, trace = tracer(t, (gesturing ? 2.5 : 1) * px);
+  const lakes = new Path2D(), rivers = [new Path2D(), new Path2D(), new Path2D()];
+  for (const l of WATER.rivers) { if (l.rank > most) break; trace(l, rivers[l.rank < 3 ? 0 : l.rank < 5 ? 1 : 2]); }
+  c.lineJoin = c.lineCap = 'round'; c.strokeStyle = '#4b93c4'; c.globalAlpha = zl < 3 ? 0.75 : 0.9;
+  const thick = zl < 3 ? 0.7 : zl < 12 ? 1 : zl < 40 ? 1.5 : 2.2;
+  rivers.forEach((p, i) => { c.lineWidth = thick * [1.5, 1.05, 0.7][i] * px; c.stroke(p); });
+  for (const l of WATER.lakes) { if (l.rank > most) break; if (l.rings.every(r => inFront(r))) for (const r of l.rings) { trace(r, lakes); lakes.closePath(); } }
+  c.globalAlpha = 1; c.lineCap = 'butt'; c.fillStyle = '#123a66'; c.fill(lakes, 'evenodd'); c.strokeStyle = '#5fa9cf'; c.lineWidth = 0.6 * px; c.stroke(lakes);
+}
+// Whether a small shape is wholly on this side of the globe, or on one side of a flat map's edge: one that isn't can't be filled
+function inFront(l) {
+  const r = projection.rotate();
+  if (mode === 'globe') return d3.geoDistance([Math.atan2(l.c[1], l.c[0]) * 180 / Math.PI, Math.asin(l.c[2]) * 180 / Math.PI], [-r[0], -r[1]]) + l.r < Math.PI / 2 - 0.02;
+  const lat = Math.asin(l.c[2]), d = ((Math.atan2(l.c[1], l.c[0]) * 180 / Math.PI + r[0] + 540) % 360 + 360) % 360 - 180;
+  return Math.abs(d) + l.r * 180 / Math.PI / Math.cos(lat) < 179;
+}
+setTimeout(() => fetch('data/water.json?v=' + window.SITE_V).then(r => r.ok ? r.json() : null).then(d => {
+  if (!d) return;
+  const line = q => { const pts = []; let x = 0, y = 0; for (let i = 0; i < q.length; i += 2) { x += q[i]; y += q[i + 1]; pts.push([x / 1000, y / 1000]); } return netLine(pts); };
+  WATER = { lakes: d.lakes.map(([rank, ...rings]) => ({ rank, rings: rings.map(line) })), rivers: d.rivers.map(([rank, ...q]) => Object.assign(line(q), { rank })) };
+  drawCanvas();
+}).catch(() => {}), 500);
+// The frame's own colour behind everything painted so far
+function fillBehind(c, cw, ch) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = BASE.bg; c.fillRect(0, 0, cw, ch); c.restore(); c.globalCompositeOperation = 'source-over'; }
 function drawCanvas() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (!w || !h || !projection) return;   // the map is hidden: drawn when it is shown
@@ -481,7 +519,6 @@ function drawCanvas() {
   const unit = s * t.k, px = dpr / unit;   // one screen pixel, in map units
   const c = bctx;
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cw, ch);
-  c.fillStyle = BASE.bg; c.fillRect(0, 0, cw, ch);
   c.setTransform(unit, 0, 0, unit, s * t.x, s * t.y);
   c.lineJoin = 'round';
   let dots;
@@ -494,21 +531,35 @@ function drawCanvas() {
     // The globe's shading, as the old SVG gradient: centred 38% across and 32% down, 70% wide
     const grad = c.createRadialGradient(tx - R + 0.76 * R, ty - R + 0.64 * R, 0, tx - R + 0.76 * R, ty - R + 0.64 * R, 1.4 * R);
     grad.addColorStop(0, '#12305c'); grad.addColorStop(1, '#050d1d');
-    c.beginPath(); gp({ type: 'Sphere' }); c.fillStyle = grad; c.fill();
-    c.beginPath(); gp(graticule); c.strokeStyle = BASE.grat; c.lineWidth = 0.5 / t.k; c.stroke();
-    if (baseGeo && baseGeo.land) { c.beginPath(); gp(baseGeo.land); c.fillStyle = BASE.land; c.fill(); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(); }
-    if (baseGeo && baseGeo.borders) { c.beginPath(); gp(baseGeo.borders); c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(); c.setLineDash([]); }
-    drawContours(c, t, px); drawLanes(c, t, px); drawNet(c, t, px);
+    // Land first, so the steepness can be painted on to it alone; then the sea is put in behind
+    if (baseGeo && baseGeo.land) { c.beginPath(); gp(baseGeo.land); c.fillStyle = BASE.land; c.fill(); }
+    const vc = viewCircle();
+    if (shown.tones) for (const q of (baseGeo && baseGeo.detail ? detail.countries : worldCountries) || []) {
+      const near = q.parts.filter(p => d3.geoDistance(p.c, vc.c) < vc.r + p.r + 0.01); if (!near.length) continue;
+      c.beginPath(); gp({ type: 'MultiPolygon', coordinates: near.map(p => p.coords) }); c.fillStyle = c.strokeStyle = countryTone(q.name); c.fill(); c.lineWidth = 0.6 * px; c.stroke();
+    }
+    shadeLand(c, cw, ch, unit, s * t.x, s * t.y);
+    c.globalCompositeOperation = 'destination-over';
+    const coast = baseGeo && baseGeo.detail ? { type: 'MultiLineString', coordinates: detail.coastParts.filter(p => d3.geoDistance(p.c, vc.c) < vc.r + p.r + 0.01).map(p => p.coords) } : worldCoast;
+    c.beginPath(); if (coast) gp(coast); if (shown.water) shoreGlow(c, px);
+    if (!shadeLand(c, cw, ch, unit, s * t.x, s * t.y, true)) { c.beginPath(); gp({ type: 'Sphere' }); c.fillStyle = grad; c.fill(); }
+    fillBehind(c, cw, ch);
+    if (coast) { c.beginPath(); gp(coast); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(); }
+    drawContours(c, t, px); drawWater(c, t, px); drawLanes(c, t, px); drawNet(c, t, px);
     if (wantDots) {
       const onScreen = viewTest(viewCircle()); dots = [];
       for (const a of M.AIRPORTS) if (onScreen(a)) { const p = projection([a.lon, a.lat]); if (p) dots.push(p); }
     }
   } else {
     const f = flatShapes();
-    c.fillStyle = BASE.sea; c.fill(f.sphere);
-    if (f.land) { c.fillStyle = BASE.land; c.fill(f.land); c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(f.land); }
-    if (f.borders) { c.strokeStyle = BASE.coast; c.setLineDash([2 * px, 2 * px]); c.lineWidth = 0.6 * px; c.stroke(f.borders); c.setLineDash([]); }
-    drawContours(c, t, px); drawLanes(c, t, px); drawNet(c, t, px);
+    if (f.land) { c.fillStyle = BASE.land; c.fill(f.land); }
+    c.lineWidth = 0.6 * px; if (shown.tones) for (const [tone, p] of f.countries) if (p) { c.fillStyle = c.strokeStyle = tone; c.fill(p); c.stroke(p); }
+    shadeLand(c, cw, ch, unit, s * t.x, s * t.y);
+    c.globalCompositeOperation = 'destination-over'; if (shown.water && f.coast) shoreGlow(c, px, f.coast);
+    if (!shadeLand(c, cw, ch, unit, s * t.x, s * t.y, true)) { c.fillStyle = BASE.sea; c.fill(f.sphere); }
+    fillBehind(c, cw, ch);
+    if (f.coast) { c.strokeStyle = BASE.coast; c.lineWidth = 0.5 * px; c.stroke(f.coast); }
+    drawContours(c, t, px); drawWater(c, t, px); drawLanes(c, t, px); drawNet(c, t, px);
     if (wantDots) {
       // Only the dots inside the window
       const x0 = -t.x / t.k - 5 * px, y0 = -t.y / t.k - 5 * px, x1 = x0 + W / t.k + 10 * px, y1 = y0 + H / t.k + 10 * px;
@@ -521,7 +572,29 @@ function drawCanvas() {
     c.globalAlpha = dotAlpha; c.fillStyle = BASE.dot; c.fill(); c.globalAlpha = 1;
   }
 }
-new ResizeObserver(() => drawCanvas()).observe(svg.node());
+new ResizeObserver(() => { if (!fitFrame()) { drawCanvas(); drawPlanes(); } }).observe(svg.node());
+/* Fits the drawing to the shape of the map's window, so it fills it whatever the screen, keeping the place
+   and zoom being looked at. On phones the window's shape follows the drawing instead, except full screen.
+   True if anything changed. */
+const frame0 = [W, H];
+function fitFrame() {
+  if (EMBED) return false;
+  const full = $('#mapstage').classList.contains('full'), node = svg.node(), w = node.clientWidth, h = node.clientHeight;
+  if (!w || !h) return false;
+  const [w1, h1] = MOBILE && !full ? frame0 : (n => [n, Math.round(n * h / w)])(MOBILE ? 600 : Math.max(960, Math.round(w / 1.2)));
+  if (Math.abs(w1 - W) < 3 && Math.abs(h1 - H) < 3) return false;
+  const had = projection && flights.length, zl = had && zoomLevel() / minK, rot = had && projection.rotate(), turning = spinning;
+  const mid = had && mode !== 'globe' && projection.invert(flatT.invert([W / 2, H / 2]));
+  W = w1; H = h1; svg.attr('viewBox', `0 0 ${W} ${H}`); portPlan = null;
+  if (!had) return true;
+  zoomAnchor = null; setProjection(mode);
+  if (mode === 'globe') { projection.rotate(rot); spinning = turning; svg.call(zoom.transform, d3.zoomIdentity.scale(zl)); }
+  else if (zl > 1.05 && mid) {
+    const k1 = zl * minK, r = projection.rotate(); projection.rotate([0, 0]); const p = projection(mid); projection.rotate(r);
+    svg.call(zoom.transform, d3.zoomIdentity.translate(flatHomeX(k1) - mid[0] * Math.PI / 180 * k1 * flatPPR, H / 2 - k1 * p[1]).scale(k1));
+  }
+  return true;
+}
 
 /* ---------- Stations and ports ----------
    Each kind of traffic shows the places it runs between: planes their airports (drawAirports), trains
@@ -605,7 +678,7 @@ function drawContours(c, t, px) {
   // Longest first, so further out only the main shapes of the land are drawn
   const n = zl < 1.6 ? 900 : zl < 3 ? 3000 : CONTOURS.lines.length, trace = tracer(t, (gesturing ? 4 : zl < 3 ? 2.5 : 1.5) * px);
   for (let i = 0; i < n && i < CONTOURS.lines.length; i++) trace(CONTOURS.lines[i], paths[CONTOURS.lines[i].band]);
-  c.lineJoin = 'round'; c.lineWidth = (zl < 3 ? 0.5 : zl < 12 ? 0.7 : 1) * px; c.globalAlpha = zl < 1.6 ? 0.32 : zl < 4 ? 0.42 : 0.55;
+  c.lineJoin = 'round'; c.lineWidth = (zl < 3 ? 0.5 : zl < 12 ? 0.7 : 1) * px; c.globalAlpha = zl < 1.6 ? 0.16 : zl < 4 ? 0.28 : 0.42;
   paths.forEach((p, i) => { c.strokeStyle = CONTOUR_COLOURS[i][1]; c.stroke(p); });
   c.globalAlpha = 1;
 }
@@ -615,10 +688,16 @@ function renderContourNote() {
   clearTimeout(contourTimer);
   contourTimer = setTimeout(() => {
     const el = $('#contournote'); if (!el) return;
-    el.hidden = !CONTOURS || !shown.contours; if (el.hidden) return;
-    const mid = mode === 'globe' ? projection.invert([W / 2, H / 2]) : projection.invert(viewT().invert([W / 2, H / 2]));
-    const f = mid && zoomLevel() > 2 && CONTOURS.shapes.find(g => d3.geoContains(g, mid)), k = f && CONTOURS.byName[f.properties.name];
-    el.innerHTML = `<b style="color:#c9be74">Contours</b>: lines of equal height, from green lowland to pale peaks. Each country's are spaced to suit its own land${k ? `: in <b>${esc(k[0].replace(/^People's Republic of /, ''))}</b>, one every ${k[1]} m, up to ${k[2].toLocaleString('en-GB')} m` : '. Zoom in on a country to see its spacing'}. Heights from NOAA's ETOPO 2022.`;
+    const bits = [];
+    if (CONTOURS && shown.contours) {
+      const mid = mode === 'globe' ? projection.invert([W / 2, H / 2]) : projection.invert(viewT().invert([W / 2, H / 2]));
+      const f = mid && zoomLevel() > 2 && CONTOURS.shapes.find(g => d3.geoContains(g, mid)), k = f && CONTOURS.byName[f.properties.name];
+      bits.push(`the steeper the ground, the darker the green, and contour lines join places of equal height, spaced to suit each country${k ? ` (in <b>${esc(k[0].replace(/^People's Republic of /, ''))}</b>, one every ${k[1]} m, up to ${k[2].toLocaleString('en-GB')} m)` : ''}.`);
+    }
+    if (shown.tones) bits.push('Each country has a green of its own, picked at random.');
+    if (shown.water) bits.push('The sea is lighter where it is warmer (its average temperature from 1991 to 2020), and paler in the shallows.');
+    el.hidden = !bits.length; const text = bits.join(' ');
+    el.innerHTML = `<b style="color:#c9be74">Map detail</b>: ${text.charAt(0).toLowerCase() + text.slice(1)}`;
   }, 250);
 }
 if (!EMBED) setTimeout(() => Promise.all([fetch('data/contours.json?v=' + window.SITE_V).then(r => r.ok ? r.json() : null), fetch('vendor/countries-110m.json').then(r => r.json())]).then(([d, topo]) => {
@@ -629,8 +708,116 @@ if (!EMBED) setTimeout(() => Promise.all([fetch('data/contours.json?v=' + window
     const l = netLine(pts); l.band = d3.bisectRight(CONTOUR_COLOURS.map(b => b[0]), q[1]) - 1; return l;
   });
   CONTOURS = { lines, byName, shapes: topojson.feature(topo, topo.objects.countries).features };
-  $('#kg-land-box').hidden = false; drawCanvas(); renderContourNote();
+  drawCanvas(); renderContourNote();
 }).catch(() => {}), 600);
+/* ---------- The land: steepness and countries ----------
+   Every country is a green of its own, the base green shifted by an amount drawn at random from its
+   name (so it is the same every time), which makes the borders show like the edges of a jigsaw. On top
+   the ground is darkened by how steep it is, from data/terrain.webp (scripts/build_contours.py): flat
+   land stays light, mountains go dark. The picture covers the whole world, so a small WebGL program
+   bends it to whichever map is showing; without WebGL there are just the country greens and a plain sea. */
+const toneOf = new Map();
+function countryTone(name) {
+  let c = toneOf.get(name);
+  if (!c) {
+    let x = 2166136261 ^ 7467;   // of 40,000 starting numbers, the one that gives neighbours the most different greens
+    for (const ch of name) { x ^= ch.codePointAt(0); x = Math.imul(x, 16777619) >>> 0; }
+    x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13;
+    const r = (x >>> 0) / 4294967296, q = r * 7 % 1;
+    toneOf.set(name, c = `hsl(${Math.round(112 + 34 * q)} ${Math.round(24 + 8 * q)}% ${(29 + 17 * r).toFixed(1)}%)`);
+  }
+  return c;
+}
+let worldCountries = null;   // [{ name, geo, parts }] at the light resolution; detail.countries is the detailed set
+const splitCountries = (topo, circle) => topojson.feature(topo, topo.objects.countries).features.map(f => ({ name: f.properties.name, geo: f.geometry,
+  parts: (f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : [f.geometry.coordinates]).map(poly => ({ coords: poly, ...circle(poly[0]) })) }));
+const boundCircle = pts => { const c = d3.geoCentroid({ type: 'MultiPoint', coordinates: pts }); let r = 0; for (const q of pts) r = Math.max(r, d3.geoDistance(c, q)); return { c, r }; };
+// The coast as lines, not shapes, so that where a map cuts the land off there is no line along the cut.
+// Antarctica's lower edge is dropped: it is only where the shape is closed off at the pole
+let worldCoast = null;   // the detailed one is detail.coast, in parts with bounding circles
+function coastLines(topo) {
+  const out = [];
+  for (const line of topojson.mesh(topo, topo.objects.land).coordinates) {
+    let run = [];
+    for (const q of line) { if (q[1] < -84.5 || Math.abs(q[0]) > 179.99) { if (run.length > 1) out.push(run); run = []; } else run.push(q); }
+    if (run.length > 1) out.push(run);
+  }
+  return out;
+}
+const terrain = { gl: null, tex: [], on: false };
+/* The sea is coloured by the same program from data/ocean.webp (scripts/build_water.py): very deep blue
+   where the water is cold, lighter where it is warm (the average of 1991 to 2020), and greener and
+   paler over shallow water near the shore. */
+const picture = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src + '?v=' + window.SITE_V; });
+function startTerrain() {
+  Promise.all([picture('data/terrain.webp'), picture('data/ocean.webp').catch(() => null)]).then(([img, sea]) => {
+    const cv = document.createElement('canvas'), gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true }); if (!gl) return;
+    const make = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, make(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
+    gl.attachShader(prog, make(gl.FRAGMENT_SHADER, `precision highp float;
+      uniform sampler2D map; uniform float what; uniform vec2 size, off, mid; uniform float unit, scale, rot, kind; uniform vec3 E, N, C;
+      void main() {
+        vec2 m = (vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) - off) / unit;      // map units
+        float x = (m.x - mid.x) / scale, y = (mid.y - m.y) / scale, lon, lat;
+        if (kind < .5) { float q = x * x + y * y; if (q > 1.) discard; vec3 P = x * E + y * N + sqrt(1. - q) * C; lat = asin(clamp(P.z, -1., 1.)); lon = atan(P.y, P.x); }
+        else if (kind < 1.5) { lon = x - rot; lat = 2. * atan(exp(y)) - 1.5707963; }
+        else {
+          float l = y, l2, l6, d;                                                    // Equal Earth, inverted by Newton's method
+          for (int i = 0; i < 7; i++) { l2 = l * l; l6 = l2 * l2 * l2; d = 1.340264 - .243318 * l2 + l6 * (.006251 + .034164 * l2); l -= (l * (1.340264 - .081106 * l2 + l6 * (.000893 + .003796 * l2)) - y) / d; }
+          l2 = l * l; l6 = l2 * l2 * l2; d = 1.340264 - .243318 * l2 + l6 * (.006251 + .034164 * l2);
+          lon = .8660254 * x * d / cos(l); if (abs(lon) > 3.1416 || abs(sin(l)) > .8660254) discard; lon -= rot; lat = asin(clamp(sin(l) / .8660254, -1., 1.));
+        }
+        vec2 at = vec2(lon / 6.2831853 + .5, .5 - lat / 3.1415927);
+        if (what > .5) {
+          float row = clamp(at.y, .001, .999) * .5, warm = texture2D(map, vec2(at.x, row)).r, shore = texture2D(map, vec2(at.x, row + .5)).r;
+          vec3 c = mix(vec3(.016, .045, .12), vec3(.035, .13, .29), smoothstep(.05, .62, warm)); c = mix(c, vec3(.075, .27, .45), smoothstep(.58, 1., warm));
+          c = mix(c, c * 1.12 + vec3(.02, .13, .13), shore * shore * .85);
+          if (kind < .5) c *= .62 + .5 * smoothstep(1.35, .1, distance(vec2(x, y), vec2(-.25, .35)));      // the globe's shading
+          gl_FragColor = vec4(c, 1.); return;
+        }
+        float v = texture2D(map, at).r;
+        float a = .78 * smoothstep(.08, .95, v); gl_FragColor = vec4(vec3(.035, .13, .085) * a, a);
+      }`));
+    gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+    // Full size for close up, and a quarter size for the world view, where the full one would sparkle
+    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    for (const w of [Math.min(4096, max), 1024]) {
+      let src = img;
+      if (w !== img.width) { src = document.createElement('canvas'); src.width = w; src.height = w / 2; const x = src.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, w / 2); }
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, src);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      terrain.tex.push(t);
+    }
+    if (sea) {
+      const t = terrain.sea = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, sea);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    const loc = {}; for (const n of ['what', 'size', 'off', 'mid', 'unit', 'scale', 'rot', 'kind', 'E', 'N', 'C']) loc[n] = gl.getUniformLocation(prog, n);
+    cv.addEventListener('webglcontextlost', () => { terrain.on = false; });
+    Object.assign(terrain, { gl, loc, cv, on: true }); drawCanvas();
+  }).catch(() => {});
+}
+setTimeout(startTerrain, 400);
+// Paints the steepness over whatever land is already on the canvas, or the sea behind it. False if it can't
+function shadeLand(c, cw, ch, unit, ox, oy, sea) {
+  if (!terrain.on || (sea ? !terrain.sea || !shown.water : !shown.contours)) return false;
+  const { gl, loc, cv } = terrain, rot = projection.rotate(), l0 = -rot[0] * Math.PI / 180, f0 = -rot[1] * Math.PI / 180, [tx, ty] = projection.translate();
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  gl.viewport(0, 0, cw, ch); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.bindTexture(gl.TEXTURE_2D, sea ? terrain.sea : terrain.tex[zoomLevel() < 2.2 ? 1 : 0]); gl.uniform1f(loc.what, sea ? 1 : 0);
+  gl.uniform2f(loc.size, cw, ch); gl.uniform2f(loc.off, ox, oy); gl.uniform2f(loc.mid, tx, ty); gl.uniform1f(loc.unit, unit); gl.uniform1f(loc.scale, projection.scale());
+  gl.uniform1f(loc.rot, rot[0] * Math.PI / 180); gl.uniform1f(loc.kind, mode === 'globe' ? 0 : mode === 'merc' ? 1 : 2);
+  gl.uniform3f(loc.E, -Math.sin(l0), Math.cos(l0), 0); gl.uniform3f(loc.N, -Math.sin(f0) * Math.cos(l0), -Math.sin(f0) * Math.sin(l0), Math.cos(f0)); gl.uniform3f(loc.C, ...unitVec(-rot[0], -rot[1]));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = sea ? 'destination-over' : 'source-atop'; c.drawImage(cv, 0, 0); c.restore();
+  return true;
+}
+
 const traffic = new Map();
 let AIRPORT_LIST = [], PLAN_ORDER = [];
 const TOP_PER_COUNTRY = new Set();
@@ -710,7 +897,7 @@ document.fonts && document.fonts.ready.then(() => { if (labelPlan) { labelPlan =
 function buildLabelPlan() {
   // Plans are made for the frame size in use; the globe uses an Equal Earth map of the same size
   const proj = mode === 'globe' ? d3.geoEqualEarth().fitExtent([[8, 8], [W - 8, H - 8]], { type: 'Sphere' }) : projection;
-  const forKey = mode + W;
+  const forKey = `${mode} ${W} ${H}`;
   if (planJob && planJob.key === forKey) return;   // already being built
   const items = [];
   for (const a of PLAN_ORDER) {
@@ -858,7 +1045,7 @@ function placeAirports() {
   // Nothing to do while the map is hidden (on the Start page or the game); onShowMap draws it
   if (!flights.length || $('#view-map').hidden) return;
   drawAllDots();
-  if (!labelPlan || labelPlanFor !== mode + W) { buildLabelPlan(); if (!labelPlan || labelPlanFor !== mode + W) return; }
+  if (!labelPlan || labelPlanFor !== `${mode} ${W} ${H}`) { buildLabelPlan(); if (!labelPlan || labelPlanFor !== `${mode} ${W} ${H}`) return; }
   const zl = zoomLevel();
   const t = viewT();
   const ls = labelScale(zl);
@@ -972,11 +1159,11 @@ const SHAPE = { plane: [[0, -5], [3.5, 4], [0, 2], [-3.5, 4]], ship: [[0, -5.5],
 const isShip = f => f.cat === 'cruise' || f.cat === 'ships';
 let shipsDrawn = [], trainsDrawn = [];   // the cargo ships and trains on screen at the last draw, for picking
 const TRAIN_DIM = '#9484c4', TRAIN_ROOM = 0.8;
-/* A train is a row of cars joined up: two, or five once zoomed right in. Each car sits on the track
+/* A train is a row of cars joined up: one from afar, three closer in and five once zoomed right in. Each car sits on the track
    behind the one in front, so the train bends where the line does. Lorries on the Start page's shipping
    map are a cab and a trailer, drawn the same way. Lengths are in the marker's own units. */
-const CAR_L = 5.6, CAR_GAP = 1.1, CAR_W = 1.9, FULL_TRAIN_ZOOM = 25;
-const carsOf = f => f.cat === 'trains' && zoomLevel() >= FULL_TRAIN_ZOOM ? 5 : 2;
+const CAR_L = 5.6, CAR_GAP = 1.1, CAR_W = 1.9, FULL_TRAIN_ZOOM = 25;   // from there every train is drawn, however close together
+const carsOf = f => f.cat !== 'trains' ? 2 : zoomLevel() >= 110 ? 5 : zoomLevel() >= 30 ? 3 : 1;
 // The line behind a train on screen: from its nose back along the track for at least that many pixels
 function trackBehind(f, need) {
   const a = f._deg * Math.PI / 180, back = [-Math.sin(a), Math.cos(a)], out = [[f._sx, f._sy]];
@@ -1135,7 +1322,7 @@ function select(f) {
 }
 
 /* Selecting a plane or ship flies the camera to it: centred, and zoomed in to at least 6x
-   (flat maps) or 4x (globe); for a train to 30x, where its track shows. near: that zoom exactly. Already zoomed in further? The zoom is kept and it just recentres. */
+   (flat maps) or 4x (globe); for a train to 60x, where its track shows. near: that zoom exactly. Already zoomed in further? The zoom is kept and it just recentres. */
 function zoomToPlane(f, near) {
   const ll = f.interp(Math.min(f.progress, 0.999));
   spinning = false; zoomAnchor = null;
@@ -1143,7 +1330,7 @@ function zoomToPlane(f, near) {
   if (mode === 'globe') {
     const r0 = projection.rotate(), r1 = [-ll[0], Math.max(-85, Math.min(85, -ll[1]))];
     if (r1[0] - r0[0] > 180) r1[0] -= 360; if (r1[0] - r0[0] < -180) r1[0] += 360;   // turn the short way round
-    const k0 = d3.zoomTransform(svg.node()).k, k1 = near || Math.max(k0, f && f.cat === 'trains' ? 30 : 4);
+    const k0 = d3.zoomTransform(svg.node()).k, k1 = near || Math.max(k0, f && f.cat === 'trains' ? 60 : 4);
     const ir = d3.interpolate(r0, r1), ik = d3.interpolate(k0, k1);
     const timer = d3.timer(el => {
       const t = dur ? d3.easeCubicInOut(Math.min(1, el / dur)) : 1;
@@ -1155,8 +1342,10 @@ function zoomToPlane(f, near) {
     const rot = projection.rotate(); projection.rotate([0, 0]);
     const p = projection(ll); projection.rotate(rot); if (!p) return;
     const node = svg.node(), cur = wrapT(node.__zoom); node.__zoom = cur;
-    const k1 = near || Math.max(cur.k, f.cat === 'trains' ? 30 : 6);
-    let target = d3.zoomIdentity.translate(W / 2, H / 2).scale(k1).translate(-p[0], -p[1]);
+    const k1 = near || Math.max(cur.k, f.cat === 'trains' ? 60 : 6);
+    // Across, the place is centred by turning the map to its longitude (see flatRotation), as how wide a
+    // degree is depends on the latitude
+    let target = d3.zoomIdentity.translate(flatHomeX(k1) - ll[0] * Math.PI / 180 * k1 * flatPPR, H / 2 - k1 * p[1]).scale(k1);
     // Go the short way round the world
     const d = flatRotation(target) - flatRotation(cur), turns = d > 180 ? -1 : d < -180 ? 1 : 0;
     if (turns) target = d3.zoomIdentity.translate(target.x - turns * 2 * Math.PI * k1 * flatPPR, target.y).scale(k1);
@@ -1277,10 +1466,7 @@ function renderPanelInner() {
   el.classList.remove('closed');
   setTimeout(addPanelX);
   if (!selected) {
-    if (EMBED) { el.classList.add('closed'); return; }
-    el.innerHTML = `<h3>Tap a plane, ship or train</h3><p>See where it is going, what it is, and an estimate of the CO₂ its journey releases, in total and per person on board.</p>
-      <p class="small" style="color:#a9cbbf">Coral planes are private jets: a small share of flights, but each carries very few people. Gold markers are cruise ships; teal ones are cargo ships. Violet markers are trains: bright if placed by a timetable, dim if estimated.</p>`;
-    return;
+    el.classList.add('closed'); return;   // nothing over the map until something is tapped
   }
   const f = selected, c = f.co2;
   if (EMBED === 'shipping') return renderFreightPanel(el, f);
@@ -1423,12 +1609,12 @@ function buildEstimates(d) {
   for (const [iso, c] of Object.entries(d.countries)) {
     const tracks = c.l.map(q => {
       const pts = []; let x = 0, y = 0;
-      for (let i = 0; i < q.length; i += 2) { x += q[i]; y += q[i + 1]; pts.push([x / 100, y / 100]); }
+      for (let i = 0; i < q.length; i += 2) { x += q[i]; y += q[i + 1]; pts.push([x / 1000, y / 1000]); }
       const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + M.distanceKm({ lon: pts[i - 1][0], lat: pts[i - 1][1] }, { lon: pts[i][0], lat: pts[i][1] }));
       return { pts, cum, km: cum[cum.length - 1] };
     });
     for (const t of tracks) EST_TRAINS.tracks.push({ iso, t });
-    const ends = []; let sum = 0; for (const t of tracks) ends.push(sum += t.km);
+    const ends = []; let sum = 0; for (const t of tracks) ends.push(sum += t.km < 15 ? 0 : t.km);   // none run on the short pieces
     const n = Math.ceil(c.n * peak);   // enough for the busiest hour
     for (let i = 0; i < n; i++) {
       const x = rnd() * sum; let lo = 0, hi = ends.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; ends[m] < x ? lo = m + 1 : hi = m; }
@@ -1496,7 +1682,8 @@ function refreshTrains() {
 }
 function renderTrainsNote() {
   const el = $('#trainsnote'); if (!el) return;
-  el.hidden = !TRAIN_EST || !shown.trains || !trainsNow.length; if (el.hidden) return;
+  if (!TRAIN_EST && shown.trains) return;   // still loading
+  el.hidden = !shown.trains || !trainsNow.length; if (el.hidden) return;
   const by = trainsNow.filter(f => !f.guess).length, names = TRAIN_IDX && by ? Object.keys(TRAIN_IDX.countries).map(i => (TRAIN_EST.countries[i] || {}).name || (TRAIN_IDX.names || {})[i]).filter(Boolean).sort() : [];
   const round = n => (n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10).toLocaleString('en-GB');
   el.innerHTML = `<b style="color:${CAT_COLOUR.trains}">Trains</b>: about ${round(trainsNow.length)} passenger trains are running now; more of them appear as you zoom in. ` +
@@ -1537,19 +1724,37 @@ async function loadRails() {
     net.push(netLine(pts));
   }
   for (const f of EST_TRAINS.tracks) if (!(found && TRAIN_IDX.countries[f.iso]) && !seen.has(f.t)) { seen.add(f.t); net.push(netLine(f.t.pts)); }
+  // Where an estimated country's line ends at the border of one with a timetable, carry it on to the
+  // nearest station over there, if there is one within 25 km
+  if (found) {
+    const cells = new Map(), key = (x, y) => Math.floor(x * 4) * 10000 + Math.floor(y * 4);
+    for (const l of net.slice(0, found.lines.length)) for (let i = 0; i < l.n; i++) { const x = l.ll[i * 2], y = l.ll[i * 2 + 1], k = key(x, y); cells.has(k) ? cells.get(k).push([x, y]) : cells.set(k, [[x, y]]); }
+    const ends = new Map(), drawn = net.slice(found.lines.length);
+    for (const l of drawn) for (let i = 0; i < l.n; i++) { const k = `${l.ll[i * 2].toFixed(3)},${l.ll[i * 2 + 1].toFixed(3)}`; ends.set(k, (ends.get(k) || 0) + 1); }
+    for (const l of drawn) for (const i of [0, l.n - 1]) {
+      const x = l.ll[i * 2], y = l.ll[i * 2 + 1]; if (ends.get(`${x.toFixed(3)},${y.toFixed(3)}`) > 1) continue;
+      let best = null, bd = 25;
+      for (let a = -2; a <= 2; a++) for (let b = -1; b <= 1; b++) for (const q of cells.get(key(x + a / 4, y + b / 4)) || []) { const d = M.distanceKm({ lon: x, lat: y }, { lon: q[0], lat: q[1] }); if (d < bd) { bd = d; best = q; } }
+      if (best && bd > 0.05) net.push(netLine([[x, y], best]));
+    }
+  }
   NET = net;
   STATIONS = Object.entries(TRAIN_EST.countries).flatMap(([iso, v]) => (v.s || []).map(([x, y, name]) => ({ lon: x / 100, lat: y / 100, name, iso })));
   drawCanvas(); drawPlaces();
 }
-if (!EMBED) setTimeout(() => {   // once the rest of the script has run
+// Fetched the first time trains are ticked on
+let trainsAsked = false;
+function loadTrains() {
+  if (trainsAsked) return; trainsAsked = true;
+  const note = $('#trainsnote'); note.hidden = false; note.textContent = 'Loading trains…';
   const get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
   Promise.all([get('data/trainlines.json?v=' + window.SITE_V), get('data/trains/index.json?t=' + Math.floor(Date.now() / 36e5)), worldP]).then(([est, idx]) => {
-    if (!est) return;
+    if (!est) { trainsAsked = false; note.textContent = 'The trains could not be loaded. Untick and tick them to try again.'; return; }
     TRAIN_EST = est; TRAIN_IDX = idx && Date.now() / 36e5 / idx.blockHours < idx.last + 1 ? idx : null;
-    buildEstimates(est); loadRails(); $('#kg-trains-box').hidden = false;
+    buildEstimates(est); loadRails();
     if (TRAIN_IDX) $('#src-trains').textContent = [...new Set(Object.values(TRAIN_IDX.countries).flat())].join('; '); refreshTrains(); drawPlanes();
   }).catch(() => {});
-});
+}
 /* ---------- The Start page's shipping map (?embed=shipping) ----------
    The same parcel brought by air, by lorry across Europe, or from within the UK. The planes are the
    live cargo planes of the main map. Nobody publishes where lorries are, so those are examples on
@@ -1700,9 +1905,9 @@ function renderSummary() {
     ratio = op.length ? d3.mean(op, f => f.open ? f.co2.share / M.specOf(f.type, f.icao).cruiseKmh : f.co2.share / f.km) / (M.GOV.pax.intl / 1000) : NaN;
   }
   const total = d3.sum(vis, f => f.co2.total);
-  $('#finding').textContent = isFinite(ratio) ? `Private-jet passengers on this map emit at least ${atLeastFmt(ratio, 0)} times as much per km as airline passengers.` : 'Flights overhead right now, and what they emit.';
+  $('#finding').textContent = isFinite(ratio) ? `Private-jet passengers in the air now emit at least ${atLeastFmt(ratio, 0)} times as much per km as airline passengers.` : 'Flights overhead right now, and what they emit.';
   const figs = [
-    ['Aircraft in the air on the map', aircraft.length.toLocaleString('en-GB')],
+    ['Aircraft in the air now', aircraft.length.toLocaleString('en-GB')],
     ['of identified flights are private jets', `${fmt(all.filter(f => f.cat === 'private').length / all.length * 100, 0)}%`, true],
     [LIVE ? 'emitted on the journeys with known routes' : 'emitted by these flights', `${fmt(total, 0)} tonnes of CO₂`],
     ['Cargo flights', all.filter(f => f.cat === 'cargo').length]
@@ -1754,7 +1959,7 @@ let prevT = d3.zoomIdentity, zoomAnchor = null;
 // Remember where the pointer is, so zooming (wheel, pinch, double-click) can centre on it
 svg.on('dblclick.anchor', e => { zoomAnchor = d3.pointer(e, svg.node()); }, true)
   .on('touchmove.anchor', e => { if (e.touches.length === 2) { const p = d3.pointers(e, svg.node()); zoomAnchor = [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2]; } }, { passive: true, capture: true });
-const zoom = d3.zoom().scaleExtent([1, 80]).translateExtent([[0, 0], [W, H]])
+const zoom = d3.zoom().scaleExtent([1, MAX_ZOOM]).translateExtent([[0, 0], [W, H]])
   .on('start', e => { if (e.sourceEvent) spinning = false; })
   .on('zoom', e => {
     const t = e.transform;
@@ -1779,7 +1984,15 @@ const zoom = d3.zoom().scaleExtent([1, 80]).translateExtent([[0, 0], [W, H]])
       }
       prevT = t; needBase = true;
     } else {
+      // Zooming keeps the place under the pointer there. The sums d3 does are right for the equator only,
+      // so away from it the map is turned by the difference
+      const was = zoomAnchor && t.k !== k ? projection.invert(flatT.invert(zoomAnchor)) : null;
       applyFlat(t);
+      const is = was && projection.invert(flatT.invert(zoomAnchor));
+      if (is && Math.abs(is[0] - was[0]) < 90) {
+        const fixed = d3.zoomIdentity.translate(t.x + (is[0] - was[0]) * Math.PI / 180 * t.k * flatPPR, t.y).scale(t.k);
+        svg.node().__zoom = fixed; applyFlat(fixed);
+      }
       // Flat maps only redraw the coastline when crossing the detail threshold
       if ((k > 3) !== drawnDetail && (k <= 3 || detail) || (k > 3 && !detail)) needBase = true;
     }
@@ -1847,15 +2060,31 @@ function spin(now) {
   requestAnimationFrame(spin);
 }
 
+/* Full screen: the browser's own where it has it (iPhones don't), and in any case the map fills the window */
+{
+  const stage = $('#mapstage'), btn = $('#map-full'), layers = $('#map-layers');
+  const set = on => {
+    stage.classList.toggle('full', on); document.documentElement.classList.toggle('mapfull', on);
+    stage.classList.toggle('nolayers', on && innerWidth < 900); layers.setAttribute('aria-expanded', String(!stage.classList.contains('nolayers')));
+    btn.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen'); btn.title = btn.getAttribute('aria-label');
+    if (on && stage.requestFullscreen) stage.requestFullscreen().catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (on) track('map/fullscreen');
+  };
+  btn.onclick = () => set(!stage.classList.contains('full'));
+  layers.onclick = () => { const off = stage.classList.toggle('nolayers'); layers.setAttribute('aria-expanded', String(!off)); };
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && stage.classList.contains('full')) set(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && stage.classList.contains('full') && !document.fullscreenElement) set(false); });
+  addEventListener('hashchange', () => { if (stage.classList.contains('full')) set(false); });
+}
 $('#p-globe').onclick = () => setProjection('globe');
 $('#p-ee').onclick = () => setProjection('ee');
 $('#p-merc').onclick = () => setProjection('merc');
 document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
   shown[b.dataset.cat] = !shown[b.dataset.cat];
   b.setAttribute('aria-pressed', shown[b.dataset.cat]);
-  if (b.dataset.cat === 'trains') { trainsDue = 0; renderTrainsNote(); drawCanvas(); }
+  if (b.dataset.cat === 'trains') { if (shown.trains) loadTrains(); trainsDue = 0; renderTrainsNote(); drawCanvas(); }
   if (b.dataset.cat === 'ships') { drawCanvas(); const n = $('#lanesnote'); if (n && LANES) n.hidden = !shown.ships; }
-  if (b.dataset.cat === 'contours') drawCanvas();
+  if (['contours', 'tones', 'water'].includes(b.dataset.cat)) drawCanvas();
   if (!EMBED) drawAirports();
   drawPlanes(); drawRoute();
 });
@@ -1951,7 +2180,7 @@ function currentCruise(f) {
   return { ...c, legs, km: d3.sum(legs, l => l.km) };
 }
 
-const worldP = fetch('vendor/countries-110m.json').then(r => r.json()).then(topo => topojson.feature(topo, topo.objects.land));
+const worldP = fetch('vendor/countries-110m.json').then(r => r.json()).then(topo => { worldCountries = splitCountries(topo, boundCircle); worldCoast = { type: 'MultiLineString', coordinates: coastLines(topo) }; return topojson.feature(topo, topo.objects.land); });
 Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.json()),
   fetch('data/voyages.json?v=' + window.SITE_V).then(r => r.ok ? r.json() : null).catch(() => null)])
   .then(([land, data, voyages]) => {
@@ -2012,7 +2241,7 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     // Label priority does not depend on live traffic, so the plan never changes as flights move
     const byRoutes = M.AIRPORTS.slice().sort((x, y) => y.routes - x.routes || y.rank - x.rank);
     PLAN_ORDER = byRoutes.filter(a => TOP_PER_COUNTRY.has(a.iata)).concat(byRoutes.filter(a => !TOP_PER_COUNTRY.has(a.iata)));
-    setProjection('globe');   // the live map opens on the globe; Equal Earth and Mercator are one tap away
+    fitFrame(); setProjection('globe');   // the live map opens on the globe; Equal Earth and Mercator are one tap away
     if (!EMBED) $('#view-map .seg[aria-label="Map projection"]').hidden = false;   // the Start page's cruise window stays globe-only
     if (EMBED === 'shipping') freightLoad();
     if (EMBED === 'cruise') startEmissions();
@@ -2728,7 +2957,7 @@ $('#guess-form').addEventListener('submit', e => {
   if (!destIn.disabled && matchMedia('(pointer: fine)').matches) destIn.focus();
 });
 
-onShowMap = () => requestAnimationFrame(() => { drawCanvas(); drawAirports(); drawPlanes(); });
+onShowMap = () => requestAnimationFrame(() => { fitFrame(); drawCanvas(); drawAirports(); drawPlanes(); });
 
 /* ---------- Start page tools ---------- */
 // 1. Perception gap: guess how many people would give 1% of their income
