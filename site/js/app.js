@@ -252,7 +252,8 @@ function inView(ll, vc, pad = 0) {
 function zoomLevel() { return mode === 'globe' ? projection.scale() / globeBase : k; }
 let gesturing = false;   // a drag or zoom is under way
 // The picture is drawn at one pixel per CSS pixel while it is moving, and at full sharpness when it settles
-const renderDpr = () => (gesturing || spinning ? 1 : Math.min(2, devicePixelRatio || 1));
+// Pixel art: every map canvas is drawn at half a CSS pixel per map pixel, so each map pixel is a 2 px square
+const renderDpr = () => 0.5;
 // Whether the map is on screen at all: nothing is spun or redrawn while it is hidden
 let mapShown = true;
 new IntersectionObserver(es => { mapShown = es[0].isIntersecting; if (mapShown && spinning) requestAnimationFrame(spin); }).observe($('#view-map'));
@@ -728,7 +729,7 @@ function drawPlaces() {
   };
   if (shown.cruise || shown.ships && LANES) layer(portsShown(), PLACE_LOOK.port, 1.5, 2.2, 14, 12);
   // Station names only from 40x zoom, and every station dot only from 60x: zoomed out the names and the dense dots were slowing every move
-  if (shown.trains) { layer(STATIONS, PLACE_LOOK.station, 5, 40, 22, 60); if (zl > 4) loadStations(); }
+  if (shown.trains) { if (!gesturing && !spinning) layer(STATIONS, PLACE_LOOK.station, 5, 40, 22, 60); if (zl > 4) loadStations(); }
   submitPlaces({ req: { dpr, cw, ch, size, fam: placeFam, zl, boxes, layers }, cw, ch, size, zl, dpr, looks, r: (zl < 6 ? 1.7 : zl < 20 ? 2.3 : 3) * dpr });
 }
 function submitPlaces(job) {
@@ -1411,7 +1412,7 @@ function drawPlanes() {
       if (!onScreen(scratch)) return;
     }
     const p = f.cat === 'ships' ? shipPosition(f) : onTrack(f) ? trainPosition(f) : position(f); if (!p) return;
-    const sx = (p.x * t.k + t.x) * s, sy = (p.y * t.k + t.y) * s;
+    const sx = Math.round((p.x * t.k + t.x) * s), sy = Math.round((p.y * t.k + t.y) * s);   // whole pixels: pixel-locked movement
     if (sx < -20 || sx > cw + 20 || sy < -20 || sy > ch + 20) return;
     f._p = p; f._sx = sx; f._sy = sy; f._deg = p.deg;   // remembered for picking with the cursor
     if (f !== selected && f !== hovered) (f.est != null ? estList : groups[f.cat]).push(f);
@@ -1924,7 +1925,7 @@ function loadTrains() {
   }).catch(() => {});
 }
 /* ---------- The Start page's shipping map (?embed=shipping) ----------
-   The same parcel brought by air, by lorry across Europe, or from within the UK. The planes are the
+   The same parcel brought by air, by lorry across Europe, or sent domestically. The planes are the
    live cargo planes of the main map. Nobody publishes where lorries are, so those are examples on
    main roads between real cities, and the page says so. Each panel gives one kilogram's share. */
 let freightWay = 'air';
@@ -1998,19 +1999,19 @@ function renderFreightPanel(el, f) {
   if (f.cat === 'cargo') {
     const d = f.open ? 1000 : f.km, rate = f.open ? FREIGHT.air.intl : FREIGHT.air[M.haul(f.a, f.b, f.km)];
     kg = d * rate / 1000; name = `Cargo plane · ${esc(f.callsign)}`; title = f.open ? 'Route not published' : `${esc(f.a.city)} → ${esc(f.b.city)}`;
-    rows = [['This plane', kg], d < 1500 ? ['Lorry', d * 1.2 * FREIGHT.road / 1000] : ['Container ship', d * 2 * FREIGHT.sea / 1000], ['Sent within the UK', home]];
+    rows = [['This plane', kg], d < 1500 ? ['Lorry', d * 1.2 * FREIGHT.road / 1000] : ['Container ship', d * 2 * FREIGHT.sea / 1000], ['Sent domestically', home]];
     note = `${f.open ? 'Worked out for each 1,000 km, as its route isn\'t known' : `${fmt(d, 0)} km in a straight line`}, at ${rate} kg of CO₂ per tonne for each km by air, counting the extra warming from contrails. ${d < 1500 ? 'The lorry is taken to go a fifth further.' : 'The ship is taken to go twice as far.'}`;
   } else {
     const gc = M.distanceKm(f.a, f.b), uk = f.cat === 'home', air = gc * (uk ? FREIGHT.air.domestic : FREIGHT.air.short) / 1000;
-    kg = f.km * FREIGHT.road / 1000; name = uk ? 'Example lorry · within the UK' : 'Example lorry · across Europe'; title = `${esc(f.a.city)} → ${esc(f.b.city)}`;
-    rows = [['This lorry', kg], ['Plane, same trip', air], ['Goods train', f.km * FREIGHT.rail / 1000], uk ? ['Flown from Shenzhen', 9600 * FREIGHT.air.long / 1000] : ['Sent within the UK', home]];
+    kg = f.km * FREIGHT.road / 1000; name = uk ? 'Example lorry · domestic' : 'Example lorry · across Europe'; title = `${esc(f.a.city)} → ${esc(f.b.city)}`;
+    rows = [['This lorry', kg], ['Plane, same trip', air], ['Goods train', f.km * FREIGHT.rail / 1000], uk ? ['Flown from Shenzhen', 9600 * FREIGHT.air.long / 1000] : ['Sent domestically', home]];
     note = `About ${fmt(f.km, 0)} km by road, at ${FREIGHT.road} kg of CO₂ per tonne for each km in an average lorry.`;
   }
   const max = Math.max(...rows.map(r => r[1]));
   el.innerHTML = `<div ${muted}>${name}</div><h3>${title}</h3>
     <div class="big" style="color:${CAT_COLOUR[f.cat]}">${kg < 1 ? Math.max(1, Math.round(kg * 1000)) : fmt(kg, 1)}<span style="font-size:.45em"> ${kg < 1 ? 'g' : 'kg'} of CO₂</span></div><div>to bring a 1 kg parcel this way${f.open ? ', every 1,000 km' : ''}</div>
     <div class="fbars">${rows.map(([n, v]) => `<div><span>${n}</span><i style="width:${Math.max(0.6, 100 * v / max)}%${v === max ? ';background:var(--coral)' : ''}"></i><b>${parcelCO2(v)}</b></div>`).join('')}</div>
-    <p ${muted}>${note} "Sent within the UK" is ${HOME_KM} km by lorry. UK government 2026 figures. The van to your door is left out, as it is much the same for all of them.</p>
+    <p ${muted}>${note} "Sent domestically" is ${HOME_KM} km by lorry, using UK government 2026 figures. The van to your door is left out, as it is much the same for all of them.</p>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#5d6b61">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
@@ -2744,7 +2745,7 @@ function playApproach(km, hit, kind, destOnly, rank) {
   /* Timings (ms). Routed craft (a landing plane, a docking boat, a train pulling in) follow one
      line, with set times and speeds at its marks. A plane that misses circles as before. */
   let T_IN, T_ORBIT, T_LAP = 0, T_ROLL = 0, T_EXIT = 0;
-  if (plane) { T_IN = 400; T_ORBIT = hit ? 550 : 800; T_LAP = hit ? 1150 : 0; T_ROLL = hit ? 800 : 0; T_EXIT = hit ? 900 : 0; }
+  if (plane) { T_IN = 400; T_ORBIT = hit ? 550 : 800; T_LAP = hit ? 1150 : 0; T_ROLL = hit ? 800 : 0; T_EXIT = hit ? 1100 : 0; }
   else if (ship) { T_IN = hit ? 900 : 400; T_ORBIT = hit ? 0 : 800; }
   else { T_IN = 900; T_ORBIT = hit ? 0 : 600; T_EXIT = 1000; }
   const T_DOWN = T_IN + T_ORBIT + T_LAP;            // the craft is down (landed, docked or stopped), or going round
@@ -2796,18 +2797,16 @@ function playApproach(km, hit, kind, destOnly, rank) {
         arc(cx - 120, cy + 25, 25, 25, PI / 2, 3 * PI / 2);   // round the west end onto the centreline
         add(cx - 95, cy); marks.push(len);               // touchdown
         add(cx + 75, cy); marks.push(len);               // rolled out
-        line(cx + 75, cy, S + 180, cy); marks.push(len); // and off the right of the frame
+        line(cx + 75, cy, S + 420, cy); marks.push(len); // and well off the right of the frame, still moving
         times = [0, T_IN, T_IN + T_ORBIT, T_DOWN, T_DOWN + T_ROLL, T_DOWN + T_ROLL + T_EXIT];
-        speeds = [0.8, 0.45, 0.5, 0.45, 0.5, 0];
+        speeds = [0.8, 0.45, 0.5, 0.45, 0.5, 0.7];
       }
     } else if (ship) {
       // Comes in from the left, level with the dot; docks on it, turns in the water and leaves to the left
       line(-90, cy, cx, cy); marks.push(len);
       marks.push(len);                                   // docked
-      arc(cx, cy + 18, 18, 18, -PI / 2, PI / 2);         // turns round
-      marks.push(len);
-      line(cx, cy + 36, -90, cy + 36); marks.push(len);  // and leaves to the left
-      times = [0, 900, 1500, 2100, 3000]; speeds = [0.45, 0, 0, 0.2, 0.2];
+      line(cx, cy, -90, cy); marks.push(len);            // and back out to the left, the way it came in
+      times = [0, 900, 1500, 2600]; speeds = [0.45, 0, 0, 0.5];
     } else if (hit) {
       // A train pulls in from the left and stops at the station, then goes on to the right
       line(-170, cy, cx, cy); marks.push(len);
@@ -2885,6 +2884,22 @@ function playApproach(km, hit, kind, destOnly, rank) {
   };
   // The sea under a ship: rows of short crests rolling to the left, each row a little out of step,
   // fading out towards the edge like the water itself
+  // Seabed: coral and swaying seaweed, drawn near the bottom of the disc
+  const REEF = [[-120, 120, 'c'], [-96, 132, 'w'], [-40, 150, 'c'], [-18, 140, 'w'], [30, 156, 'c'], [60, 130, 'w'], [96, 146, 'c'], [-70, 165, 'w'], [120, 110, 'w'], [-130, 100, 'c']];
+  const reef = t => {
+    ctx.lineCap = 'round';
+    REEF.forEach(([dx, dy, k], i) => {
+      const x = cx + dx, y = cy + dy;
+      if (k === 'c') {
+        ctx.strokeStyle = i % 2 ? '#e8745a' : '#ffa07a'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 14); ctx.moveTo(x, y - 8); ctx.lineTo(x - 7, y - 16); ctx.moveTo(x, y - 9); ctx.lineTo(x + 6, y - 17); ctx.moveTo(x - 1, y - 14); ctx.lineTo(x - 4, y - 22); ctx.stroke();
+      } else {
+        const sway = Math.sin(t / 900 + i * 1.3) * 5;
+        ctx.strokeStyle = i % 2 ? '#3fae73' : '#2f8f5b'; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + sway, y - 12, x + sway * 1.4, y - 22); ctx.quadraticCurveTo(x + sway * 0.4, y - 30, x + sway * 1.8, y - 38); ctx.stroke();
+      }
+    });
+  };
   const waves = t => {
     ctx.lineWidth = 1.6; ctx.lineCap = 'round';
     for (let row = 0; row < 13; row++) {
@@ -2936,7 +2951,7 @@ function playApproach(km, hit, kind, destOnly, rank) {
     // Ground: a soft disc of land around the destination (a blue one for water)
     const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 200); g.addColorStop(0, ship ? '#23647a' : C.land); g.addColorStop(1, ship ? 'rgba(35,100,122,0)' : 'rgba(61,107,72,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
-    if (ship) waves(t);
+    if (ship) { waves(t); reef(t); }
     if (train) track();
     const onApproach = hit && t > T_IN + T_ORBIT;
     if (plane && hit) runway(Math.min(1, Math.max(0, (t - T_IN - T_ORBIT * 0.7) / 350)));
@@ -2948,7 +2963,7 @@ function playApproach(km, hit, kind, destOnly, rank) {
     ctx.fillStyle = hit ? C.ok : C.lime; ctx.beginPath(); ctx.arc(cx, cy, onApproach && plane ? 0 : 5, 0, 2 * Math.PI); ctx.fill();
     if (!onApproach) { ctx.strokeStyle = hit ? C.ok : C.lime; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(cx, cy, pulse, 0, 2 * Math.PI); ctx.stroke(); }
     // The craft, pointing the way it is moving, with its smoke behind it
-    const [x, y, ang, alt] = where(t);
+    const [x0, y0, ang, alt] = where(t), x = Math.round(x0 / PIX) * PIX, y = Math.round(y0 / PIX) * PIX;   // whole pixels
     const sc = drawCraft(x, y, ang, alt, ship ? C.gold : train ? '#f1ead8' : C.lime, t);
     smoke(x, y, ang, sc, dt, alt);
     // Words, and the tilt into the landing view
@@ -3132,11 +3147,12 @@ function renderGlide(over, won) {
     glideFor = puzzle;
     const wait = { next: () => renderGlide(over, won) }; glideTimer = wait;
     $('.glide').classList.remove('still'); $('#gl-note').textContent = '';
-    craft.style.transition = 'transform 1.1s cubic-bezier(.5,0,.8,.6)'; craft.style.transform = 'translate(650px,18px) rotate(-9deg)';
+    const out = { plane: 'translate(650px,18px) rotate(-9deg)', boat: 'translate(-90px,54px) rotate(0deg)', train: 'translate(650px,57px) rotate(0deg)' }[game.kind];
+    craft.style.transition = 'transform 1.1s steps(70, end)'; craft.style.transform = out;
     wait.id = setTimeout(() => {
-      craft.style.transition = 'none'; craft.style.transform = 'translate(-40px,18px) rotate(0deg)';
+      craft.style.transition = 'none'; craft.style.transform = `translate(-40px,${{ plane: 18, boat: 54, train: 57 }[game.kind]}px) rotate(0deg)`;
       craft.getBoundingClientRect();   // apply the jump before the next move is animated
-      craft.style.transition = '';
+      craft.style.transition = 'transform 1.1s steps(70, end)';
       glideTimer = null; wait.next();
     }, 1150);
     return;
@@ -3147,7 +3163,7 @@ function renderGlide(over, won) {
   if (!glideSmoke.raf && !reduceMotionGame) glideSmoke.raf = requestAnimationFrame(smokeFrame);
   $('#gl-ground').toggleAttribute('hidden', kind === 'boat');
   $('#gl-water').toggleAttribute('hidden', kind !== 'boat'); $('#gl-waves').toggleAttribute('hidden', kind !== 'boat');
-  $('#gl-path').toggleAttribute('hidden', kind !== 'plane'); $('#gl-rails').toggleAttribute('hidden', kind !== 'train');
+  $('#gl-path').toggleAttribute('hidden', kind !== 'plane'); $('#gl-rails').toggleAttribute('hidden', kind !== 'train'); $('#gl-tunnels').toggleAttribute('hidden', kind !== 'train'); $('#gl-reef').toggleAttribute('hidden', kind !== 'boat');
   /* How far along: how close the best guess so far is to the answer, on the same scale as the
      circling animation (0 for 20,000 km away, 1 for the right place). Without a guess it starts
      at the far left; with the right destination but the wrong size it waits just short of the runway. */

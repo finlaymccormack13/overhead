@@ -181,6 +181,7 @@ html.mapfull{overflow:hidden}
 #map{width:100%;height:auto;display:block;background:transparent;border-radius:12px;touch-action:none;cursor:grab;position:relative}
 .mapwrap{position:relative;border-radius:12px;overflow:hidden;background:#2b302d}
 .mapbase,.mapplanes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.mapwrap canvas{image-rendering:pixelated;image-rendering:crisp-edges}
 .mapwrap .hoverlabel{position:absolute;pointer-events:none;color:#fff;font:600 12px var(--mono);white-space:nowrap;transform:translateY(-100%);text-shadow:0 0 3px #0d1a2b,0 0 3px #0d1a2b,0 0 2px #0d1a2b}
 #map .land{fill:#3f6b4b;stroke:#5f8f6b;stroke-width:.5;vector-effect:non-scaling-stroke}
 #map .borders{fill:none;stroke:#5f8f6b;stroke-width:.6;stroke-dasharray:2 2;vector-effect:non-scaling-stroke;pointer-events:none}
@@ -315,7 +316,7 @@ html.mapfull{overflow:hidden}
         <p class="small">This is the journey only. Making a thing often emits far more than moving it, so the greenest parcel is the one you didn’t need.</p>
       </div>
       <div class="tool tool-map">
-        <iframe src="./?embed=shipping" title="Map comparing goods sent by air, by lorry across Europe and within the UK" loading="lazy"></iframe>
+        <iframe src="./?embed=shipping" title="Map comparing goods sent by air, by lorry across Europe and domestically" loading="lazy"></iframe>
         <div class="tripbars" style="margin-inline:4px"><div class="worst"><span>Flown from Shenzhen</span><i style="width:100%"></i><b>8.6 kg CO₂</b></div><div><span>Lorry from Istanbul</span><i style="width:3.500%"></i><b>0.30 kg CO₂</b></div><div><span>Ship from Shenzhen</span><i style="width:3.500%"></i><b>0.30 kg CO₂</b></div><div><span>Lorry from Milan</span><i style="width:1.600%"></i><b>0.13 kg CO₂</b></div><div class="best"><span>Within the UK</span><i style="width:.400%"></i><b>0.03 kg CO₂</b></div></div>
         <p class="small">CO₂ from bringing a 1 kg parcel to the UK. The cargo planes are the real ones in the air now; the lorries are examples on main roads, as nobody publishes where real ones are. Per tonne-km, from the <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026" target="_blank" rel="noopener">UK government’s 2026 figures</a>: long-haul air freight 0.899 kg (counting contrails), average lorry 0.104, container ship 0.016. Distances: 9,600 km by air and 18,400 km by sea from Shenzhen, 2,900 km by road from Istanbul and 1,300 km from Milan. The van to your door is left out.</p>
       </div>
@@ -534,7 +535,9 @@ html.mapfull{overflow:hidden}
 #view-play{padding-block:28px;background:var(--g);color:var(--lime)}
 #view-play h2{color:#fff}#view-play :focus-visible{outline-color:var(--plum)}#view-play .ghost{background:transparent;color:var(--lime);border-color:#6f9a7b}#view-play .small{color:#b7d3be}
 #view-play button.primary{background:var(--plum);border-color:var(--plum);color:#fff}
-.glide{margin:0 0 12px}.glide svg{display:block;width:100%;height:auto;max-height:110px}
+.glide{margin:0 0 12px;width:100vw;position:relative;left:50%;transform:translateX(-50%)}.glide svg{display:block;width:100%;height:auto}
+@keyframes glsway{from{transform:skewX(-6deg)}to{transform:skewX(6deg)}}
+.gl-weed{animation:glsway 2.6s ease-in-out infinite alternate}
 #gl-craft{transition:transform 1.6s cubic-bezier(.45,0,.3,1)}
 /* While it waits for the next guess the plane floats up and down on the air, nose lifting as it
    climbs; it stops once it has landed or gone round. The ship rides the swell, docked or not. */
@@ -637,7 +640,9 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
       <g id="gl-rails" hidden><path d="M0,62.5 H600M0,65.5 H600" stroke="#8a7a5a" stroke-width="1.2"/><path d="M0,64 H600" stroke="#8a7a5a" stroke-width="2" stroke-dasharray="1.5 5"/></g>
       <path id="gl-path" d="M30,21 L444,60" stroke="rgba(220,252,228,.28)" stroke-width="1" stroke-dasharray="3 5" fill="none"/>
       <g id="gl-craft"><g id="gl-smoke" fill="#c9d6cc"></g><g id="gl-bob"></g></g>
+      <g id="gl-reef" hidden><g class="gl-weed" style="transform-origin:300px 76px"><path d="M108,76 q-4,-8 0,-14 t0,-14" stroke="#2f8f5b" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M114,76 q5,-7 0,-13" stroke="#3fae73" stroke-width="2" fill="none" stroke-linecap="round"/></g><g class="gl-weed" style="transform-origin:330px 76px;animation-delay:-1.4s"><path d="M330,76 q5,-9 0,-16 t0,-12" stroke="#2f8f5b" stroke-width="2.4" fill="none" stroke-linecap="round"/></g><g class="gl-weed" style="transform-origin:520px 76px;animation-delay:-2.2s"><path d="M520,76 q-5,-10 0,-18" stroke="#3fae73" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M526,76 q4,-7 0,-12" stroke="#2f8f5b" stroke-width="2" fill="none" stroke-linecap="round"/></g><g fill="#ff7a5c"><rect x="176" y="66" width="2" height="10"/><rect x="172" y="68" width="5" height="2"/><rect x="173" y="62" width="2" height="5"/><rect x="180" y="63" width="2" height="6"/></g><g fill="#ffa07a"><rect x="400" y="68" width="2" height="8"/><rect x="396" y="66" width="5" height="2"/><rect x="398" y="62" width="2" height="5"/><rect x="404" y="64" width="2" height="5"/></g><g fill="#e8745a"><rect x="60" y="67" width="2" height="9"/><rect x="56" y="70" width="5" height="2"/><rect x="62" y="64" width="2" height="5"/></g></g>
       <g id="gl-waves" clip-path="url(#gl-clip)" hidden><path class="gl-w3" d="M0,63 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 V80 H0Z" fill="#1a4a5a"/></g>
+      <g id="gl-tunnels" hidden><path d="M-2,76 V46 Q-2,40 4,40 H24 Q30,40 30,46 V76Z" fill="#1d2320" stroke="#8a7a5a" stroke-width="1.5"/><path d="M576,76 V46 Q576,40 582,40 H602 Q602,40 602,46 V76Z" fill="#1d2320" stroke="#8a7a5a" stroke-width="1.5"/></g>
       <text id="gl-note" x="300" y="13" text-anchor="middle"></text>
     </svg></div>
     <ol class="facts" id="game-facts" aria-live="polite"></ol>
