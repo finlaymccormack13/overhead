@@ -696,6 +696,67 @@ function fitFrame() {
    painted on a canvas of their own under the traffic, as there can be thousands; names go to the most
    important first, wherever they fit without covering another name, an airport's included. */
 let STATIONS = [], airBoxes = [];
+/* There are tens of thousands of stations once the timetables have loaded, far too many to put
+   through the projection on every frame. They are filed once into one-degree cells, and a frame
+   walks only the cells the window covers. Everything else is never looked at. */
+let stationCells = null;
+const cellKey = (lon, lat) => (Math.floor(lon) + 180) * 181 + (Math.floor(lat) + 90);
+/* The timetables name every halt, so a city's main station and a village platform arrive as
+   equals. Nothing in the data ranks them, but their names do: a Hauptbahnhof, a Centraal or a
+   Termini is the one worth naming first, and an entry that is just a place plus the word for
+   "station" is the one to drop when the map is busy. The labeller takes them in this order and
+   keeps the first that fits, so the big ones win the space. */
+const MAIN_STATION = /hauptbahnhof|\bhbf\b|centraal|\bcentrale?\b|termini|\bhlavní\b|\bgł[oó]wny\b|grand central|penn station|\bst[ -]pancras|\bhauptbf\b/i;
+const MINOR_STATION = /(,\s*)?(bahnhof|bahnhof\s*\/\s*zob|\bbf\b|\bbft\b|haltepunkt|\bhp\b|\bzob\b|halt|stop)\s*$/i;
+function stationRank(name) {
+  if (MAIN_STATION.test(name)) return 3;
+  if (MINOR_STATION.test(name)) return 0;
+  return name.includes(',') || name.includes('(') ? 1 : 2;
+}
+function indexStations() {
+  stationCells = new Map();
+  for (const o of STATIONS) if (o._r === undefined) o._r = stationRank(o.name);
+  const ranked = STATIONS.slice().sort((a, b) => b._r - a._r);
+  for (const o of ranked) {
+    const k = cellKey(o.lon, o.lat);
+    const a = stationCells.get(k); a ? a.push(o) : stationCells.set(k, [o]);
+  }
+}
+/* The window as a box of longitude and latitude, a degree wider all round. Null means "too much
+   of the world to be worth narrowing down", and the caller falls back to the whole list. */
+function viewLonLat(cw, ch, s, t) {
+  if (mode === 'globe') {
+    const vc = viewCircle(); if (!vc) return null;
+    const [clon, clat] = vc.c, rd = vc.r * 180 / Math.PI + 1;
+    if (rd > 25) return null;
+    const lat0 = clat - rd, lat1 = clat + rd;
+    const cos = Math.cos(Math.min(89, Math.max(Math.abs(lat0), Math.abs(lat1))) * Math.PI / 180);
+    const w = rd / Math.max(0.05, cos);
+    return w > 40 ? null : { lon0: clon - w, lon1: clon + w, lat0, lat1 };
+  }
+  if (!projection.invert) return null;
+  const un = (sx, sy) => projection.invert([(sx / s - t.x) / t.k, (sy / s - t.y) / t.k]);
+  const pts = [];
+  for (const [x, y] of [[0, 0], [cw, 0], [0, ch], [cw, ch], [cw / 2, 0], [cw / 2, ch], [0, ch / 2], [cw, ch / 2]]) {
+    const q = un(x, y); if (q && isFinite(q[0]) && isFinite(q[1])) pts.push(q);
+  }
+  if (pts.length < 4) return null;
+  let lon0 = 180, lon1 = -180, lat0 = 90, lat1 = -90;
+  for (const [lo, la] of pts) { if (lo < lon0) lon0 = lo; if (lo > lon1) lon1 = lo; if (la < lat0) lat0 = la; if (la > lat1) lat1 = la; }
+  if (lon1 - lon0 > 40 || lat1 - lat0 > 40) return null;
+  return { lon0: lon0 - 1, lon1: lon1 + 1, lat0: lat0 - 1, lat1: lat1 + 1 };
+}
+function stationsNear(cw, ch, s, t) {
+  const box = viewLonLat(cw, ch, s, t);
+  if (!box || !stationCells) return STATIONS;
+  const out = [];
+  for (let lo = Math.floor(box.lon0); lo <= Math.floor(box.lon1); lo++)
+    for (let la = Math.floor(box.lat0); la <= Math.floor(box.lat1); la++) {
+      const a = stationCells.get(cellKey(((lo + 180) % 360 + 360) % 360 - 180, Math.max(-90, Math.min(89, la))));
+      if (a) out.push(...a);
+    }
+  return out;
+}
 const placesCanvas = document.createElement('canvas');
 /* Names stay sharp: the map itself is pixel art at half resolution, but text drawn that way is
    unreadable, so this layer is full resolution and is not run through the pixel filter. */
@@ -750,9 +811,10 @@ function drawPlaces() {
     layers.push({ cell: (zl >= allFrom ? 3 : gapPx) * dpr, namesOk: zl >= namesFrom, pts }); looks.push(look);
   };
   if (shown.cruise || shown.ships && LANES) layer(portsShown(), PLACE_LOOK.port, 1.5, 2.2, 14, 12);
-  // Station names only from 40x zoom, and every station dot only from 60x: zoomed out the names and the dense dots were slowing every move
-  // Stations only once the map is zoomed in past nearly all of Europe
-  if (shown.trains) { if (!gesturing && !spinning && zl >= 8) layer(STATIONS, PLACE_LOOK.station, 5, 40, 22, 60); if (zl > 4) loadStations(); }
+  /* Stations are a close-up thing: dots from 25x, names from 40x, every last one from 60x. They
+     are drawn while the map is moving as well as still, so they stay stuck to the ground. Only
+     the ones the window covers are even considered (see stationsNear). */
+  if (shown.trains) { if (zl >= 25) layer(stationsNear(cw, ch, s, t), PLACE_LOOK.station, 25, 60, 44, 300); if (zl > 12) loadStations(); }
   submitPlaces({ req: { dpr, cw, ch, size, fam: placeFam, zl, boxes, layers }, cw, ch, size, zl, dpr, looks, r: (zl < 6 ? 1.7 : zl < 20 ? 2.3 : 3) * dpr });
 }
 function submitPlaces(job) {
@@ -814,6 +876,7 @@ async function loadStations() {
   const d = await fetch('data/trains/stations.json?v=' + encodeURIComponent(TRAIN_IDX.generated)).then(r => r.ok ? r.json() : null).catch(() => null);
   if (!d) return;
   STATIONS = d.stations.map(([x, y, name]) => ({ lon: x / 1000, lat: y / 1000, name: tidyStation(name) })).concat(STATIONS.filter(o => !TRAIN_IDX.countries[o.iso]));
+  indexStations();
   drawPlaces();
 }
 
@@ -1966,6 +2029,7 @@ async function loadRails() {
   }
   NET = net;
   STATIONS = Object.entries(TRAIN_EST.countries).flatMap(([iso, v]) => (v.s || []).map(([x, y, name]) => ({ lon: x / 100, lat: y / 100, name, iso })));
+  indexStations();
   drawCanvas(); drawPlaces();
 }
 // Fetched the first time trains are ticked on
@@ -3716,43 +3780,6 @@ const JET_ROUTES = [
     };
     sel.onchange = () => { draw(); track('start/private-jet'); };
     if (window.M) draw(); else addEventListener('load', draw);
-  }
-}
-
-/* ---------- The good-news strip ----------
-   Things that have gone right, on the Start page. These are checked by hand rather than pulled
-   from a feed: a feed would break quietly and start showing nothing, and the point of the strip
-   is that it is always carrying something. Each line is a durable fact with a source, not a
-   headline that will look silly in a year. To add one, add it here; the strip copies itself so
-   the scroll has no seam. Last checked: December 2026. */
-const GOOD_NEWS = [
-  { n: 'The ozone hole is closing', t: 'on track to be back to 1980 levels by about 2040, after one treaty', u: 'https://wmo.int/news/media-centre/ozone-layer-recovery-track-helping-avoid-global-warming-05degc' },
-  { n: 'Clean beat coal', t: 'clean power outgenerated coal worldwide for the first time, in the first half of 2025', u: 'https://ember-energy.org/latest-insights/highlights-of-the-global-energy-transition-in-2025/' },
-  { n: 'Solar keeps doubling', t: 'world solar capacity has roughly doubled every three years for thirty years', u: 'https://ember-energy.org/latest-insights/highlights-of-the-global-energy-transition-in-2025/' },
-  { n: 'Fifteen times more', t: 'electric car sales have gone from 1.2 million to 17.5 million a year since 2017', u: 'https://ember-energy.org/latest-insights/highlights-of-the-global-energy-transition-in-2025/' },
-  { n: 'Britain burned its last coal', t: 'first G7 country to take coal off its grid, after 142 years', u: 'https://www.euronews.com/2024/10/01/how-the-uk-phased-out-coal-in-12-years-by-nudging-mines-to-close-and-boosting-renewables' },
-  { n: 'Tipping points work both ways', t: 'the same scientists who track the bad ones track the good ones', u: 'https://global-tipping-points.org/' },
-  { n: 'More good news', t: 'The Daily Climate keeps a page of it', u: 'https://www.dailyclimate.org/Good-News' },
-  { n: 'And more', t: 'Happy Eco News, weekly', u: 'https://happyeconews.com/' },
-  { n: 'And more', t: 'Ecologi\u2019s latest good news', u: 'https://ecologi.com/articles/category/latest-good-news' },
-];
-{
-  const rail = $('#tickrail');
-  if (rail) {
-    const one = GOOD_NEWS.map(g =>
-      `<a href="${g.u}" target="_blank" rel="noopener"><span class="tk">${esc(g.n)}</span><span>${esc(g.t)}</span></a>`).join('');
-    rail.innerHTML = one + one;   // the second copy is what makes the loop seamless
-    rail.style.animationDuration = Math.max(40, GOOD_NEWS.length * 8) + 's';
-    /* Content that moves on its own has to be stoppable, so there is a button. Hovering does not
-       stop it: people move the mouse across the page without meaning to hold anything still. */
-    const hold = $('#tick-pause');
-    if (hold) hold.onclick = () => {
-      const on = hold.getAttribute('aria-pressed') !== 'true';
-      hold.setAttribute('aria-pressed', String(on));
-      hold.textContent = on ? 'Play' : 'Pause';
-      hold.title = on ? 'Let the news move again' : 'Stop the news moving';
-      hold.closest('.tickwrap').classList.toggle('held', on);
-    };
   }
 }
 

@@ -257,13 +257,6 @@ html.mapfull{overflow:hidden}
     <p class="lede">Climate apathy: most people care, and most of us have quietly decided it’s out of our hands. This project is about why that feeling has arisen, why it’s not right, and what one person can <em class="emph">actually</em> do: in how you travel, shop and eat, and above all in getting the people with power to act.</p>
   </div></div>
 
-  <!-- A strip of things that have gone right, so the page does not open on despair alone.
-       The items are written into js/app.js (GOOD_NEWS) and checked by hand. -->
-  <aside class="tickwrap" aria-labelledby="tickhead">
-    <p class="tickhead" id="tickhead">Good News!<button type="button" id="tick-pause" aria-pressed="false" title="Stop the news moving">Pause</button></p>
-    <div class="ticker" id="ticker"><div class="tickrail" id="tickrail"></div></div>
-  </aside>
-
   <div class="wrap story">
     <article class="sec">
       <div class="txt">
@@ -648,29 +641,6 @@ html.mapfull{overflow:hidden}
 #sources.landed,#cars-h.landed{animation:landed 1.1s ease-out}
 @keyframes landed{0%{color:var(--gold)}60%{color:var(--gold)}100%{color:inherit}}
 @media (prefers-reduced-motion: reduce){#sources.landed,#cars-h.landed{animation:none}}
-/* The good-news strip: one long rail of items sliding left, with a second copy behind it so the
-   loop has no seam. It stops when you point at it, and with reduced motion it simply sits still. */
-.tickwrap{margin:0 0 4px}
-.tickhead{display:flex;align-items:center;gap:10px;width:max-content;margin:0 0 -1px 18px;
-  padding:4px 12px;background:#2b5538;border:1px solid #2b5538;border-bottom:0;
-  font:400 15px/1.4 var(--display);font-synthesis:none;color:var(--lime)}
-.tickhead button{min-height:0;padding:2px 8px;font-size:11px;font-family:var(--mono);
-  background:#17311f;color:var(--lime);border:1px solid #3f7a52;cursor:pointer}
-.ticker{overflow:hidden;background:#17311f;border-block:1px solid #2b5538;padding:9px 0;
-  -webkit-mask:linear-gradient(90deg,#0000,#000 40px,#000 calc(100% - 40px),#0000);
-  mask:linear-gradient(90deg,#0000,#000 40px,#000 calc(100% - 40px),#0000)}
-.tickrail{display:flex;gap:0;width:max-content;animation:tick 70s linear infinite}
-.ticker:focus-within .tickrail,.tickwrap.held .tickrail{animation-play-state:paused}
-@keyframes tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-.tickrail a{display:inline-flex;align-items:center;gap:8px;padding:0 26px;white-space:nowrap;
-  font-size:13.5px;color:var(--lime);text-decoration:none;border-right:1px solid #2b5538}
-.tickrail a:hover,.tickrail a:focus-visible{text-decoration:underline}
-.tickrail .tk{color:var(--gold);font-weight:700}
-@media (prefers-reduced-motion: reduce){
-  .tickrail{animation:none;width:auto;flex-wrap:wrap;gap:4px 0}
-  .tickrail a{white-space:normal}
-  .tickrail a:nth-child(n+8){display:none}
-}
 /* The maths behind a figure: shown on request rather than always, so the panel reads as a
    statement with its working available, not as a wall of method. */
 /* Footer navigation: the pages people look up rather than read through */
@@ -706,6 +676,7 @@ html.mapfull{overflow:hidden}
 .actstep fieldset legend{padding:0}
 .actstep fieldset legend h4{margin:0 0 4px;font-size:19px}
 .erroring input,.erroring textarea{border-color:var(--coral)!important;border-width:2px!important}
+.vhide{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .skiplink{position:absolute;left:-9999px;top:0;z-index:100;background:var(--gold);color:#13251a;
   font-weight:700;padding:12px 18px;text-decoration:none}
 .skiplink:focus{left:0}
@@ -789,7 +760,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 .opts mark{background:none;color:inherit;font-weight:700;text-decoration:underline}
 .reveal{margin-top:12px}
 </style>
-<section id="view-play" data-view="play" hidden>
+<section id="view-play" data-view="play" hidden><h1 class="vhide">Daily game</h1>
   <div class="wrap">
     <h2 id="game-title">Where did this flight go, and what flew it?</h2>
     <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="hard-toggle" class="ghost" aria-pressed="false" title="Easy mode names every airport, port and station on the guess map; hard mode leaves it blank">Easy mode</button><button id="daily-puzzle" class="ghost">Today's game</button><button id="new-puzzle" class="ghost">New practice game</button></span></div>
@@ -888,7 +859,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 .ap-skip{margin:0;font-size:13px;color:#9fbfa8}
 </style>
 
-<section id="view-act" data-view="act" hidden>
+<section id="view-act" data-view="act" hidden><h1 class="vhide">Write to your MP</h1>
   <div class="wrap">
     <h2>Turn worry into one letter to your MP</h2>
     <p style="max-width:70ch">Below is a list of small policies that would cut emissions. Say yes or no to whether each should be raised in Parliament, and the ones you say yes to become your notes for a letter, which you can email to your MP from here. There is no template to copy: MPs respond to constituents, and a message in your own words counts for far more.</p>
@@ -986,7 +957,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 code{background:var(--card);padding:2px 6px;border-radius:4px}
 ol li{margin-bottom:6px}
 </style>
-<section id="view-contact" data-view="contact" hidden>
+<section id="view-contact" data-view="contact" hidden><h1 class="vhide">Contact us</h1>
   <div class="wrap contactwrap">
     <div>
       <h2>Contact us</h2>
@@ -1043,7 +1014,7 @@ ol li{margin-bottom:6px}
 #heard .x{position:absolute;top:8px;right:8px;min-height:32px;width:32px;padding:0;border-radius:50%;background:transparent;font-size:18px}
 </style>
 
-<section id="view-privacy" data-view="privacy" hidden>
+<section id="view-privacy" data-view="privacy" hidden><h1 class="vhide">Privacy</h1>
   <div class="wrap privacy">
     <h2>Privacy</h2>
     <p class="small">Last updated 15 December 2026.</p>
@@ -1115,7 +1086,7 @@ ol li{margin-bottom:6px}
 </style>
 
 
-<section id="view-climate" data-view="climate" hidden>
+<section id="view-climate" data-view="climate" hidden><h1 class="vhide">Information</h1>
   <div class="wrap">
     <h2>What is actually happening</h2>
     <p style="font-size:19px;max-width:62ch;margin:0 0 10px;color:#fff"> What does <em>The Science</em> say?</p>
@@ -1233,7 +1204,7 @@ ol li{margin-bottom:6px}
   </div>
 </section>
 
-<section id="view-about" data-view="about" hidden>
+<section id="view-about" data-view="about" hidden><h1 class="vhide">About this project</h1>
   <div class="wrap">
     <h2>About this project</h2>
     <p style="font-size:19px;max-width:60ch;margin:0 0 10px;color:#fff">People care about climate change. Many feel nothing they do makes a difference.</p>

@@ -10,6 +10,12 @@
     { "name": "Celebrity Ascent", "line": "Celebrity Cruises", "slug": "celebrityascent", "pax": 3260, "paxSource": "https://www.affordabletours.com/cruises/s/159325261204" },
     { "name": "MSC Preziosa", "line": "MSC Cruises", "slug": "mscpreziosa", "pax": 4345, "paxSource": "https://www.travelagewest.com/Cruise/MSC-Cruises/MSC-Preziosa/Cruise-p61281601" },
     { "name": "MSC Seaview", "line": "MSC Cruises", "slug": "mscseaview", "pax": 4052, "paxSource": "https://cruiseweb.com/cruise-lines/msc-cruises/ship-msc-seaview/7-nights-south-caribbean-1" },
-    { "name": "MSC World Europa", "line": "MSC Cruises", "slug": "mscworldeuropa", "pax": 6762, "paxSource": "https://www.travelweekly.com/Cruise/MSC-Cruises/MSC-World-Europa" }
+    { "name": "MSC World Europa", "line": "MSC Cruises", "slug": "mscworldeuropa", "pax": 6762, "paxSource": "https://www.travelweekly.com/Cruise/MSC-Cruises/MSC-World-Europa" },
+    { "name": "Icon of the Seas", "line": "Royal Caribbean International", "slug": "iconoftheseas", "pax": 5610, "paxSource": "https://en.wikipedia.org/wiki/List_of_largest_cruise_ships" },
+    { "name": "Ovation of the Seas", "line": "Royal Caribbean International", "slug": "ovationoftheseas", "pax": 4180, "paxSource": "https://en.wikipedia.org/wiki/List_of_largest_cruise_ships" },
+    { "name": "Spectrum of the Seas", "line": "Royal Caribbean International", "slug": "spectrumoftheseas", "pax": 4246, "paxSource": "https://en.wikipedia.org/wiki/List_of_largest_cruise_ships" },
+    { "name": "Majestic Princess", "line": "Princess Cruises", "slug": "majesticprincess", "pax": 3560, "paxSource": "https://en.wikipedia.org/wiki/List_of_largest_cruise_ships" },
+    { "name": "Norwegian Bliss", "line": "Norwegian Cruise Line", "slug": "norwegianbliss", "pax": 4004, "paxSource": "https://en.wikipedia.org/wiki/List_of_largest_cruise_ships" },
+    { "name": "AIDAnova", "line": "AIDA Cruises", "slug": "aidanova", "pax": 5252, "paxSource": "https://en.wikipedia.org/wiki/List_of_largest_cruise_ships" }
   ]
 }
