@@ -546,7 +546,7 @@ html.mapfull{overflow:hidden}
         <div class="seg" role="group" aria-label="Map projection" hidden>
           <button id="p-ee" aria-pressed="false">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="true">3D globe</button>
         </div>
-        <div class="seg" id="freight-seg" role="group" aria-label="How the goods travel" hidden><button data-way="air" aria-pressed="true">By air</button><button data-way="road" aria-pressed="false">By land</button><button data-way="home" aria-pressed="false">Within the UK</button></div><span class="small" id="freight-note" style="color:#b4c4ba" hidden></span>
+        <div class="seg" id="freight-seg" role="group" aria-label="How the goods travel" hidden><button data-way="air" aria-pressed="true">By air</button><button data-way="road" aria-pressed="false">By land</button><button data-way="rail" aria-pressed="false">By rail</button><button data-way="home" aria-pressed="false">Within the UK</button></div><span class="small" id="freight-note" style="color:#b4c4ba" hidden></span>
         <div class="mapkey" role="group" aria-label="What the map shows">
           <div class="keygroup" role="group" aria-labelledby="kg-planes">
             <span class="chipgroup" id="kg-planes">Planes:</span>
@@ -555,8 +555,8 @@ html.mapfull{overflow:hidden}
             <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private</button>
           </div>
           <div class="keygroup" role="group" aria-labelledby="kg-road">
-            <span class="chipgroup" id="kg-road">Roads:</span>
-            <button class="chip" data-cat="road" aria-pressed="true" title="Example lorries on main roads: nobody publishes where real lorries are"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#ffb27a"></span>Lorries (examples)</button>
+            <span class="chipgroup" id="kg-road">Freight on land:</span>
+            <button class="chip" data-cat="road" aria-pressed="true" title="Example lorries on main roads: nobody publishes where real lorries are"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#ffb27a"></span>Lorries (examples)</button><button class="chip" data-cat="rail" aria-pressed="false" title="Example goods trains on the same freight corridors: operators do not publish live freight positions"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#b8e986"></span>Goods trains (examples)</button>
           </div>
           <div class="keygroup" role="group" aria-labelledby="kg-trains" id="kg-trains-box">
             <span class="chipgroup" id="kg-trains">Trains:</span>
@@ -1059,7 +1059,7 @@ ol li{margin-bottom:6px}
       <div><h4 style="margin:0 0 6px">Ask for a rule</h4><p class="small">Cheap charging and cheap trains are policy, not willpower. <a href="#act">Write to your MP</a>.</p></div>
     </div>
 
-    <p class="small" style="margin-top:22px;color:var(--mute)">Figures checked against the ICCT's July 2025 life-cycle study in December 2026.</p>
+    <p class="small" style="margin-top:22px;color:var(--mute)">Figures checked against the ICCT's July 2025 life-cycle study in December 2026. <a href="#sources">Every source on the site, in one list</a>.</p>
   </div>
 </section>
 
@@ -1138,7 +1138,7 @@ ol li{margin-bottom:6px}
       <div><h4 style="margin:0 0 6px">Ask for a rule</h4><p class="small">The <a href="#act">letter to your MP</a> takes about two minutes and names a specific policy.</p></div>
     </div>
 
-    <p class="small" style="margin-top:22px;color:var(--mute)">Figures on this page were last checked against their sources in December 2026. Where a source has been updated since, the source is right and this page is wrong: every claim above links to the original so you can check it.</p>
+    <p class="small" style="margin-top:22px;color:var(--mute)">Figures on this page were last checked against their sources in December 2026. Where a source has been updated since, the source is right and this page is wrong: every claim above links to the original so you can check it. <a href="#sources">Every source on the site, in one list</a>.</p>
   </div>
 </section>
 
@@ -1261,6 +1261,24 @@ ol li{margin-bottom:6px}
       <ul>
         <li><a href="https://petition.parliament.uk/petitions/700024" target="_blank" rel="noopener">Ban fossil fuel advertising and sponsorship</a>. UK Parliament petition (2024 to 2025), 110,519 signatures, with the <a href="https://www.parallelparliament.co.uk/petitions/700024/ban-fossil-fuel-advertising-and-sponsorship" target="_blank" rel="noopener">government’s response</a>.</li>
         <li><a href="https://www.ox.ac.uk/news/2025-07-08-expert-comment-would-ban-fossil-fuel-advertising-usher-new-era-corporate" target="_blank" rel="noopener">Would a ban on fossil fuel advertising usher in a new era of corporate responsibility?</a>. University of Oxford (2025). On the council bans in Sheffield and Edinburgh.</li>
+      </ul>
+      <h4>The science page</h4>
+      <ul>
+        <li><a href="https://wmo.int/news/media-centre/wmo-confirms-2025-was-one-of-warmest-years-record" target="_blank" rel="noopener">WMO confirms 2025 was one of the warmest years on record</a>. World Meteorological Organization, January 2026: the 1.44&deg;C figure and the 2023&ndash;2025 average, consolidated from eight datasets.</li>
+        <li><a href="https://climate.copernicus.eu/copernicus-2025-was-third-hottest-year-record" target="_blank" rel="noopener">Global Climate Highlights 2025</a>. Copernicus Climate Change Service: the eleven warmest years, and the ERA5 figures.</li>
+        <li>Friedlingstein, P. et al. (2026) <a href="https://essd.copernicus.org/articles/18/3211/2026/" target="_blank" rel="noopener">Global Carbon Budget 2025</a>. Earth System Science Data: the remaining budgets for 1.5, 1.7 and 2&deg;C, and record fossil CO&#8322; of 38.1 billion tonnes.</li>
+        <li>Lenton, T.M. et al. (eds, 2025) <a href="https://global-tipping-points.org/" target="_blank" rel="noopener">The Global Tipping Points Report 2025</a>. University of Exeter, 160 authors from 87 institutions: warm-water coral reefs as the first system to cross a tipping point, and the positive tipping points.</li>
+        <li>Lee, D.S. et al. (2021) <a href="https://doi.org/10.1016/j.atmosenv.2020.117834" target="_blank" rel="noopener">The contribution of global aviation to anthropogenic climate forcing for 2000 to 2018</a>. Atmospheric Environment: aviation&rsquo;s non-CO&#8322; effects and its share of radiative forcing.</li>
+        <li><a href="https://ourworldindata.org/global-aviation-emissions" target="_blank" rel="noopener">What share of global CO&#8322; emissions come from aviation?</a> Our World in Data: the 2.5% and 3.5% figures in context.</li>
+        <li><a href="https://www.imo.org/en/ourwork/environment/pages/fourth-imo-greenhouse-gas-study-2020.aspx" target="_blank" rel="noopener">Fourth IMO Greenhouse Gas Study</a>. International Maritime Organization: shipping&rsquo;s 1,056 million tonnes of CO&#8322; and 2.89% share.</li>
+        <li>Shearer, C., West, M., Caldeira, K. &amp; Davis, S.J. (2016) <a href="https://doi.org/10.1088/1748-9326/11/8/084011" target="_blank" rel="noopener">Quantifying expert consensus against the existence of a secret, large-scale atmospheric spraying program</a>. Environmental Research Letters: the chemtrails survey.</li>
+        <li><a href="https://wmo.int/news/media-centre/ozone-layer-recovery-track-helping-avoid-global-warming-05degc" target="_blank" rel="noopener">Ozone layer recovery is on track</a>. WMO and UNEP: recovery to 1980 levels by about 2040, 2045 in the Arctic and 2066 in the Antarctic.</li>
+        <li><a href="https://ember-energy.org/latest-insights/highlights-of-the-global-energy-transition-in-2025/" target="_blank" rel="noopener">Highlights of the global energy transition in 2025</a>. Ember: clean power passing coal, solar&rsquo;s doubling, and electric car sales.</li>
+      </ul>
+      <h4>Cars</h4>
+      <ul>
+        <li><a href="https://theicct.org/pr-electric-cars-getting-cleaner-faster/" target="_blank" rel="noopener">Electric cars are the cleanest &mdash; and getting cleaner faster than expected</a>. International Council on Clean Transportation, July 2025: 73% lower life-cycle emissions, the 40% manufacturing premium, and the 17,000 km break-even.</li>
+        <li><a href="https://www.gov.uk/government/statistics/national-travel-survey-2025/nts-2025-mode-share-and-multi-modal-trips" target="_blank" rel="noopener">National Travel Survey 2025: mode share and multi-modal trips</a>. Department for Transport: how short most trips are, and what people use for them.</li>
       </ul>
       <h4>Map and game data</h4>
       <ul>

@@ -6,7 +6,7 @@ const fmt = (n, d = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: d, 
 // A figure described as "at least" is rounded down, never up
 const atLeastFmt = (n, d = 1) => fmt(Math.floor(n * 10 ** d + 1e-9) / 10 ** d, d);
 const timesFmt = n => atLeastFmt(n, n < 10 ? 1 : 0);
-const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', ships: '#5fd3c4', trains: '#c4a7ff', road: '#ffb27a', home: '#7fe0a0', other: '#8aa894' };
+const CAT_COLOUR = { airline: '#dcfce4', cargo: '#8fd3ff', private: '#ff5c72', cruise: '#ffd166', ships: '#5fd3c4', trains: '#c4a7ff', road: '#ffb27a', home: '#7fe0a0', rail: '#b8e986', other: '#8aa894' };
 const CAT_NAME = { airline: 'Passenger plane', cargo: 'Cargo plane', private: 'Private plane', cruise: 'Cruise ship', other: 'Unidentified aircraft' };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -498,7 +498,7 @@ function tracer(t, near) {
   };
 }
 function drawNet(c, t, px) {
-  if (!NET.length || !(shown.trains || shown.road || shown.home)) return;
+  if (!NET.length || !(shown.trains || shown.road || shown.home || shown.rail)) return;
   const zl = zoomLevel(), out = new Path2D(), trace = tracer(t, 1.5 * px);
   for (const l of NET) trace(l, out);
   c.lineJoin = c.lineCap = 'round';
@@ -1355,7 +1355,7 @@ const TRAIN_DIM = '#9484c4', TRAIN_ROOM = 0.8;
    behind the one in front, so the train bends where the line does. Lorries on the Start page's shipping
    map are a cab and a trailer, drawn the same way. Lengths are in the marker's own units. */
 const CAR_L = 5.6, CAR_GAP = 1.1, CAR_W = 1.9, FULL_TRAIN_ZOOM = 25;   // from there every train is drawn, however close together
-const carsOf = f => f.cat !== 'trains' ? 2 : zoomLevel() >= 110 ? 5 : zoomLevel() >= 30 ? 3 : 1;
+const carsOf = f => f.cat === 'rail' ? (zoomLevel() >= 30 ? 6 : 3) : f.cat !== 'trains' ? 2 : zoomLevel() >= 110 ? 5 : zoomLevel() >= 30 ? 3 : 1;
 // The line behind a train on screen: from its nose back along the track for at least that many pixels
 function trackBehind(f, need) {
   const a = f._deg * Math.PI / 180, back = [-Math.sin(a), Math.cos(a)], out = [[f._sx, f._sy]];
@@ -1376,7 +1376,7 @@ function trackBehind(f, need) {
   return out;
 }
 function addTrain(c, f, size) {
-  const n = carsOf(f), lens = f.cat === 'trains' ? Array(n).fill(CAR_L) : [2.8, 6.6];
+  const n = carsOf(f), lens = f.cat === 'trains' ? Array(n).fill(CAR_L) : f.cat === 'rail' ? [3.4].concat(Array(n - 1).fill(4.6)) : [2.8, 6.6];
   const line = trackBehind(f, (d3.sum(lens) + (n - 1) * CAR_GAP) * size);
   let i = 0, done = 0;   // walks back along the line, always forwards through these
   const at = d => {
@@ -1400,8 +1400,8 @@ function addTrain(c, f, size) {
     }
   }
 }
-const onTrack = f => f.cat === 'trains' || f.cat === 'road' || f.cat === 'home';
-const DRAW_ORDER = ['ships', 'trains', 'road', 'home', 'cruise', 'other', 'airline', 'cargo', 'private'];
+const onTrack = f => f.cat === 'trains' || f.cat === 'road' || f.cat === 'home' || f.cat === 'rail';
+const DRAW_ORDER = ['ships', 'trains', 'rail', 'road', 'home', 'cruise', 'other', 'airline', 'cargo', 'private'];
 const scratch = { lon: 0, lat: 0, _v: null };
 function addShape(c, f, size) {
   if (onTrack(f)) return addTrain(c, f, size);
@@ -1586,7 +1586,7 @@ function stepEmissions(now) {
          along it, so looking ahead gives the same point back; its heading comes from the way it is
          drawn instead. */
       const ang = onTrack(f) ? (f._deg - 90) * Math.PI / 180 : Math.atan2(b[1] - a[1], b[0] - a[0]);
-      if (f.cat === 'road' || f.cat === 'home') {
+      if (f.cat === 'road' || f.cat === 'home' || f.cat === 'rail') {
         // Lorries: a small dark puff from the exhaust stack, rising and falling behind
         const back = ang + Math.PI + (Math.random() - 0.5) * 0.7;
         puffs.push({ ll, ox: -Math.cos(ang) * 2, oy: -Math.sin(ang) * 2 - 1, vx: Math.cos(back) * 9, vy: Math.sin(back) * 9 - 5,
@@ -2005,14 +2005,15 @@ const LORRY_KMH = 70, HOME_KM = 300;
     });
   window.addLorries = () => {
     if (lorriesOn) return; lorriesOn = true;
-    make(ROAD, 'road', 260); make(HOME, 'home', 90);
+    make(ROAD, 'road', 170); make(HOME, 'home', 60);   // one lorry every 170 km of road, 60 km at home
+    make(ROAD, 'rail', 420);                            // and an example goods train on the same corridors
     NET = ROAD.map(l => netLine(l.map(p => typeof p === 'string' ? C[p] : p)));
     freightTick();
     // The rest of the world: example lorries on the road between towns in each country (scripts/build_lorries.py)
     fetch('data/lorries.json?v=' + window.SITE_V).then(r => r.ok ? r.json() : null).catch(() => null).then(d => {
       if (!d || !d.routes) return;
       const world = d.routes.map(r => { C[r.a] = r.pts[0]; C[r.b] = r.pts[2]; return [r.a, r.pts[1], r.b]; });
-      make(world, 'road', 900, 1);
+      make(world, 'road', 600, 1);
       NET = NET.concat(world.map(l => netLine(l.map(p => typeof p === 'string' ? C[p] : p))));
       freightTick(); drawCanvas(); drawPlanes();
     });
@@ -2024,13 +2025,13 @@ const LORRY_KMH = 70, HOME_KM = 300;
      .map(x => ({ iata: x, city: x, flag: flag(x), lon: C[x][0], lat: C[x][1] }));
     const set = way => {
       freightWay = way; selected = hovered = null; renderPanel();
-      shown.cargo = way === 'air'; shown.road = way === 'road'; shown.home = way === 'home';
-      NET = way === 'air' ? [] : (way === 'road' ? ROAD : HOME).map(l => netLine(l.map(p => typeof p === 'string' ? C[p] : p)));
-      PORT_SET = way === 'air' ? [] : places(way === 'road' ? ROAD : HOME).filter(p => way !== 'road' || p.city !== 'Leeds'); portPlan = null;
+      shown.cargo = way === 'air'; shown.road = way === 'road'; shown.home = way === 'home'; shown.rail = way === 'rail';
+      NET = way === 'air' ? [] : (way === 'home' ? HOME : ROAD).map(l => netLine(l.map(p => typeof p === 'string' ? C[p] : p)));
+      PORT_SET = way === 'air' ? [] : places(way === 'home' ? HOME : ROAD).filter(p => way === 'home' || p.city !== 'Leeds'); portPlan = null;
       gAirports.selectAll('*').remove(); gAirportDots.selectAll('*').remove();
       document.querySelectorAll('#freight-seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.way === way)));
-      $('#freight-note').textContent = { air: 'Cargo planes in the air now. Tap one.', road: 'Example lorries on main roads to the UK. Tap one.', home: 'Example lorries from UK warehouses. Tap one.' }[way];
-      if (way === 'air') setProjection('globe'); else { drawBase(); zoomToPlane({ interp: () => way === 'road' ? [13, 48] : [-2.2, 53.6] }, way === 'road' ? 2.9 : 8); }
+      $('#freight-note').textContent = { air: 'Cargo planes in the air now. Tap one.', road: 'Example lorries on main roads to the UK. Tap one.', rail: 'Example goods trains on the same corridors. Tap one.', home: 'Example lorries from UK warehouses. Tap one.' }[way];
+      if (way === 'air') setProjection('globe'); else { drawBase(); zoomToPlane({ interp: () => way === 'home' ? [-2.2, 53.6] : [13, 48] }, way === 'home' ? 8 : 2.9); }
     };
     $('#freight-seg').hidden = false; $('#freight-note').hidden = false;
     document.querySelectorAll('#freight-seg button').forEach(b => b.onclick = () => set(b.dataset.way));
@@ -2047,6 +2048,11 @@ function renderFreightPanel(el, f) {
     kg = d * rate / 1000; name = `Cargo plane · ${esc(f.callsign)}`; title = f.open ? 'Route not published' : `${esc(f.a.city)} → ${esc(f.b.city)}`;
     rows = [['This plane', kg], d < 1500 ? ['Lorry', d * 1.2 * FREIGHT.road / 1000] : ['Container ship', d * 2 * FREIGHT.sea / 1000], ['Sent domestically', home]];
     note = `${f.open ? 'Worked out for each 1,000 km, as its route isn\'t known' : `${fmt(d, 0)} km in a straight line`}, at ${rate} kg of CO₂ per tonne for each km by air, counting the extra warming from contrails. ${d < 1500 ? 'The lorry is taken to go a fifth further.' : 'The ship is taken to go twice as far.'}`;
+  } else if (f.cat === 'rail') {
+    const gc = M.distanceKm(f.a, f.b), air = gc * FREIGHT.air.short / 1000;
+    kg = f.km * FREIGHT.rail / 1000; name = 'Example goods train · across Europe'; title = `${esc(f.a.city)} → ${esc(f.b.city)}`;
+    rows = [['This train', kg], ['Lorry, same trip', f.km * FREIGHT.road / 1000], ['Plane, same trip', air], ['Sent domestically', home]];
+    note = `About ${fmt(f.km, 0)} km by rail, at ${FREIGHT.rail} kg of CO₂ per tonne for each km in an average goods train — about a quarter of a lorry's, for the same freight on the same corridor.`;
   } else {
     const gc = M.distanceKm(f.a, f.b), uk = f.cat === 'home', air = gc * (uk ? FREIGHT.air.domestic : FREIGHT.air.short) / 1000;
     kg = f.km * FREIGHT.road / 1000; name = uk ? 'Example lorry · domestic' : 'Example lorry · across Europe'; title = `${esc(f.a.city)} → ${esc(f.b.city)}`;
@@ -2331,7 +2337,7 @@ document.querySelectorAll('.chip[data-cat]').forEach(b => b.onclick = () => {
   shown[b.dataset.cat] = !shown[b.dataset.cat];
   b.setAttribute('aria-pressed', shown[b.dataset.cat]);
   if (b.dataset.cat === 'trains') { if (shown.trains) loadTrains(); trainsDue = 0; renderTrainsNote(); drawCanvas(); }
-  if (b.dataset.cat === 'road') { if (shown.road) window.addLorries(); drawCanvas(); }
+  if (b.dataset.cat === 'road' || b.dataset.cat === 'rail') { if (shown.road || shown.rail) window.addLorries(); drawCanvas(); }
   if (b.dataset.cat === 'ships') { drawCanvas(); const n = $('#lanesnote'); if (n && LANES) n.hidden = !shown.ships; }
   if (['contours', 'tones', 'water'].includes(b.dataset.cat)) drawCanvas();
   if (!EMBED) drawAirports();
@@ -2500,7 +2506,7 @@ Promise.all([worldP, fetch('data/flights.json?v=' + window.SITE_V).then(r => r.j
     fitFrame(); setProjection('globe');   // the live map opens on the globe; Equal Earth and Mercator are one tap away
     if (!EMBED) $('#view-map .seg[aria-label="Map projection"]').hidden = false;   // the Start page's cruise window stays globe-only
     if (EMBED === 'shipping') freightLoad();
-    else if (shown.road) window.addLorries();
+    else if (shown.road || shown.rail) window.addLorries();
     if (EMBED === 'cruise' || EMBED === 'shipping') startEmissions();
     renderSummary(); renderPanel();
     requestAnimationFrame(tick);
