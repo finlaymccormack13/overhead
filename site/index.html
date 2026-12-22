@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Overhead</title>
 <!-- Fetched straight away rather than when the CSS is reached, so the splash can show in the right font -->
-<link rel="preload" href="fonts/squarefont.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="fonts/pixeloperator.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/jetbrains-mono-regular.woff" as="font" type="font/woff" crossorigin>
 <meta name="claude:search" content="A prototype climate outreach website with a live-style world map of flights and their estimated CO2, switchable between Equal Earth and Mercator projections. It also has a daily Wordle-style guessing game about flight emissions and a builder for a personalised letter to an MP. Mint and forest-green flight-tracker look with coral highlights for private jets.">
 <link rel="icon" href="favicon.svg?v=__V__" type="image/svg+xml">
@@ -26,13 +26,16 @@ if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElem
 @media(min-width:760px){.embed .mapgrid:has(#panel:not(.closed) h3){display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}.embed .mapgrid:has(#panel:not(.closed) h3) #panel{margin-top:0}}.embed #panel:not(:has(h3)),.embed #panel.closed{display:none}
 </style>
 <style>
-:root{color-scheme:dark;--bar:#12301d;--head:60px;--map:#212623;--mono:"Twemoji Country Flags","SquareDigits","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareShortO","SquareDigits","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
+:root{color-scheme:dark;--bar:#12301d;--head:60px;--map:#212623;--mono:"Twemoji Country Flags","PixelDigits","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","PixelOperator","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
 
-/* Fonts: SquareFont (Bou Fonts) for the logo, titles and the daily game; JetBrains Mono (SIL Open
-   Font Licence, see fonts/) for reading text. Characters SquareFont lacks (→, ₂) come from JetBrains Mono. */
-@font-face{font-family:"SquareFont";src:url(fonts/squarefont.woff) format("woff");font-display:swap}
-@font-face{font-family:"SquareShortO";src:url(fonts/squarefont.woff) format("woff");font-display:swap;unicode-range:U+004F,U+006F;size-adjust:92%}
-@font-face{font-family:"SquareDigits";src:url(fonts/squarefont.woff) format("woff");font-display:swap;unicode-range:U+0030-0039,U+002B,U+002D,U+002E,U+002C,U+0025,U+003A,U+00D7}
+/* Fonts: Pixel Operator (CC0, Jayvee Enaguas) for the logo, titles, figures and the daily game;
+   JetBrains Mono (SIL Open
+   Font Licence, see fonts/) for reading text. Characters Pixel Operator lacks (→, ₂) come from
+   JetBrains Mono. Both licences are in fonts/. */
+@font-face{font-family:"PixelOperator";src:url(fonts/pixeloperator.woff2) format("woff2");font-weight:400;font-display:swap;size-adjust:125%}
+@font-face{font-family:"PixelOperator";src:url(fonts/pixeloperator-bold.woff2) format("woff2");font-weight:600 800;font-display:swap;size-adjust:125%}
+@font-face{font-family:"PixelDigits";src:url(fonts/pixeloperator.woff2) format("woff2");font-weight:400;font-display:swap;size-adjust:125%;unicode-range:U+0030-0039,U+002B,U+002D,U+002E,U+002C,U+0025,U+003A,U+00D7}
+@font-face{font-family:"PixelDigits";src:url(fonts/pixeloperator-bold.woff2) format("woff2");font-weight:600 800;font-display:swap;size-adjust:125%;unicode-range:U+0030-0039,U+002B,U+002D,U+002E,U+002C,U+0025,U+003A,U+00D7}
 @font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-regular.woff) format("woff");font-weight:400;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-bold.woff) format("woff");font-weight:600 800;font-display:swap}
 *{box-sizing:border-box;min-width:0}
@@ -51,7 +54,7 @@ if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElem
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--mono);overflow-x:clip}
 h1,h2,h3{font-family:var(--display);font-weight:400;font-synthesis:none;line-height:1.1;margin:0 0 .4em;letter-spacing:.01em}
 .brand,nav a,#splash p,.kicker,.stat,.guessrow b,.bigline b{font-family:var(--display);font-weight:400;font-synthesis:none}
-/* The daily game is all SquareFont, apart from its longer explanations */
+/* The daily game is all Pixel Operator, apart from its longer explanations */
 #view-play{font-family:var(--display);font-synthesis:none}
 #view-play :is(b,strong,.cell){font-weight:400}
 #view-play :is(p,.small,.reveal,.lesson,input,select,option,.opts){font-family:var(--mono)}
@@ -113,7 +116,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   };
   el.addEventListener('click', done);
   addEventListener('keydown', done);
-  // The text only appears once SquareFont has loaded, so it never flashes up in a fallback font
+  // The text only appears once Pixel Operator has loaded, so it never flashes up in a fallback font
   // (if the font takes over 2 s, it shows anyway). Then: first line in, "or is there?" half a
   // second after it has landed, a moment to read, then away.
   var shown = false, show = function () {
@@ -121,7 +124,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
     el.classList.remove('wait');
     setTimeout(done, 3400);
   };
-  if (document.fonts && document.fonts.load) document.fonts.load('1em SquareFont').then(show, show); else show();
+  if (document.fonts && document.fonts.load) document.fonts.load('1em PixelOperator').then(show, show); else show();
   setTimeout(show, 2000);
 })();
 </script>
