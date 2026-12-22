@@ -15,7 +15,7 @@ const store = {
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Routing ---------- */
-const VIEWS = ['start', 'map', 'play', 'act', 'about', 'contact', 'privacy'];
+const VIEWS = ['start', 'map', 'play', 'act', 'climate', 'about', 'contact', 'privacy'];
 const ALIAS = { why: 'about', sources: 'about' };   // #sources opens the About page at its list of sources; #why is its old address
 // ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
 const EMBED = new URLSearchParams(location.search).get('embed');
@@ -3599,6 +3599,34 @@ $('#guess-form').addEventListener('submit', e => {
 });
 
 onShowMap = () => requestAnimationFrame(() => { fitFrame(); drawCanvas(); drawAirports(); drawPlanes(); });
+
+/* ---------- The good-news strip ----------
+   Things that have gone right, on the Start page. These are checked by hand rather than pulled
+   from a feed: a feed would break quietly and start showing nothing, and the point of the strip
+   is that it is always carrying something. Each line is a durable fact with a source, not a
+   headline that will look silly in a year. To add one, add it here; the strip copies itself so
+   the scroll has no seam. Last checked: December 2026. */
+const GOOD_NEWS = [
+  { n: 'The ozone hole is closing', t: 'on track to be back to 1980 levels by about 2040, after one treaty', u: 'https://wmo.int/news/media-centre/ozone-layer-recovery-track-helping-avoid-global-warming-05degc' },
+  { n: 'Clean beat coal', t: 'clean power outgenerated coal worldwide for the first time, in the first half of 2025', u: 'https://ember-energy.org/latest-insights/highlights-of-the-global-energy-transition-in-2025/' },
+  { n: 'Solar keeps doubling', t: 'world solar capacity has roughly doubled every three years for thirty years', u: 'https://ember-energy.org/latest-insights/highlights-of-the-global-energy-transition-in-2025/' },
+  { n: 'Fifteen times more', t: 'electric car sales have gone from 1.2 million to 17.5 million a year since 2017', u: 'https://ember-energy.org/latest-insights/highlights-of-the-global-energy-transition-in-2025/' },
+  { n: 'Britain burned its last coal', t: 'first G7 country to take coal off its grid, after 142 years', u: 'https://www.euronews.com/2024/10/01/how-the-uk-phased-out-coal-in-12-years-by-nudging-mines-to-close-and-boosting-renewables' },
+  { n: 'Tipping points work both ways', t: 'the same scientists who track the bad ones track the good ones', u: 'https://global-tipping-points.org/' },
+  { n: 'More good news', t: 'The Daily Climate keeps a page of it', u: 'https://www.dailyclimate.org/Good-News' },
+  { n: 'And more', t: 'Happy Eco News, weekly', u: 'https://happyeconews.com/' },
+  { n: 'And more', t: 'Ecologi\u2019s latest good news', u: 'https://ecologi.com/articles/category/latest-good-news' },
+];
+{
+  const rail = $('#tickrail');
+  if (rail) {
+    const one = GOOD_NEWS.map(g =>
+      `<a href="${g.u}" target="_blank" rel="noopener"><span class="tk">${esc(g.n)}</span><span>${esc(g.t)}</span></a>`).join('');
+    rail.innerHTML = one + one;   // the second copy is what makes the loop seamless
+    rail.style.animationDuration = Math.max(40, GOOD_NEWS.length * 8) + 's';
+  }
+}
+
 
 /* ---------- Contents rail (Start page) ----------
    One bar per section down the left edge. It opens out to show the names while the page is
