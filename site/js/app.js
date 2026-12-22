@@ -1752,6 +1752,8 @@ const tonnes = (v, d, atLeast) => `${atLeast ? 'at least ' : ''}<span style="whi
    show the first 150 icons and say how many more there are. */
 const TREES_PER_ICON = 100, MAX_TREE_ICONS = 150;
 const TREE_KG_PER_YEAR = 22;
+// What one average person on Earth emits in a year, for scale: 2024 figure, Global Carbon Budget 2025
+const WORLD_PER_PERSON_T = 4.7;
 const TREE_NOTE = 'Trees: a typical mature tree absorbs around 22 kg of CO₂ a year, according to the CPRE.';
 const OAK = '<svg viewBox="0 0 13 12" aria-hidden="true" shape-rendering="crispEdges"><path d="M4 0h5v1h-5zM2 1h9v1h-9zM1 2h11v1h-11zM0 3h13v1h-13zM0 4h13v1h-13zM1 5h11v1h-11zM2 6h9v1h-9zM4 7h5v1h-5zM5 8h1v1h-1zM6 9h1v1h-1zM6 10h1v1h-1zM6 11h1v1h-1z"/></svg>';
 function treesBlock(tonnes, atLeast) {
@@ -3066,20 +3068,22 @@ function gameFacts() {
   const this_ = cruise ? 'this voyage' : train ? 'this journey' : 'this flight';
   const dur = hours >= 48 ? `${fmt(hours / 24, 0)} days` : hours >= 1.5 ? `${fmt(hours, 0)} hours` : `${fmt(hours * 60, 0)} minutes`;
   const cargo = c.unit === 'tonne of cargo', per = 'per passenger';
+  const yearly = WORLD_PER_PERSON_T;   // the world average person's CO2 for a whole year
+  const shareOfYear = c.share / yearly;
   return [
-    [`${fmt(trees, 0)} trees`, `would take a year to absorb ${this_}'s CO₂.`, 'A mature tree absorbs about 22 kg of CO₂ a year (CPRE).'],
-    [`${fmt(carKm, 0)} km`, `of driving an average car gives off the same CO₂${carKm > 40075 ? `: ${fmt(carKm / 40075, 1)} times round the Earth` : ''}.`, 'About 0.166 kg of CO₂ per km (UK government conversion factors).'],
+    [`${fmt(trees, 0)} mature trees`, ` would need a full year, every leaf of them, to pull ${this_}'s CO₂ back out of the air.`, 'A mature tree absorbs about 22 kg of CO₂ a year (CPRE).'],
+    [`${fmt(carKm, 0)} km`, ` of driving puts out the same${carKm > 40075 ? `: you could lap the planet ${fmt(carKm / 40075, 1)} times and still be behind` : ''}.`, 'About 0.166 kg of CO₂ per km (UK government conversion factors).'],
     cargo
       // Cargo: the same goods by container ship instead. Sea routes follow the coasts, so the voyage
       // is taken as a third longer than the flight; 0.01612 kg CO2e per tonne-km is the UK government's
       // average for a container ship (conversion factors 2026)
       ? (() => {
           const goods = t / c.share, sea = goods * game.km * 1.33 * SEA_KG_PER_TKM / 1000;
-          return [`${fmt(sea, sea < 1 ? 2 : 1)} tonnes of CO₂ by sea`, `if its ${fmt(goods, 0)} tonnes of cargo went by container ship instead: ${fmt(t / sea, 0)} times less CO₂, saving ${fmt(t - sea, t - sea < 10 ? 1 : 0)} tonnes of CO₂.`, 'Container ship: about 0.016 kg of CO₂ per tonne per km (UK government conversion factors); the sea route is taken as a third longer than the flight.'];
+          return [`${fmt(sea, sea < 1 ? 2 : 1)} tonnes of CO₂`, ` is all the same ${fmt(goods, 0)} tonnes would have cost by container ship — ${fmt(t / sea, 0)} times less, for cargo that would have arrived anyway. The ${fmt(t - sea, t - sea < 10 ? 1 : 0)} tonnes of difference bought nothing but speed.`, 'Container ship: 0.01612 kg of CO₂ per tonne-km (UK government), over a sea route taken as a third longer than the flight.'];
         })()
-      : [`${c.atLeast ? 'at least ' : ''}${fmt(c.share, c.share < 1 ? 2 : 1)} tonnes of CO₂`, `${per}, the same as about ${fmt(c.share * 1000 / CAR_KG_PER_KM, 0)} km of driving.`, null],
-    [`About ${dur}`, cruise ? 'at sea from port to port.' : train ? 'by rail, stops included, at an average speed.' : 'in the air, at a typical cruising speed for this aircraft.', null],
-    [`${fmt(game.km, 0)} km`, cruise ? 'sailed between the two ports.' : train ? 'travelled by rail, following the track.' : 'flown, the shortest way between the two airports.', null]
+      : [`${fmt(shareOfYear * 100, shareOfYear < 0.1 ? 1 : 0)}%`, ` of everything the average person on Earth emits in a whole year${c.atLeast ? ', at the lowest honest estimate' : ''} — spent by one passenger, in ${dur}.`, `One passenger's share here is ${c.atLeast ? 'at least ' : ''}${fmt(c.share, c.share < 1 ? 2 : 1)} tonnes of CO₂; the world average is about ${yearly} tonnes a person a year (Global Carbon Budget 2025).`],
+    [`About ${dur}`, cruise ? ' at sea, and that is the whole of it: there is no faster or slower version of this voyage that changes the number much.' : train ? ' by rail, stops included. The same trip by plane would emit several times as much.' : ' in the air. Most of a flight\'s carbon is burned whatever the weather, the seat, or how light you packed.', null],
+    [`${fmt(game.km, 0)} km`, cruise ? ' sailed between the two ports.' : train ? ' of track, which is also why rail figures are honest: the route is the route.' : ' flown, measured the shortest way. The real path is longer, so this is the kind figure.', null]
   ];
 }
 function renderFacts(over) {
