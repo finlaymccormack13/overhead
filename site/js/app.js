@@ -15,7 +15,7 @@ const store = {
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Routing ---------- */
-const VIEWS = ['start', 'map', 'play', 'act', 'climate', 'about', 'contact', 'privacy'];
+const VIEWS = ['start', 'map', 'play', 'act', 'climate', 'cars', 'about', 'contact', 'privacy'];
 const ALIAS = { why: 'about', sources: 'about' };   // #sources opens the About page at its list of sources; #why is its old address
 // ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
 const EMBED = new URLSearchParams(location.search).get('embed');
@@ -3599,6 +3599,76 @@ $('#guess-form').addEventListener('submit', e => {
 });
 
 onShowMap = () => requestAnimationFrame(() => { fitFrame(); drawCanvas(); drawAirports(); drawPlanes(); });
+
+/* ---------- When an electric car pays off ----------
+   The ICCT's 2025 European life-cycle study: a new battery electric car emits about 63 g CO2e/km
+   over its life against 235 for petrol, and starts about 40% further in debt from manufacturing.
+   The debt is repaid after roughly 17,000 km. Everything here follows from those three numbers. */
+const EV = { bev: 63, petrol: 235, breakEvenKm: 17000 };
+{
+  const r = $('#ev-km'), val = $('#ev-kmval'), mi = $('#ev-mi'), bars = $('#ev-bars'), out = $('#ev-out');
+  if (r && bars) {
+    const draw = () => {
+      const km = +r.value;
+      val.textContent = km.toLocaleString('en-GB') + ' km';
+      mi.textContent = 'about ' + (Math.round(km / 1.609 / 100) * 100).toLocaleString('en-GB') + ' miles';
+      const years = EV.breakEvenKm / km;
+      const months = Math.round(years * 12);
+      // A year of driving, each way, in kg
+      const bev = EV.bev * km / 1000, pet = EV.petrol * km / 1000;
+      bars.innerHTML = [
+        { k: 'Petrol, every year', v: pet, cls: 'hi' },
+        { k: 'Electric, every year', v: bev, cls: 'low' },
+      ].map(x => `<div class="${x.cls}"><span>${x.k}</span><i style="--w:${(x.v / pet * 100).toFixed(1)}%"></i><b>${Math.round(x.v).toLocaleString('en-GB')} kg</b></div>`).join('');
+      const saved = Math.round(pet - bev);
+      out.innerHTML = `At that mileage the battery&rsquo;s extra carbon is paid back in about <b>`
+        + (months < 22 ? `${months} months` : `${(years).toFixed(1)} years`)
+        + `</b>, and after that you save about <b>${saved.toLocaleString('en-GB')} kg of CO\u2082 a year</b> &mdash; `
+        + `${(saved / 100).toFixed(1)} tonnes of CO\u2082 over ten years.`;
+    };
+    r.oninput = draw;
+    r.addEventListener('change', () => track('cars/break-even'));
+    draw();
+  }
+}
+
+/* ---------- One seat, three ways (private jets) ----------
+   The point of the tool is the ratio, not the absolute numbers, so every figure is taken the way
+   that flatters private flying: fuel only with no contrail warming, a mid-size jet rather than a
+   large one, and 4.7 people aboard rather than the 41% of flights that carry nobody. The airline
+   figure, by contrast, does count contrails. The gap survives all of that. */
+const JET_ROUTES = [
+  { n: 'London to Nice', km: 1030, a: { lat: 51.15, lon: -0.18 }, b: { lat: 43.66, lon: 7.21 }, rail: 1450 },
+  { n: 'London to Geneva', km: 750, a: { lat: 51.15, lon: -0.18 }, b: { lat: 46.24, lon: 6.11 }, rail: 1050 },
+  { n: 'London to Paris', km: 344, a: { lat: 51.15, lon: -0.18 }, b: { lat: 49.01, lon: 2.55 }, rail: 460 },
+  { n: 'London to Edinburgh', km: 534, a: { lat: 51.15, lon: -0.18 }, b: { lat: 55.95, lon: -3.37 }, rail: 650 },
+  { n: 'Paris to Milan', km: 640, a: { lat: 49.01, lon: 2.55 }, b: { lat: 45.63, lon: 8.72 }, rail: 850 },
+];
+{
+  const sel = $('#jet-route'), bars = $('#jet-bars'), note = $('#jet-note');
+  if (sel && bars) {
+    sel.innerHTML = JET_ROUTES.map((r, i) => `<option value="${i}">${esc(r.n)}</option>`).join('');
+    const draw = () => {
+      const r = JET_ROUTES[+sel.value] || JET_ROUTES[0];
+      const jet = M.journeyCO2('C56X', r.km, r.a, r.b).share * 1000;          // kg per person
+      const air = M.journeyCO2('A20N', r.km, r.a, r.b).share * 1000;
+      const train = r.rail ? M.GOV.rail * r.rail : null;                      // kg per person over the real rail route
+      const rows = [
+        { k: 'Private jet seat', v: jet, cls: 'hi' },      // hi is the site's worst-case red
+        { k: 'Airline seat', v: air, cls: '' },
+      ];
+      if (train != null) rows.push({ k: 'Train seat', v: train, cls: 'low' });
+      const top = Math.max(...rows.map(x => x.v));
+      bars.innerHTML = rows.map(x =>
+        `<div class="${x.cls}"><span>${x.k}</span><i style="--w:${(x.v / top * 100).toFixed(1)}%"></i><b>${x.v < 10 ? x.v.toFixed(1) : Math.round(x.v)} kg</b></div>`).join('');
+      const ratio = air > 0 ? jet / air : 0;
+      note.innerHTML = `One person flying privately emits about <b>${ratio.toFixed(1)} times</b> what the same person emits in an airline seat`
+        + (train != null ? `, and about <b>${Math.round(jet / train)} times</b> what they emit on the train.` : '.');
+    };
+    sel.onchange = () => { draw(); track('start/private-jet'); };
+    if (window.M) draw(); else addEventListener('load', draw);
+  }
+}
 
 /* ---------- The good-news strip ----------
    Things that have gone right, on the Start page. These are checked by hand rather than pulled

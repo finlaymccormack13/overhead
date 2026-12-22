@@ -129,7 +129,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   <div class="wrap">
     <a class="brand" href="#start"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0,-10L6,7L0,3.5L-6,7Z" fill="#ff5c72"/></svg>Overhead</a>
     <nav aria-label="Sections">
-      <a href="#start">Start here</a><a href="#map">Live map</a><a href="#play">Daily game</a><a href="#climate">The science</a><a href="#act">Write to your MP</a><a href="#about">About this project</a><a href="#sources">Sources</a><a href="#contact">Contact</a>
+      <a href="#start">Start here</a><a href="#map">Live map</a><a href="#play">Daily game</a><a href="#climate">The science</a><a href="#cars">Cars</a><a href="#act">Write to your MP</a><a href="#about">About this project</a><a href="#sources">Sources</a><a href="#contact">Contact</a>
     </nav>
   </div>
 </header>
@@ -318,6 +318,24 @@ html.mapfull{overflow:hidden}
 
     <article class="sec">
       <div class="txt">
+        <h2>The flights almost nobody takes</h2>
+        <p>Most flying is spread across a lot of people taking very few flights each. Private aviation is the opposite, and it is the clearest case on this site of carbon that buys almost nothing.</p>
+        <p>A private jet carries <b>4.7 people</b> on average when it carries anyone at all, and <b>41%</b> of private flights take off empty, according to <a href="https://www.transportenvironment.org/uploads/files/202209_private_jets_FINAL_with_addendum_2024-05-07-140647_xczq.pdf" target="_blank" rel="noopener">Transport &amp; Environment</a>. Those empty legs are not accidents: a jet has to be repositioned to wherever the next customer is. The result is a seat that emits several times what the same seat on a scheduled flight does, on routes that often have a train.</p>
+        <p>It matters out of proportion to its size because it is the easiest thing in aviation to tax. Nobody needs a private flight to Nice, the people taking them are not price-sensitive, and the money could fund the trains that would replace them. That is the <a href="#act">policy in the letter</a>.</p>
+      </div>
+      <div class="tool" id="jet-tool">
+        <h3>One seat, three ways</h3>
+        <p class="small">Pick a route that private jets actually fly, and see what one person&rsquo;s share of the carbon is.</p>
+        <label for="jet-route" class="vh">Route</label>
+        <select id="jet-route"></select>
+        <div class="bars" id="jet-bars" style="margin-top:12px"></div>
+        <p id="jet-note" class="small" style="margin:10px 0 0"></p>
+        <p class="small" style="margin:8px 0 0;color:#a9cbbf">Private jet: a mid-size Cessna Citation XLS, fuel only, no contrail warming, shared between 4.7 people &mdash; a deliberately low estimate. Airline: the UK government&rsquo;s per-passenger factor for that length of flight, which does count contrails. Train: the UK government&rsquo;s rail factor over the real route.</p>
+      </div>
+    </article>
+
+    <article class="sec">
+      <div class="txt">
         <h2>2. Don’t pay for speed: skip next-day delivery</h2>
         <p class="thought">“It’s one parcel.”</p>
         <p>Fast delivery is cheap to choose and expensive to run. To hit tight delivery windows, vans leave half full and loop the same streets, and retailers lean on <a href="https://www.pbs.org/newshour/nation/fast-shipping-has-environmental-impact-as-delivery-becomes-more-polluting" target="_blank" rel="noopener">air freight, the most carbon-intensive option</a>. Moving a tonne of goods one kilometre by air emits <a href="https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026" target="_blank" rel="noopener">0.9 to 1.3 kg of CO₂ equivalent</a> on international flights and 4.6 kg of CO₂ equivalent on flights within the UK, by the UK government’s figures: at least 55 times as much as by container ship.</p>
@@ -465,7 +483,8 @@ html.mapfull{overflow:hidden}
 .bars{display:grid;gap:8px;margin:6px 0 14px}
 .bars>div{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px}
 .bars i{display:block;height:16px;background:#7d9a86 repeating-linear-gradient(90deg,rgba(0,0,0,.16) 0 4px,transparent 4px 8px);width:var(--w,0%);transition:width .8s cubic-bezier(.2,.8,.2,1)}
-.bars .hi i{background:var(--coral)}.bars .hi{font-weight:700}
+.bars .hi i{background:var(--coral) repeating-linear-gradient(90deg,rgba(0,0,0,.16) 0 4px,transparent 4px 8px)}.bars .hi{font-weight:700}
+.bars .low i{background:#5fd3c4 repeating-linear-gradient(90deg,rgba(0,0,0,.16) 0 4px,transparent 4px 8px)}
 .small-seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.small-seg button{min-height:38px;font-size:14px;padding:0 12px}
 .small-seg button[aria-pressed=true]{background:var(--lime);color:#10201b;border-color:var(--lime)}
 .dietline{font-size:16px;margin:10px 0}.dietline b{color:var(--coral);font-size:1.25em}
@@ -842,7 +861,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 </section>
 
 <style>
-#view-about,#view-climate{padding-block:28px}#view-climate h3{margin:30px 0 8px}#view-climate details.method summary{cursor:pointer;font-weight:600}.srclist h4{margin:18px 0 4px;font-size:16px}.srclist ul{margin:0;padding-left:20px;font-size:14px;color:var(--mute)}.srclist li{margin:5px 0}.srclist a{color:var(--lime);text-decoration-color:var(--coral);text-underline-offset:3px}#sources{scroll-margin-top:16px;border-top:1px solid var(--line);padding-top:26px;margin-top:34px}
+#view-about,#view-climate,#view-cars{padding-block:28px}#view-cars h3{margin:30px 0 8px}#view-climate h3{margin:30px 0 8px}#view-climate details.method summary{cursor:pointer;font-weight:600}.srclist h4{margin:18px 0 4px;font-size:16px}.srclist ul{margin:0;padding-left:20px;font-size:14px;color:var(--mute)}.srclist li{margin:5px 0}.srclist a{color:var(--lime);text-decoration-color:var(--coral);text-underline-offset:3px}#sources{scroll-margin-top:16px;border-top:1px solid var(--line);padding-top:26px;margin-top:34px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px;margin:20px 0}
 .stat{font:600 48px/1 var(--mono);color:var(--coral)}
 .method{background:var(--card);border-radius:12px;padding:20px;margin:20px 0}
@@ -979,6 +998,57 @@ ol li{margin-bottom:6px}
 @media(max-width:700px){.pvt,.pvt tbody,.pvt tr,.pvt td{display:block;width:100%}.pvt tr:first-child{display:none}.pvt tr{padding:8px 0;border-bottom:1px solid var(--line)}.pvt td{border:0;padding:3px 0}}
 .pvopt{display:flex;gap:10px;align-items:center;font-weight:600}.pvopt input{width:22px;height:22px;min-height:0;accent-color:var(--coral)}
 </style>
+
+<section id="view-cars" data-view="cars" hidden>
+  <div class="wrap">
+    <h2>Buying a car, honestly</h2>
+    <p style="font-size:19px;max-width:62ch;margin:0 0 10px;color:#fff">An electric car is much better than a petrol one. Keeping the car you already have is often better than either. Both of those are true, and the order matters.</p>
+    <p style="max-width:70ch">This page is here because the car question is where good intentions most often go wrong: people put off a change for years waiting to be sure, or they buy a new car for the climate when the climate would rather they did not. The figures below are the ones to argue from.</p>
+
+    <h3>The battery question, answered</h3>
+    <p style="max-width:70ch">The usual objection is that building a battery emits so much that an electric car never catches up. It is a reasonable thing to wonder and it has been measured. The <a href="https://theicct.org/pr-electric-cars-getting-cleaner-faster/" target="_blank" rel="noopener">International Council on Clean Transportation</a> put a new battery electric car sold in Europe at <b>73% lower emissions over its whole life</b> than the petrol equivalent — about 63 grams of CO₂ equivalent per kilometre against 235, counting the mining, the battery, the factory, the electricity and the fuel supply.</p>
+    <p style="max-width:70ch">The objection is half right about manufacturing: building an electric car does emit roughly <b>40% more</b> than building a petrol one, nearly all of it the battery. That is a real carbon debt. It is repaid after about <b>17,000 km</b> of driving — one to two years for most people — and everything after that is a straight saving. Charge it on renewable electricity and the lifetime gap widens to 78%.</p>
+
+    <div class="tool" id="ev-tool" style="max-width:560px">
+      <h3>When does it pay off?</h3>
+      <p class="small">How far do you drive in a year?</p>
+      <label for="ev-km" class="vh">Kilometres a year</label>
+      <input type="range" id="ev-km" min="2000" max="30000" step="500" value="11000">
+      <div class="guessrow"><b id="ev-kmval">11,000 km</b><span class="small" id="ev-mi">about 6,800 miles</span></div>
+      <div class="bars" id="ev-bars" style="margin-top:10px"></div>
+      <p id="ev-out" class="small" style="margin:10px 0 0"></p>
+      <p class="small" style="margin:8px 0 0;color:#a9cbbf">Break-even and per-kilometre figures from the ICCT's 2025 European life-cycle study. Your own grid, driving and car will shift them; the direction does not shift.</p>
+    </div>
+
+    <h3>When not to buy one</h3>
+    <p style="max-width:70ch">A car that already exists has already emitted everything it will ever emit in a factory. Scrapping a working car to buy a new one throws that away and starts a fresh carbon debt, and the saving has to pay off the whole new car rather than the difference. If your current car is sound and you drive a normal amount, running it into the ground and then buying electric is usually better for the climate than buying electric this year.</p>
+    <p style="max-width:70ch">The exceptions are worth knowing. If you drive a lot — a long commute, a rural life, a job on the road — the running emissions dominate and switching sooner wins. If your current car is near the end of its life anyway, the next one should be electric. And if you are replacing a car regardless of what we say here, there is no argument for making it petrol.</p>
+
+    <div class="nuance">
+      <h4>The order, if you want it as a list</h4>
+      <ul>
+        <li><b>Drive less.</b> The cheapest tonne of carbon is the journey not made. In England 70% of all trips are under five miles, and above a mile the car is the most used way of making them, by the Department for Transport’s <a href="https://www.gov.uk/government/statistics/national-travel-survey-2025/nts-2025-mode-share-and-multi-modal-trips" target="_blank" rel="noopener">National Travel Survey</a>. Walking or cycling the shortest of those is the easiest change on this page.</li>
+        <li><b>Keep the car you have, if it is sound.</b> Maintain it, drive it gently, and let it finish its life.</li>
+        <li><b>When it is time, buy electric.</b> Used if you can: a second-hand electric car carries no new manufacturing debt at all, and the battery debt was paid off by its first owner.</li>
+        <li><b>Charge it on clean power where you can.</b> Overnight, off-peak, and on a renewable tariff if one is available.</li>
+        <li><b>Hybrids are a half-measure.</b> The ICCT puts ordinary hybrids about 20% below petrol over their life, and plug-in hybrids about 30% — against 73% for a full electric car. They mostly delay the decision.</li>
+      </ul>
+    </div>
+
+    <h3>What people get wrong in both directions</h3>
+    <p style="max-width:70ch"><b>"The grid is dirty, so it makes no difference."</b> It makes a large difference on every grid that has been measured, including coal-heavy ones, because an electric motor wastes so much less energy than an engine. And the grid is the one part of this that is improving on its own: a petrol car is as clean on the day you buy it as it will ever be, while an electric car gets cleaner every year the grid does.</p>
+    <p style="max-width:70ch"><b>"Batteries are an environmental disaster."</b> Mining for battery metals is a genuine problem with genuine human costs, and it deserves pressure on the companies doing it. It is not comparable in scale to extracting and burning fuel forever: the materials in a battery are recoverable and increasingly recovered, whereas petrol is burned once.</p>
+    <p style="max-width:70ch"><b>"Buying an electric car is the climate thing I did."</b> This is the one this site worries about most. A car is a large purchase that feels decisive, which makes it an easy place to stop. It is worth roughly a tonne or two of CO₂ a year. One long-haul return flight can wipe that out, and a <a href="#act">letter that helps change a rule</a> is not bounded by what you personally own.</p>
+
+    <div class="cols" style="margin-top:26px">
+      <div><h4 style="margin:0 0 6px">See the rest of it</h4><p class="small">Cars are one line in a bigger picture: the <a href="#climate">science page</a> covers where this is all heading.</p></div>
+      <div><h4 style="margin:0 0 6px">The other choices</h4><p class="small">The <a href="#start">six on the start page</a> are ranked by carbon per decision, and flying is above cars.</p></div>
+      <div><h4 style="margin:0 0 6px">Ask for a rule</h4><p class="small">Cheap charging and cheap trains are policy, not willpower. <a href="#act">Write to your MP</a>.</p></div>
+    </div>
+
+    <p class="small" style="margin-top:22px;color:var(--mute)">Figures checked against the ICCT's July 2025 life-cycle study in December 2026.</p>
+  </div>
+</section>
 
 <section id="view-climate" data-view="climate" hidden>
   <div class="wrap">
