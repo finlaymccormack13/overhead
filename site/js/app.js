@@ -729,7 +729,8 @@ function drawPlaces() {
   };
   if (shown.cruise || shown.ships && LANES) layer(portsShown(), PLACE_LOOK.port, 1.5, 2.2, 14, 12);
   // Station names only from 40x zoom, and every station dot only from 60x: zoomed out the names and the dense dots were slowing every move
-  if (shown.trains) { if (!gesturing && !spinning) layer(STATIONS, PLACE_LOOK.station, 5, 40, 22, 60); if (zl > 4) loadStations(); }
+  // Stations only once the map is zoomed in past nearly all of Europe
+  if (shown.trains) { if (!gesturing && !spinning && zl >= 8) layer(STATIONS, PLACE_LOOK.station, 5, 40, 22, 60); if (zl > 4) loadStations(); }
   submitPlaces({ req: { dpr, cw, ch, size, fam: placeFam, zl, boxes, layers }, cw, ch, size, zl, dpr, looks, r: (zl < 6 ? 1.7 : zl < 20 ? 2.3 : 3) * dpr });
 }
 function submitPlaces(job) {
@@ -1297,7 +1298,10 @@ function visible(ll) {
 function placeOf(f) {
   if (f._prog !== f.progress) {
     const p = Math.min(f.progress, 0.999);
-    f._ll = f.interp(p); f._ahead = f.interp(Math.min(p + 0.01, 1)); f._prog = f.progress;
+    f._ll = f.interp(p);
+    // Near the end of a route there is no road left to look ahead along, so the heading is taken from behind
+    f._back = p > 0.985;
+    f._ahead = f._back ? f.interp(Math.max(0, p - 0.01)) : f.interp(Math.min(p + 0.01, 1)); f._prog = f.progress;
   }
   return f._ll;
 }
@@ -1306,7 +1310,7 @@ function position(f) {
   if (!visible(ll)) return null;
   const a = projection(ll), b = projection(ahead);
   if (!a || !b) return null;
-  return { x: a[0], y: a[1], deg: Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + 90 };
+  return { x: a[0], y: a[1], deg: Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI + 90 + (f._back ? 180 : 0) };
 }
 
 /* Planes and ships are painted on a canvas above the map: with every aircraft in the air on
@@ -1540,14 +1544,18 @@ function stepEmissions(now) {
     // Aircraft with no emissions estimate (the grey "other" ones) still leave a modest trail
     const kgPerKm = f.co2 ? f.co2.total * 1000 / (f.open ? f.kmh : f.km) : 4;
     // Puffs per second; jet trails need more, smaller puffs to read as continuous lines
-    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm)))) * (isShip(f) ? 1 : 2.5) * (small ? 0.22 : 1);
+    // With many ships or planes smoking at once (the cruise and cargo maps), each one puffs less so the map does not fill up
+    const crowd = Math.min(1, 25 / Math.max(1, smoking.length));
+    const rate = Math.max(4, Math.min(40, 6 + 9 * Math.log10(Math.max(1, kgPerKm)))) * (isShip(f) ? 1 : 2.5) * (small ? 0.22 : 1) * crowd;
     let emitCarry = (f._carry || 0) + rate * dt;
     const step = f.kmh * SPEEDUP / 3600 / f.km;   // how far along the route it moves each second
     while (emitCarry >= 1) {
       emitCarry -= 1;
       // Spread new puffs along the stretch it covered in the last second, as it only moves once a second
       const pr = Math.max(0, Math.min(f.progress, 0.999) - Math.random() * step);
-      const ll = f.interp(pr), ahead = f.interp(Math.min(pr + 0.01, 1));
+      // Start the puff where the craft is drawn right now (its smooth position), not where the route says it was a second ago
+      const drawn = f._p && projection.invert ? projection.invert([f._p.x, f._p.y]) : null;
+      const ll = drawn && isFinite(drawn[0]) ? drawn : f.interp(pr), ahead = f.interp(Math.min(pr + 0.01, 1));
       const a = projection(ll), b = projection(ahead);
       if (!a || !b || !visible(ll)) continue;
       const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
@@ -1622,6 +1630,12 @@ $('#panel').addEventListener('click', e => {
 function renderPanel() {
   renderPanelInner();
   const f = selected;
+  if (f && f.cat === 'private' && isFinite(window.PJ_RATIO)) {
+    const pj = document.createElement('p');
+    pj.className = 'small';
+    pj.textContent = `Private-jet passengers in the air now emit at least ${atLeastFmt(window.PJ_RATIO, 0)} times as much per km as airline passengers.`;
+    $('#panel').append(pj);
+  }
   if (f && f.est != null && f._lost) {
     const mins = Math.round(f.est + (Date.now() - f._lost) / 6e4);
     const note = document.createElement('p');
@@ -1707,7 +1721,7 @@ const tonnes = (v, d, atLeast) => `${atLeast ? 'at least ' : ''}<span style="whi
 const TREES_PER_ICON = 100, MAX_TREE_ICONS = 150;
 const TREE_KG_PER_YEAR = 22;
 const TREE_NOTE = 'Trees: a typical mature tree absorbs around 22 kg of CO₂ a year, according to the CPRE.';
-const OAK = '<svg viewBox="0 0 18 20" aria-hidden="true"><path d="M8 20v-6.2C6 14.4 4 13.9 3 12.6 1 12.4 0 10.8.7 9.2-.3 7.6.6 5.6 2.4 5.4 2.6 3.3 4.5 2.3 6.2 3 7-.3 11-.6 12.2 2.2c2-.6 3.9 1 3.6 3 2 .7 2.7 3 1.4 4.5.6 1.7-.6 3.3-2.4 3.3-1 1.3-2.8 1.5-4.5.9V20z"/></svg>';
+const OAK = '<svg viewBox="0 0 13 12" aria-hidden="true" shape-rendering="crispEdges"><path d="M4 0h5v1h-5zM2 1h9v1h-9zM1 2h11v1h-11zM0 3h13v1h-13zM0 4h13v1h-13zM1 5h11v1h-11zM2 6h9v1h-9zM4 7h5v1h-5zM5 8h1v1h-1zM6 9h1v1h-1zM6 10h1v1h-1zM6 11h1v1h-1z"/></svg>';
 function treesBlock(tonnes, atLeast) {
   const n = tonnes * 1000 / TREE_KG_PER_YEAR;
   if (!(n > 0)) return '';
@@ -2088,7 +2102,8 @@ function renderSummary() {
     ratio = op.length ? d3.mean(op, f => f.open ? f.co2.share / M.specOf(f.type, f.icao).cruiseKmh : f.co2.share / f.km) / (M.GOV.pax.intl / 1000) : NaN;
   }
   const total = d3.sum(vis, f => f.co2.total);
-  $('#finding').textContent = isFinite(ratio) ? `Private-jet passengers in the air now emit at least ${atLeastFmt(ratio, 0)} times as much per km as airline passengers.` : 'Flights overhead right now, and what they emit.';
+  window.PJ_RATIO = ratio;   // shown in the info for a private plane, not in the headline
+  $('#finding').textContent = 'Flights overhead right now, and what they emit.';
   const figs = [
     ['Aircraft in the air now', aircraft.length.toLocaleString('en-GB')],
     ['of identified flights are private jets', `${fmt(all.filter(f => f.cat === 'private').length / all.length * 100, 0)}%`, true],
@@ -3101,13 +3116,15 @@ function setCraft(kind, rank) {
   glideSmoke.puffs = [];
 }
 // The smoke: puffs from the craft's exhaust, funnel or chimney, drifting back along its track
-const glideSmoke = { puffs: [], acc: 0, last: 0, anchor: [0, 0], rank: 0, raf: 0 };
+const glideSmoke = { puffs: [], acc: 0, last: 0, anchor: [0, 0], rank: 0, raf: 0, quiet: false };
 function smokeFrame(now) {
   glideSmoke.raf = 0;
   const g = $('#gl-smoke'); if (!g || !$('#gl-craft')) return;
   const dt = glideSmoke.last ? Math.min(64, now - glideSmoke.last) : 16; glideSmoke.last = now;
   glideSmoke.acc += [0.05, 0.08, 0.12, 0.18, 0.25][glideSmoke.rank] * dt / 16;
   const [ax, ay] = glideSmoke.anchor;
+  // No new smoke inside a tunnel or once the craft has landed, docked or gone round
+  if (glideSmoke.quiet) glideSmoke.acc = 0;
   while (glideSmoke.acc >= 1) { glideSmoke.acc -= 1; glideSmoke.puffs.push({ x: ax + (Math.random() - 0.5) * 2, y: ay, age: 0, life: 1400 + Math.random() * 600, r: 1.6 + glideSmoke.rank * 0.45 + Math.random() * 0.8 }); }
   glideSmoke.puffs = glideSmoke.puffs.filter(p => (p.age += dt) < p.life);
   for (const p of glideSmoke.puffs) { p.x -= 0.035 * dt; p.y -= 0.02 * dt; }
@@ -3161,7 +3178,7 @@ function renderGlide(over, won) {
   const kind = game.kind, n = game.guesses.length;
   setCraft(kind, craftRank());
   if (!glideSmoke.raf && !reduceMotionGame) glideSmoke.raf = requestAnimationFrame(smokeFrame);
-  $('#gl-ground').toggleAttribute('hidden', kind === 'boat');
+  $('#gl-ground').toggleAttribute('hidden', kind !== 'plane');
   $('#gl-water').toggleAttribute('hidden', kind !== 'boat'); $('#gl-waves').toggleAttribute('hidden', kind !== 'boat');
   $('#gl-path').toggleAttribute('hidden', kind !== 'plane'); $('#gl-rails').toggleAttribute('hidden', kind !== 'train'); $('#gl-tunnels').toggleAttribute('hidden', kind !== 'train'); $('#gl-reef').toggleAttribute('hidden', kind !== 'boat');
   /* How far along: how close the best guess so far is to the answer, on the same scale as the
@@ -3177,6 +3194,7 @@ function renderGlide(over, won) {
   else if (over) { x = 620; y = -12; deg = -14; }                   // going round
   else { x = 30 + f * 414; y = 21 + f * 39 - 3; deg = Math.atan2(39, 414) * 180 / Math.PI; }
   craft.style.transform = `translate(${x}px,${y}px) rotate(${deg}deg)`;
+  glideSmoke.quiet = !!(won || over) || (kind === 'train' && (x < 40 || x > 530));
   $('.glide').classList.toggle('still', !!(won || over));
   const left = MAX_GUESSES - n;
   const done = { plane: 'Landed', boat: 'Docked', train: 'Arrived' }[kind], away = { plane: 'Go-around: out of guesses', boat: 'Turned away', train: 'Left without you' }[kind];

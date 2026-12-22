@@ -26,11 +26,12 @@ if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElem
 @media(min-width:760px){.embed .mapgrid:has(#panel:not(.closed) h3){display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}.embed .mapgrid:has(#panel:not(.closed) h3) #panel{margin-top:0}}.embed #panel:not(:has(h3)),.embed #panel.closed{display:none}
 </style>
 <style>
-:root{color-scheme:dark;--bar:#12301d;--head:60px;--map:#212623;--mono:"Twemoji Country Flags","SquareDigits","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareDigits","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
+:root{color-scheme:dark;--bar:#12301d;--head:60px;--map:#212623;--mono:"Twemoji Country Flags","SquareShortO","SquareDigits","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareShortO","SquareDigits","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
 
 /* Fonts: SquareFont (Bou Fonts) for the logo, titles and the daily game; JetBrains Mono (SIL Open
    Font Licence, see fonts/) for reading text. Characters SquareFont lacks (→, ₂) come from JetBrains Mono. */
 @font-face{font-family:"SquareFont";src:url(fonts/squarefont.woff) format("woff");font-display:swap}
+@font-face{font-family:"SquareShortO";src:url(fonts/squarefont.woff) format("woff");font-display:swap;unicode-range:U+004F,U+006F;size-adjust:92%}
 @font-face{font-family:"SquareDigits";src:url(fonts/squarefont.woff) format("woff");font-display:swap;unicode-range:U+0030-0039,U+002B,U+002D,U+002E,U+002C,U+0025,U+003A,U+00D7}
 @font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-regular.woff) format("woff");font-weight:400;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url(fonts/jetbrains-mono-bold.woff) format("woff");font-weight:600 800;font-display:swap}
@@ -41,11 +42,12 @@ if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElem
 :root{--cut:12px}
 .tool,.panel,.clue,.reveal,.survey,.letter,.method,.review,.why-wtt,.cols2>div{clip-path:polygon(var(--cut) 0,calc(100% - var(--cut)) 0,100% var(--cut),100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,var(--cut) 100%,0 calc(100% - var(--cut)),0 var(--cut))}
 /* The contour background: fixed to the window, behind everything, so it stays put as the page scrolls */
+#contournote{display:none!important}
 #bgcontour{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;display:block}
 /* The tab change: two green blocks that cover the page below the tab bar (see tabWipe in app.js) */
 .tabwipe{position:fixed;left:0;right:0;bottom:0;z-index:55;overflow:hidden;pointer-events:auto}
 .tabwipe i{position:absolute;inset:0;display:block}
-.tabwipe .tw-a{background:#2a4d33}.tabwipe .tw-b{background:#3f7a52}
+.tabwipe .tw-a{background:var(--bg)}.tabwipe .tw-b{background:#3f7a52}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--mono);overflow-x:clip}
 h1,h2,h3{font-family:var(--display);font-weight:400;font-synthesis:none;line-height:1.1;margin:0 0 .4em;letter-spacing:.01em}
 .brand,nav a,#splash p,.kicker,.stat,.guessrow b,.bigline b{font-family:var(--display);font-weight:400;font-synthesis:none}
@@ -138,7 +140,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .seg{display:inline-flex;border:1px solid #4a7a57;border-radius:10px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:transparent;color:var(--lime)}
 .seg button[aria-pressed=true]{background:var(--lime);color:var(--g)}
-.playbanner{display:flex;align-items:center;gap:8px;background:var(--coral);color:#132a1b;padding:10px 14px;font-weight:600}
+.playbanner{position:sticky;top:var(--head);z-index:30;display:flex;align-items:center;gap:8px;background:var(--coral);color:#132a1b;padding:10px 14px;font-weight:600}
 .playbanner a{flex:1;color:inherit;text-decoration:none;text-align:center}.playbanner a:hover b{text-decoration:underline}
 .playbanner button{background:transparent;border:0;color:inherit;font-size:24px;line-height:1;cursor:pointer;padding:0 4px}
 .mapkey{display:flex;flex-wrap:wrap;gap:12px;width:100%}
@@ -205,7 +207,7 @@ html.mapfull{overflow:hidden}
 #map .endlabel{fill:var(--lime);font:600 11px var(--mono);paint-order:stroke;stroke:#0d1a2b;stroke-width:3px}
 .panel{background:#313936;border-radius:12px;padding:18px;position:relative}
 .panel.closed{display:none}
-.trees{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0 4px}.trees svg{width:18px;height:20px;fill:#7fc08f}
+.trees{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0 4px}.trees svg{width:16px;height:15px;fill:#7fc08f}
 .treeline{margin:10px 0 0}.treeline b{font-size:1.15em}
 .panel-x{position:absolute;top:8px;right:8px;min-height:34px;width:34px;padding:0;border-radius:50%;background:transparent;border:1px solid #4a7a57;color:var(--lime);font-size:20px;line-height:1}
 .panel-x:hover{background:#ffffff14}.panel h3{padding-right:36px}
