@@ -2576,6 +2576,17 @@ destIn.addEventListener('blur', () => { destMatches = []; destActive = -1; rende
 $('#g-type').innerHTML = '<option value="">Choose a size</option>' +
   M.SIZES.map(z => `<option value="${z.id}">${esc(z.name)} · ${esc(z.desc)}</option>`).join('');
 const COMPASS_ABBR = ['N', 'N.E.', 'E', 'S.E.', 'S', 'S.W.', 'W', 'N.W.'];
+/* How far out a guess is, as a colour: red beyond about 4,000 km, amber around 1,500, green as it
+   closes on the answer. The same ramp the board uses, so the map and the list agree. */
+const GUESS_RAMP = [[0, [95, 211, 196]], [400, [120, 210, 120]], [1000, [214, 211, 106]], [2500, [240, 160, 90]], [5000, [255, 92, 114]]];
+function guessColour(km) {
+  const r = GUESS_RAMP;
+  let i = 0; while (i < r.length - 1 && km > r[i + 1][0]) i++;
+  if (i === r.length - 1) return `rgb(${r[i][1].join(',')})`;
+  const t = Math.max(0, Math.min(1, (km - r[i][0]) / (r[i + 1][0] - r[i][0])));
+  const mix = r[i][1].map((v, k) => Math.round(v + (r[i + 1][1][k] - v) * t));
+  return `rgb(${mix.join(',')})`;
+}
 // A slow back-and-forth turn across a compass sector, 22.5° each side of the arrow's direction
 // (nothing for visitors who ask for reduced motion). Each arrow starts at a slightly different
 // point so a map full of them doesn't swing in step.
@@ -2816,7 +2827,7 @@ function playApproach(km, hit, kind, destOnly, rank) {
   if (reduceMotionGame) return Promise.resolve();
   const box = $('#approach'), stage = box.querySelector('.ap-stage'), cv = stage.querySelector('canvas'), cap = box.querySelector('.ap-cap');
   const css = getComputedStyle(document.documentElement);
-  const C = { lime: '#dcfce4', coral: css.getPropertyValue('--coral').trim() || '#ff5c72', gold: '#ffd166', land: '#3d6b48', sea: '#1f3a27', ok: '#2fb36d', rail: '#8a7a5a' };
+  const C = { lime: '#dcfce4', coral: css.getPropertyValue('--coral').trim() || '#ff5c72', gold: '#ffd166', land: '#3d6b48', sea: '#1f3a27', ok: '#33c276', rail: '#8a7a5a' };
   box.hidden = false; box.classList.remove('fade'); stage.classList.remove('tilt'); cap.textContent = '';
   const dpr = Math.min(2, devicePixelRatio || 1), S = 400;
   cv.width = S * dpr; cv.height = S * dpr;
@@ -3475,8 +3486,13 @@ function drawGameMap(land, over) {
     const [x0, y0] = P(g);
     const deg = j.dir * 45 - 90, ang = deg * Math.PI / 180, L = Math.max(14, Math.min(90, Math.sqrt(j.dist)));
     const lx = x0 + (L + 11) * Math.cos(ang), ly = y0 + (L + 11) * Math.sin(ang);
+    /* The arrow is coloured by how far off the guess is: red a long way out, through amber, to
+       green as it closes in. Each one is drawn twice, a dark wide stroke first and the colour on
+       top, so a green arrow still reads against green land. */
+    const col = guessColour(j.dist);
     parts.push(`<g transform="translate(${x0},${y0}) rotate(${deg})"><g>${sweep(i)}
-        <path class="garrow" d="M7,0H${L}"/><path class="ghead" d="M${L + 2},0l-11,-6v12Z"/></g></g>
+        <path class="garrow out" d="M7,0H${L}"/><path class="ghead out" d="M${L + 2},0l-11,-6v12Z"/>
+        <path class="garrow" style="stroke:${col}" d="M7,0H${L}"/><path class="ghead" style="fill:${col}" d="M${L + 2},0l-11,-6v12Z"/></g></g>
       <text class="gdir" x="${lx}" y="${ly}">${COMPASS_ABBR[j.dir]}</text>`);
   });
   /* Each label tries a few spots around its dot (upper right, lower right, upper left, lower
@@ -3727,6 +3743,16 @@ const GOOD_NEWS = [
       `<a href="${g.u}" target="_blank" rel="noopener"><span class="tk">${esc(g.n)}</span><span>${esc(g.t)}</span></a>`).join('');
     rail.innerHTML = one + one;   // the second copy is what makes the loop seamless
     rail.style.animationDuration = Math.max(40, GOOD_NEWS.length * 8) + 's';
+    /* Content that moves on its own has to be stoppable, so there is a button. Hovering does not
+       stop it: people move the mouse across the page without meaning to hold anything still. */
+    const hold = $('#tick-pause');
+    if (hold) hold.onclick = () => {
+      const on = hold.getAttribute('aria-pressed') !== 'true';
+      hold.setAttribute('aria-pressed', String(on));
+      hold.textContent = on ? 'Play' : 'Pause';
+      hold.title = on ? 'Let the news move again' : 'Stop the news moving';
+      hold.closest('.tickwrap').classList.toggle('held', on);
+    };
   }
 }
 
@@ -4107,7 +4133,7 @@ LF.forEach(id => { const el = $('#' + id); if (el && id in saved) el.type === 'c
    marked as a campaign message and as coming from this site (writetothem.com/about-linktous). */
 const SITE_REF = 'https://www.whatsoverhead.co.uk/#act';
 function wttLink() {
-  const pc = $('#l-place').value.trim().toUpperCase().replace(/\s+/g, '');
+  const pc = tidyPc($('#l-place').value);
   const q = new URLSearchParams({ a: 'westminstermp', message_type: 'campaigning', fyr_extref: SITE_REF });
   if (POSTCODE.test(pc)) q.set('pc', pc);
   return 'https://www.writetothem.com/?' + q.toString();
@@ -4150,26 +4176,27 @@ $('#letter-form').addEventListener('submit', e => e.preventDefault());
    with a line saying to paste it. */
 const MAILTO_MAX = 1900;
 function letterParts() {
-  const name = $('#m-name').value.trim(), addr = $('#m-addr').value.trim(), pc = $('#l-place').value.trim().toUpperCase();
+  const name = $('#m-name').value.trim(), addr = addressLines().join('\n'), pc = tidyPc($('#m-pc').value) || tidyPc($('#l-place').value);
   const msg = $('#l-msg').value.trim(), greet = /^\s*(dear|hi|hello|good (morning|afternoon|evening))\b/i.test(msg) ? '' : `Dear ${mpFound ? mpFound.name : 'MP'},\n\n`;
   const sign = /\b(yours (sincerely|faithfully)|kind regards|best wishes|regards)\b/i.test(msg.slice(-160)) ? '\n\n' : '\n\nYours sincerely,\n\n';
-  return { subject: `Climate action: from a constituent${mpFound ? ' in ' + mpFound.con : ''}`, body: `${greet}${msg}${sign}${[name, addr, POSTCODE.test(pc) ? pc : ''].filter(Boolean).join('\n')}` };
+  return { subject: `Climate action: from a constituent${mpFound ? ' in ' + mpFound.con : ''}`, body: `${greet}${msg}${sign}${[name, addr].filter(Boolean).join('\n')}` };
 }
 // What is still needed before it can be sent, or '' when ready
 function mailNeeds() {
   if (words($('#l-msg').value).length < 15) return 'Write a few lines of your letter first.';
   if (!mpFound) return 'Enter your postcode in step 1 to find your MP.';
   if (!mpFound.email) return `Parliament doesn't list an email address for ${mpFound.name}. Use WriteToThem below instead.`;
-  if (!$('#m-name').value.trim() || !$('#m-addr').value.trim()) return 'Add your name and address, so your MP knows you are a constituent.';
+  if (!$('#m-name').value.trim() || !$('#m-addr1').value.trim() || !$('#m-town').value.trim()) return 'Add your name and address, so your MP knows you are a constituent.';
   return '';
 }
 function renderMail() {
   const needs = mailNeeds(), { subject, body } = letterParts(), to = mpFound && mpFound.email || '', q = encodeURIComponent;
   const crlf = body.replace(/\n/g, '\r\n'), full = `mailto:${to}?subject=${q(subject)}&body=${q(crlf)}`, long = full.length > MAILTO_MAX;
+  /* The send button is never disabled. A button that does nothing tells you nothing: pressing it
+     when something is missing lists what to fix instead, as the GOV.UK pattern for errors does. */
   const a = $('#mail-mp');
-  a.setAttribute('aria-disabled', String(!!needs)); a.dataset.long = long ? '1' : '';
-  needs ? a.removeAttribute('href') : a.href = long ? `mailto:${to}?subject=${q(subject)}&body=${q('[Paste your letter here: it has been copied for you]')}` : full;
-  a.tabIndex = 0;
+  a.dataset.long = long ? '1' : '';
+  a.dataset.href = needs ? '' : (long ? `mailto:${to}?subject=${q(subject)}&body=${q('[Paste your letter here: it has been copied for you]')}` : full);
   $('#mail-gmail').href = `https://mail.google.com/mail/?view=cm&fs=1&to=${q(to)}&su=${q(subject)}&body=${q(crlf)}`;
   $('#mail-outlook').href = `https://outlook.live.com/mail/0/deeplink/compose?to=${q(to)}&subject=${q(subject)}&body=${q(crlf)}`;
   $('#mail-other').hidden = !!needs;
@@ -4179,14 +4206,17 @@ function renderMail() {
 const copyLetter = async () => { try { await navigator.clipboard.writeText(letterParts().body); return true; } catch { return false; } };
 $('#mail-mp').addEventListener('click', async e => {
   const needs = mailNeeds();
-  if (needs) { e.preventDefault(); $('#copy-msg').textContent = needs; (words($('#l-msg').value).length < 15 ? $('#l-msg') : !mpFound ? $('#l-place') : !$('#m-name').value.trim() ? $('#m-name') : $('#m-addr')).focus(); return; }
+  if (needs) { e.preventDefault(); sendProblems(); return; }
+  clearActErrors();   // whatever was wrong has been put right
+  const href = e.currentTarget.dataset.href;
   track('letter/email'); askHeard();
   if (e.currentTarget.dataset.long) $('#copy-msg').textContent = await copyLetter() ? 'Letter copied: paste it into the email.' : 'Copy your letter and paste it into the email.';
   else $('#copy-msg').textContent = '';
+  if (href) location.href = href;
 });
-$('#mail-mp').addEventListener('keydown', e => { if (e.key === 'Enter' && mailNeeds()) e.currentTarget.click(); });
+
 for (const id of ['mail-gmail', 'mail-outlook']) $('#' + id).addEventListener('click', () => { track('letter/email'); askHeard(); });
-for (const id of ['m-name', 'm-addr']) $('#' + id).addEventListener('input', renderMail);
+for (const id of ['m-name', 'm-addr1', 'm-addr2', 'm-town', 'm-pc']) $('#' + id).addEventListener('input', renderMail);
 $('#copy-letter').onclick = async () => {
   if (words($('#l-msg').value).length < 15) { $('#copy-msg').textContent = 'Write a few lines first.'; $('#l-msg').focus(); return; }
   const ok = await copyLetter(); if (ok) { track('letter/copied'); askHeard(); }
@@ -4198,14 +4228,82 @@ $('#wtt').addEventListener('click', () => track('letter/writetothem'));
    constituency for a postcode; the UK Parliament Members API gives who currently holds it.
    If either can't be reached, WriteToThem still finds the MP from the postcode. */
 const POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+/* Postcodes are accepted however they are typed. The GOV.UK address pattern asks services to take
+   lower case, missing spaces, extra spaces and stray punctuation rather than rejecting them, so
+   everything that is not a letter or a digit is dropped before the postcode is checked. */
+const tidyPc = v => (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const prettyPc = v => { const t = tidyPc(v); return t.length > 3 ? t.replace(/(.{3})$/, ' $1') : t; };
+const okPc = v => POSTCODE.test(tidyPc(v));
+
+/* The address is asked for in separate boxes, each carrying the autocomplete name the browser
+   expects, so a saved address fills itself in. Nothing here depends on that working: every box can
+   be typed into, and the town and postcode are filled from the postcode lookup as a head start. */
+const addressLines = () => [$('#m-addr1'), $('#m-addr2'), $('#m-town')].map(el => el.value.trim())
+  .concat(prettyPc($('#m-pc').value)).filter(Boolean);
+
+/* ---- One step at a time ---- */
+let actStep = 1;
+function showActStep(n, focus) {
+  actStep = n;
+  for (let i = 1; i <= 3; i++) $('#act-' + i).hidden = i !== n;
+  [...$('#act-steps').children].forEach((li, i) => {
+    i + 1 === n ? li.setAttribute('aria-current', 'step') : li.removeAttribute('aria-current');
+    li.classList.toggle('done', i + 1 < n);
+  });
+  clearActErrors();
+  if (focus !== false) {
+    const h = $('#act-' + n + '-h');
+    h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true });
+    // Scroll to the progress bar rather than the heading, so which step you are on stays in view
+    $('#act-steps').scrollIntoView({ block: 'start', behavior: reduceMotionGame ? 'auto' : 'smooth' });
+  }
+}
+function clearActErrors() {
+  $('#act-errors').hidden = true;
+  document.querySelectorAll('#view-act .fielderr').forEach(el => { el.hidden = true; el.textContent = ''; });
+  document.querySelectorAll('#view-act .erroring').forEach(el => el.classList.remove('erroring'));
+}
+/* Every problem is listed at the top and repeated beside the box it belongs to, and the list takes
+   keyboard focus, so it is the first thing read out. Each entry moves focus to its box. */
+function showActErrors(list) {
+  clearActErrors();
+  if (!list.length) return false;
+  $('#act-errors-title').textContent = list.length > 1 ? 'There is a problem with your answers' : 'There is a problem with your answer';
+  $('#act-errors-list').innerHTML = list.map(e =>
+    `<li><button type="button" class="linkbtn" data-goto="${e.id}">${esc(e.msg)}</button></li>`).join('');
+  for (const e of list) {
+    const p = $('#' + e.id + '-err'), f = $('#' + e.id);
+    if (p) { p.textContent = e.msg; p.hidden = false; }
+    if (f) f.classList.add('erroring');
+  }
+  const box = $('#act-errors');
+  box.hidden = false; box.focus();
+  box.scrollIntoView({ block: 'start', behavior: reduceMotionGame ? 'auto' : 'smooth' });
+  return true;
+}
+$('#act-errors-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-goto]'); if (!b) return;
+  const f = $('#' + b.dataset.goto); if (f) { f.focus(); f.scrollIntoView({ block: 'center', behavior: reduceMotionGame ? 'auto' : 'smooth' }); }
+});
+// What is still missing before the letter can be sent, as a list for the summary at the top
+function sendProblems() {
+  const bad = [];
+  if (words($('#l-msg').value).length < 15) bad.push({ id: 'l-msg', msg: 'Write a few lines of your letter' });
+  if (!$('#m-name').value.trim()) bad.push({ id: 'm-name', msg: 'Enter your full name' });
+  if (!$('#m-addr1').value.trim()) bad.push({ id: 'm-addr1', msg: 'Enter the first line of your address' });
+  if (!$('#m-town').value.trim()) bad.push({ id: 'm-town', msg: 'Enter your town or city' });
+  if (!bad.length && !mpFound) bad.push({ id: 'l-place', msg: 'Enter a postcode that finds your MP' });
+  return showActErrors(bad);
+}
+
 let lookupFor = '', mpFound = null;   // mpFound: { name, con, email } once the postcode has been looked up
 async function findMP() {
-  const pc = $('#l-place').value.trim().toUpperCase();
+  const pc = tidyPc($('#l-place').value);
   const status = $('#mp-status');
   if (!POSTCODE.test(pc)) { status.textContent = 'Enter a full UK postcode, like EH8 9YL.'; return; }
   if (pc === lookupFor) return;
-  // Tidy it into the usual form (capitals, one space before the last three characters)
-  $('#l-place').value = pc.replace(/\s+/g, '').replace(/(.{3})$/, ' $1'); renderLetter();
+  // Show it back in the usual form: capitals, one space before the last three characters
+  $('#l-place').value = prettyPc(pc); renderLetter();
   lookupFor = pc; mpFound = null; renderMail(); status.textContent = 'Looking up your constituency…';
   try {
     const r = await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(pc));
@@ -4214,6 +4312,7 @@ async function findMP() {
     const res = (await r.json()).result;
     const con = res && (res.parliamentary_constituency_2024 || res.parliamentary_constituency);
     if (!con) throw new Error('no constituency');
+    prefillAddress(res);   // postcode and town, so only the street is left to type
     status.textContent = `Constituency: ${con}. Finding your MP…`;
     try {
       const m = await (await fetch('https://members-api.parliament.uk/api/Location/Constituency/Search?take=20&searchText=' + encodeURIComponent(con))).json();
@@ -4230,7 +4329,7 @@ async function findMP() {
         email = at ? at.email.trim() : null;
       } catch {}
       if (pc !== lookupFor) return;   // another postcode was typed meanwhile
-      mpFound = { name: mp.nameDisplayAs, con, email }; renderMail();
+      mpFound = { name: mp.nameDisplayAs, con, email }; prefillAddress(res); renderMail();
       const party = mp.latestParty && mp.latestParty.name;
       status.textContent = `Your MP is ${mp.nameDisplayAs}${party ? ` (${party})` : ''}, MP for ${con}.`;
     } catch { status.textContent = `Constituency: ${con}. WriteToThem will show you your MP.`; }
@@ -4240,12 +4339,39 @@ async function findMP() {
    message box, to be ticked off as they are written about. votes.a holds the answers, votes.done the
    ticked ones in the order they were ticked, and votes.at the question being asked (past the last
    one, the list is shown). All of it is kept with the letter draft, in this browser tab only. */
+/* The postcode lookup knows the local authority but not the street, so it fills in what it can and
+   leaves the rest. Only empty boxes are touched: anything already typed, or filled in by the
+   browser from a saved address, is left exactly as it is. */
+function prefillAddress(res) {
+  const pcBox = $('#m-pc');
+  if (pcBox && !pcBox.value.trim()) pcBox.value = prettyPc($('#l-place').value);
+  const town = $('#m-town');
+  if (town && !town.value.trim() && res) {
+    // "City of Edinburgh" and "Bristol, City of" are council names; the town is the part that is left
+    const d = (res.admin_district || res.parish || '').replace(/^City of\s+/i, '').replace(/,\s*City of$/i, '').trim();
+    if (d && !/^(unparished|county)/i.test(d)) town.value = d;
+  }
+}
+
+/* Moving between the three steps. Nothing is checked on the way back, only on the way forward. */
+$('#act-next-1').onclick = async () => {
+  const v = $('#l-place').value;
+  if (!v.trim()) return void showActErrors([{ id: 'l-place', msg: 'Enter your postcode' }]);
+  if (!okPc(v)) return void showActErrors([{ id: 'l-place', msg: 'Enter a full UK postcode, like EH8 9YL' }]);
+  clearActErrors();
+  await findMP();        // the letter still works if this cannot be reached: WriteToThem finds the MP
+  showActStep(2);
+};
+$('#act-back-2').onclick = () => showActStep(1);
+$('#act-next-2').onclick = () => showActStep(3);
+$('#act-back-3').onclick = () => showActStep(2);
+
 const svEl = $('#survey'), ptsEl = $('#pts');
 function renderSurvey(focus) {
   const n = ISSUES.length, listing = votes.at >= n;
   svEl.hidden = listing; $('#points').hidden = !listing;
-  $('#pts-title').textContent = listing ? 'Your points' : 'What should Parliament talk about?';
-  if (listing) { renderPoints(); if (focus) $('#pts-title').closest('.act').scrollIntoView({ block: 'start', behavior: reduceMotionGame ? 'auto' : 'smooth' }); return; }
+  $('#act-2-h').textContent = listing ? 'Your points' : 'What should Parliament talk about?';
+  if (listing) { renderPoints(); if (focus) $('#act-2-h').scrollIntoView({ block: 'start', behavior: reduceMotionGame ? 'auto' : 'smooth' }); return; }
   const q = ISSUES[votes.at], yes = yesIds().length, a = votes.a[q.id];
   svEl.innerHTML = `<div class="sv-top"><span>${esc(q.g)}</span><span>${votes.at + 1} of ${n}</span></div>
     <div class="sv-bar"><i style="width:${100 * votes.at / n}%"></i></div>
@@ -4310,10 +4436,10 @@ async function movePoint(li, done) {
 }
 ptsEl.addEventListener('change', e => { const li = e.target.closest('li'); if (li) movePoint(li, e.target.checked); });
 renderSurvey(); renderLetter();
-$('#l-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findMP(); } });
+$('#l-place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#act-next-1').click(); } });
 // Looks up on its own once a complete postcode has been typed
 let pcTimer;
-$('#l-place').addEventListener('input', () => { clearTimeout(pcTimer); if (POSTCODE.test($('#l-place').value.trim())) pcTimer = setTimeout(findMP, 500); });
+$('#l-place').addEventListener('input', () => { clearTimeout(pcTimer); if (okPc($('#l-place').value)) pcTimer = setTimeout(findMP, 500); });
 // Cruise embed: tell the Start page how tall the content is, so the frame fits the map plus any open ship panel
 if (EMBED && parent !== window) {
   const report = () => parent.postMessage({ type: 'overhead-embed-height', h: Math.ceil($('#view-map').getBoundingClientRect().bottom + scrollY + 6), panel: !!$('#panel:not(.closed) h3') }, location.origin);
