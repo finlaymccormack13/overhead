@@ -15,14 +15,16 @@ const store = {
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Routing ---------- */
-const VIEWS = ['map', 'start', 'play', 'act', 'climate', 'cars', 'about', 'contact', 'privacy'];
-const ALIAS = { why: 'about', sources: 'about' };   // #sources opens the About page at its list of sources; #why is its old address
+const VIEWS = ['map', 'start', 'play', 'act', 'climate', 'about', 'contact', 'privacy'];
+const ALIAS = { why: 'about', sources: 'about', cars: 'climate' };   // #why is the About page's old address
+// Hashes that open a page partway down it, at a heading of their own
+const ANCHORS = { sources: '#sources', cars: '#cars-h' };
 // ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
 const EMBED = new URLSearchParams(location.search).get('embed');
 let onShowMap = null;   // set once the map exists; redraws labels that could not be measured while hidden
 let lastView = null;
 function route(e) {
-  const hash = location.hash.slice(1), to = ALIAS[hash] || hash, at = hash === 'sources' ? hash : to;
+  const hash = location.hash.slice(1), to = ALIAS[hash] || hash, at = ANCHORS[hash] ? hash : to;
   const from = lastView; lastView = to;
   const v = EMBED ? 'map' : VIEWS.includes(to) ? to : 'map';   // the map is what the site opens on
   document.querySelectorAll('[data-view]').forEach(s => { s.hidden = s.dataset.view !== v; });
@@ -34,10 +36,14 @@ function route(e) {
      Sliding there, and lighting the heading up for a moment, shows that it moved rather than jumped. */
   if (e) {
     const soft = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (hash === 'sources') {
-      const h = $('#sources');
-      h.scrollIntoView({ behavior: soft ? 'smooth' : 'auto', block: 'start' });
-      if (soft) { h.classList.remove('landed'); h.offsetWidth; h.classList.add('landed'); }
+    const anchor = ANCHORS[hash] && $(ANCHORS[hash]);
+    if (anchor) {
+      // A frame late, so the tab that was just unhidden has been laid out: scrolling to a heading
+      // in a section the browser has not measured yet goes nowhere
+      requestAnimationFrame(() => {
+        anchor.scrollIntoView({ behavior: soft ? 'smooth' : 'auto', block: 'start' });
+        if (soft) { anchor.classList.remove('landed'); anchor.offsetWidth; anchor.classList.add('landed'); }
+      });
     } else scrollTo({ top: 0, behavior: from === 'about' && soft ? 'smooth' : 'auto' });
   }
 }
