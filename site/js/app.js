@@ -211,6 +211,7 @@ function setProjection(name) {
 let detail = null, detailLoading = false, drawnDetail = false;
 // Zoom from which the detailed coastline replaces the light one. Lower is more detail when zoomed out.
 const DETAIL_ZOOM = 8;
+const CONTOUR_FADE = [25, 70];   // contour lines fade out between these zooms (see drawContours)
 // Fetch the detailed coastline once, the first time either map is zoomed in, then redraw
 function loadDetail(then) {
   if (detail || detailLoading) return;
@@ -298,6 +299,7 @@ const bctx = baseCanvas.getContext('2d');
    a canvas of its own, which the browser stacks on the rest, so it is never copied back from the GPU. */
 const mapLayer = () => { const cv = document.createElement('canvas'); cv.className = 'mapbase'; cv.setAttribute('aria-hidden', 'true'); return cv; };
 const seaCv = mapLayer(), seaSteepCv = mapLayer(), landCv = mapLayer(), landSteepCv = mapLayer();
+landSteepCv.style.transition = 'opacity .18s ease-out';   // the land's shading fades back in when a drag or spin stops
 const under = [seaCv, seaSteepCv, landCv, landSteepCv];   // bottom to top, below the lines
 baseCanvas.before(...under);
 const sctx = seaCv.getContext('2d'), lctx = landCv.getContext('2d');
@@ -811,11 +813,17 @@ const heightKey = () => `<b>Height</b> ` + CONTOUR_COLOURS.map(([m, c], i) => {
 function drawContours(c, t, px) {
   if (!CONTOURS || !shown.contours) return;
   const zl = zoomLevel(), paths = CONTOUR_COLOURS.map(() => new Path2D());
+  /* The heights behind these lines are sampled about every 7 km, with about eight lines to a
+     country, so past roughly a 30x zoom only a line or two crosses the window and they stop
+     saying anything about the shape of the ground. Rather than let them vanish one by one as
+     each leaves the window, they fade out together, and the steepness shading carries on. */
+  const fade = 1 - Math.max(0, Math.min(1, (zl - CONTOUR_FADE[0]) / (CONTOUR_FADE[1] - CONTOUR_FADE[0])));
+  if (fade <= 0) return;
   // Longest first, so further out only the main shapes of the land are drawn
   // Zoomed out the contours are drawn coarser: fewer of them, and each traced more loosely
   const n = zl < 1.6 ? 350 : zl < 3 ? 1500 : CONTOURS.lines.length, trace = tracer(t, (gesturing ? 6 : zl < 1.6 ? 6 : zl < 3 ? 4 : 1.5) * px);
   for (let i = 0; i < n && i < CONTOURS.lines.length; i++) trace(CONTOURS.lines[i], paths[CONTOURS.lines[i].band]);
-  c.lineJoin = 'round'; c.lineWidth = (zl < 3 ? 0.7 : zl < 12 ? 0.9 : 1.2) * px; c.globalAlpha = zl < 1.6 ? 0.45 : zl < 4 ? 0.6 : 0.8;
+  c.lineJoin = 'round'; c.lineWidth = (zl < 3 ? 0.7 : zl < 12 ? 0.9 : 1.2) * px; c.globalAlpha = (zl < 1.6 ? 0.45 : zl < 4 ? 0.6 : 0.8) * fade;
   paths.forEach((p, i) => { c.strokeStyle = CONTOUR_COLOURS[i][1]; c.stroke(p); });
   c.globalAlpha = 1;
 }
@@ -967,7 +975,12 @@ setTimeout(startTerrain, 400);
 // the canvas left clear, when it is not wanted: while the map is moving, or when that layer is switched off
 function steepness(sea, cw, ch, unit, ox, oy, wanted = true) {
   const G = sea ? terrain.S : terrain.L, cv = sea ? seaSteepCv : landSteepCv;
-  const on = wanted && !(gesturing || spinning || !terrain.on || !G || (sea ? !terrain.seaTex || !shown.water : !shown.contours));
+  /* The land's shading costs a full texture upload every frame, so it is dropped while the map
+     is moving and faded back in when it stops. The sea's is one draw call with no upload, so it
+     keeps running: without it the ocean would change colour the moment a drag began. */
+  const busy = gesturing || spinning;
+  const on = wanted && !((busy && !sea) || !terrain.on || !G || (sea ? !terrain.seaTex || !shown.water : !shown.contours));
+  if (!sea) landSteepCv.style.opacity = on ? '1' : '0';
   if (!on) { if (G) { G.gl.clearColor(0, 0, 0, 0); G.gl.clear(G.gl.COLOR_BUFFER_BIT); } return false; }
   const { gl, loc } = G, rot = projection.rotate(), l0 = -rot[0] * Math.PI / 180, f0 = -rot[1] * Math.PI / 180, [tx, ty] = projection.translate();
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
@@ -1538,8 +1551,8 @@ function stepEmissions(now) {
   const moving = now - camMoved < 180;
   if (moving) for (const q of puffs) q.gone = q.gone || 0.001;
   // On the Start page's cruise map every ship at sea smokes, not only the one tapped
-  const smoking = moving || $('#view-map').hidden ? [] : EMBED === 'cruise' ? flights.filter(f => f.cat === 'cruise' && !f.inPort && f._p) : EMBED === 'shipping' ? flights.filter(f => f.cat === 'cargo' && f._p) : selected ? [selected] : [];   // the Start page's windows: every ship at sea, or every cargo plane in the air
-  for (const f of smoking) if (shown[f.cat] && !f.moored && !onTrack(f)) {
+  const smoking = moving || $('#view-map').hidden ? [] : EMBED === 'cruise' ? flights.filter(f => f.cat === 'cruise' && !f.inPort && f._p) : EMBED === 'shipping' ? flights.filter(f => (f.cat === 'cargo' || f.cat === 'road' || f.cat === 'home') && f._p) : selected ? [selected] : [];   // the Start page's windows: every ship at sea, or every cargo plane in the air
+  for (const f of smoking) if (shown[f.cat] && !f.moored && f.cat !== 'trains') {
     const small = f !== selected;   // thinner smoke from the ships that aren't selected
     // Aircraft with no emissions estimate (the grey "other" ones) still leave a modest trail
     const kgPerKm = f.co2 ? f.co2.total * 1000 / (f.open ? f.kmh : f.km) : 4;
@@ -1558,8 +1571,16 @@ function stepEmissions(now) {
       const ll = drawn && isFinite(drawn[0]) ? drawn : f.interp(pr), ahead = f.interp(Math.min(pr + 0.01, 1));
       const a = projection(ll), b = projection(ahead);
       if (!a || !b || !visible(ll)) continue;
-      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-      if (isShip(f)) {
+      /* Which way it is pointing. A lorry's route is walked by the clock rather than by a fraction
+         along it, so looking ahead gives the same point back; its heading comes from the way it is
+         drawn instead. */
+      const ang = onTrack(f) ? (f._deg - 90) * Math.PI / 180 : Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (f.cat === 'road' || f.cat === 'home') {
+        // Lorries: a small dark puff from the exhaust stack, rising and falling behind
+        const back = ang + Math.PI + (Math.random() - 0.5) * 0.7;
+        puffs.push({ ll, ox: -Math.cos(ang) * 2, oy: -Math.sin(ang) * 2 - 1, vx: Math.cos(back) * 9, vy: Math.sin(back) * 9 - 5,
+          age: 0, life: 1.1 + Math.random() * 0.7, r0: 0.5 + Math.random() * 0.4, grow: 1.4 });
+      } else if (isShip(f)) {
         // Ships: a loose puff of smoke drifting back and spreading
         const back = ang + Math.PI + (Math.random() - 0.5) * 0.5, sp = 22 + Math.random() * 16;
         puffs.push({ ll, ox: -Math.cos(ang) * 5, oy: -Math.sin(ang) * 5, vx: Math.cos(back) * sp, vy: Math.sin(back) * sp,
@@ -3042,32 +3063,46 @@ function renderFacts(over) {
    map's puffs, more of it from bigger craft. Each craft is drawn about its centre, nose to the right. */
 const CRAFT_SCALE = [0.7, 0.84, 1, 1.18, 1.36];
 const CRAFT_FILL = { plane: '#dcfce4', boat: '#ffd166', train: '#f1ead8' };
+/* A few liveries for each kind, so two rounds running do not put the same craft on the strip.
+   body is the hull or fuselage, trim the tail fin, the funnels or the locomotive's front. */
+const CRAFT_LIVERY = {
+  plane: [{ body: '#dcfce4', trim: '#ff5c72' }, { body: '#e8f3ff', trim: '#2f6fd0' },
+          { body: '#f1ead8', trim: '#1f7a4d' }, { body: '#ffe9c4', trim: '#c2410c' }],
+  boat: [{ body: '#ffd166', trim: '#ff5c72' }, { body: '#e8f3ff', trim: '#1b4f8a' },
+         { body: '#f4f1ea', trim: '#1f7a4d' }, { body: '#d8c3a5', trim: '#2b302d' }],
+  train: [{ body: '#f1ead8', trim: '#9a3f72' }, { body: '#c4a7ff', trim: '#3b2a5e' },
+          { body: '#8fd3ff', trim: '#1b4f8a' }, { body: '#ffb4a2', trim: '#7a2230' }],
+};
+const craftLivery = (kind, v) => CRAFT_LIVERY[kind][((v | 0) % CRAFT_LIVERY[kind].length + CRAFT_LIVERY[kind].length) % CRAFT_LIVERY[kind].length];
 const CRAFT_SMOKE = { plane: '#c9d6cc', boat: '#c9d6cc', train: '#9aa59e' };
-function craftParts(kind, rank) {
+function craftParts(kind, rank, v = 0) {
   const stroke = 'stroke="#1f3a27" stroke-width="0.8"';
+  const liv = craftLivery(kind, v);
   if (kind === 'plane') {
     const L = [22, 26, 30, 34, 38][rank], h = [2.2, 2.5, 2.8, 3.1, 3.4][rank], xt = -L / 2, xn = L / 2;
     const nacelles = [0, 1, 1, 1, 2][rank];   // a turboprop has a propeller instead of jet engines
-    let svg = `<path d="M${xn},0 C${xn},${-h * 0.8} ${xn - h * 1.2},${-h} ${xn - h * 2.4},${-h} L${xt + h * 2},${-h} C${xt},${-h} ${xt},${h} ${xt + h * 2},${h} L${xn - h * 2.4},${h} C${xn - h * 1.2},${h} ${xn},${h * 0.8} ${xn},0Z" fill="${CRAFT_FILL.plane}" ${stroke}/>`;
-    svg += `<path d="M${xt + h * 2},${-h} L${xt},${-h * 2.8} L${xt + h * 1.2},${-h * 2.8} L${xt + h * 3.2},${-h} Z" fill="${CRAFT_FILL.plane}" ${stroke}/>`;
-    svg += `<path d="M${-L * 0.12},${h * 0.6} L${L * 0.2},${h * 0.6} L${-L * 0.02},${h * 3.4} L${-L * 0.2},${h * 3.4} Z" fill="${CRAFT_FILL.plane}" ${stroke}/>`;
-    if (!nacelles) svg += `<path d="M${xn + 1},${-h * 1.8} L${xn + 1},${h * 1.8}" stroke="${CRAFT_FILL.plane}" stroke-width="1.3" stroke-linecap="round"/>`;
+    let svg = `<path d="M${xn},0 C${xn},${-h * 0.8} ${xn - h * 1.2},${-h} ${xn - h * 2.4},${-h} L${xt + h * 2},${-h} C${xt},${-h} ${xt},${h} ${xt + h * 2},${h} L${xn - h * 2.4},${h} C${xn - h * 1.2},${h} ${xn},${h * 0.8} ${xn},0Z" fill="${liv.body}" ${stroke}/>`;
+    svg += `<path d="M${xt + h * 2},${-h} L${xt},${-h * 2.8} L${xt + h * 1.2},${-h * 2.8} L${xt + h * 3.2},${-h} Z" fill="${liv.trim}" ${stroke}/>`;
+    svg += `<path d="M${-L * 0.12},${h * 0.6} L${L * 0.2},${h * 0.6} L${-L * 0.02},${h * 3.4} L${-L * 0.2},${h * 3.4} Z" fill="${liv.body}" ${stroke}/>`;
+    if (!nacelles) svg += `<path d="M${xn + 1},${-h * 1.8} L${xn + 1},${h * 1.8}" stroke="${liv.body}" stroke-width="1.3" stroke-linecap="round"/>`;
     for (let k = 0; k < nacelles; k++) {
       const x = nacelles === 2 ? (k ? L * 0.1 : -L * 0.16) : -L * 0.08, w = nacelles === 2 ? L * 0.14 : L * 0.18;
-      svg += `<rect x="${x}" y="${h * 0.8}" width="${w}" height="${h * 1.3}" rx="${h * 0.6}" fill="${CRAFT_FILL.plane}" ${stroke}/>`;
+      svg += `<rect x="${x}" y="${h * 0.8}" width="${w}" height="${h * 1.3}" rx="${h * 0.6}" fill="${liv.body}" ${stroke}/>`;
     }
+    // A stripe along the windows, in the tail's colour
+    svg += `<rect x="${xt + h * 2.4}" y="${-h * 0.25}" width="${L - h * 4}" height="${h * 0.5}" fill="${liv.trim}" opacity=".85"/>`;
     return { svg, anchor: [xt - 1, 0] };
   }
   if (kind === 'boat') {
     const L = [22, 26, 30, 34, 38][rank], h = 3.2, tiers = [1, 1, 2, 2, 3][rank], funnels = [1, 1, 1, 2, 2][rank];
     const cx = -L * 0.05;
-    let svg = `<path d="M${-L / 2},${-h} L${L / 2 + 3},${-h} L${L / 2 - 4},${h * 1.6} L${-L / 2 + 4},${h * 1.6} Z" fill="${CRAFT_FILL.boat}" ${stroke}/>`;
+    let svg = `<path d="M${-L / 2},${-h} L${L / 2 + 3},${-h} L${L / 2 - 4},${h * 1.6} L${-L / 2 + 4},${h * 1.6} Z" fill="${liv.body}" ${stroke}/>`;
     for (let k = 0; k < tiers; k++) {
       const w = L * (0.66 - k * 0.14);
       svg += `<rect x="${cx - w / 2}" y="${-h - (k + 1) * h * 0.8}" width="${w}" height="${h * 0.8}" rx="0.8" fill="#f4f1ea" ${stroke}/>`;
     }
     const top = -h - tiers * h * 0.8, fx = i => cx + (i - (funnels - 1) / 2) * L * 0.13;
-    for (let f = 0; f < funnels; f++) svg += `<rect x="${fx(f) - 1.9}" y="${top - h * 1.5}" width="3.8" height="${h * 1.5}" rx="0.8" fill="#ff5c72" ${stroke}/>`;
+    for (let f = 0; f < funnels; f++) svg += `<rect x="${fx(f) - 1.9}" y="${top - h * 1.5}" width="3.8" height="${h * 1.5}" rx="0.8" fill="${liv.trim}" ${stroke}/>`;
     return { svg, anchor: [fx(0), top - h * 1.5] };
   }
   // A train: coaches in a row, the lead coach at the right with a nose and a chimney
@@ -3075,12 +3110,12 @@ function craftParts(kind, rank) {
   let svg = '';
   for (let k = 0; k < cars; k++) {
     const x = -W / 2 + k * (cw + gap);
-    svg += `<rect x="${x}" y="${-ch}" width="${cw}" height="${ch}" rx="2" fill="${CRAFT_FILL.train}" ${stroke}/>`;
+    svg += `<rect x="${x}" y="${-ch}" width="${cw}" height="${ch}" rx="2" fill="${k === cars - 1 ? liv.trim : liv.body}" ${stroke}/>`;
     svg += `<rect x="${x + 2}" y="${-ch + 2}" width="3" height="2.4" fill="#2b302d"/><rect x="${x + 6.5}" y="${-ch + 2}" width="3" height="2.4" fill="#2b302d"/>`;
     svg += `<circle cx="${x + 3}" cy="0.8" r="1.1" fill="#2b302d"/><circle cx="${x + cw - 3}" cy="0.8" r="1.1" fill="#2b302d"/>`;
   }
   const lead = W / 2;
-  svg += `<path d="M${lead},${-ch} L${lead + 3.5},${-ch * 0.5} L${lead},0Z" fill="${CRAFT_FILL.train}" ${stroke}/>`;
+  svg += `<path d="M${lead},${-ch} L${lead + 3.5},${-ch * 0.5} L${lead},0Z" fill="${liv.trim}" ${stroke}/>`;
   svg += `<rect x="${lead - cw * 0.4}" y="${-ch - 3.5}" width="3" height="3.5" fill="#9aa59e" ${stroke}/>`;
   return { svg, anchor: [lead - cw * 0.4 + 1.5, -ch - 3.5] };
 }
@@ -3103,11 +3138,11 @@ function pixelCraft(inner) {
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   });
 }
-function setCraft(kind, rank) {
-  const key = kind + rank;
+function setCraft(kind, rank, v = 0) {
+  const key = kind + rank + '-' + v;
   if (key === craftKey) return;
   craftKey = key;
-  const { svg, anchor } = craftParts(kind, rank);
+  const { svg, anchor } = craftParts(kind, rank, v);
   // Pixel art: the craft is drawn once as a small bitmap (2 units to a pixel, hard edges) and shown scaled up
   $('#gl-bob').innerHTML = `<g id="gl-${kind}" transform="scale(${CRAFT_SCALE[rank]})"><image id="gl-pix" x="-40" y="-25" width="80" height="50" preserveAspectRatio="none" style="image-rendering:pixelated"/></g>`;
   pixelCraft(svg).then(url => { if (craftKey === key) { const im = $('#gl-pix'); if (im) im.setAttribute('href', url); } });
@@ -3145,13 +3180,13 @@ function craftRank() {
   if (game.guesses.length) return sizeOf(game.guesses[game.guesses.length - 1][1]).rank;
   return 2;
 }
-$('#g-type').addEventListener('change', () => { if (game) setCraft(game.kind, craftRank()); });
+$('#g-type').addEventListener('change', () => { if (game) setCraft(game.kind, craftRank(), glideLivery); });
 
 /* The approach strip at the top of the game: with each guess the craft comes one step further down
    the glide path towards the runway (a plane), along to the quay (a boat) or along the track to the
    platform (a train). A win lands it, docks it or brings it in, and running out of guesses sends it
    away. A new round sends the old craft off to the right, and the next one comes in from the left. */
-let glideFor = null, glideTimer = null;
+let glideFor = null, glideTimer = null, glideKind = null, glideLivery = 0;   // glideKind: what is on the strip now, which may not be what the new round wants
 function renderGlide(over, won) {
   const craft = $('#gl-craft'); if (!craft) return;
   /* A new puzzle: the craft flies off to the right (taking off again if it had landed), then comes
@@ -3164,19 +3199,32 @@ function renderGlide(over, won) {
     glideFor = puzzle;
     const wait = { next: () => renderGlide(over, won) }; glideTimer = wait;
     $('.glide').classList.remove('still'); $('#gl-note').textContent = '';
-    const out = { plane: 'translate(650px,18px) rotate(-9deg)', boat: 'translate(-90px,54px) rotate(0deg)', train: 'translate(650px,57px) rotate(0deg)' }[game.kind];
-    craft.style.transition = 'transform 1.1s steps(70, end)'; craft.style.transform = out;
+    /* What leaves is whatever is on the strip now, not what the next round wants: a train must
+       roll into its tunnel, never climb away like a plane. A boat turns around first, then leaves
+       to the left the way it came in; everything else leaves to the right. */
+    const going = glideKind || game.kind;
+    const bob = $('#gl-bob');
+    const out = { plane: 'translate(650px,18px) rotate(-9deg)', boat: 'translate(-90px,54px) rotate(0deg)', train: 'translate(650px,57px) rotate(0deg)' }[going];
+    const turn = going === 'boat' ? 420 : 0;   // long enough to read as coming about
+    if (turn) { bob.style.transition = 'transform .42s steps(7, end)'; bob.style.transform = 'scaleX(-1)'; }
     wait.id = setTimeout(() => {
-      craft.style.transition = 'none'; craft.style.transform = `translate(-40px,${{ plane: 18, boat: 54, train: 57 }[game.kind]}px) rotate(0deg)`;
-      craft.getBoundingClientRect();   // apply the jump before the next move is animated
-      craft.style.transition = 'transform 1.1s steps(70, end)';
-      glideTimer = null; wait.next();
-    }, 1150);
+      craft.style.transition = 'transform 1.1s steps(70, end)'; craft.style.transform = out;
+      wait.id = setTimeout(() => {
+        bob.style.transition = 'none'; bob.style.transform = 'none';
+        craft.style.transition = 'none'; craft.style.transform = `translate(-40px,${{ plane: 18, boat: 54, train: 57 }[game.kind]}px) rotate(0deg)`;
+        craft.getBoundingClientRect();   // apply the jump before the next move is animated
+        craft.style.transition = 'transform 1.1s steps(70, end)';
+        glideTimer = null; wait.next();
+      }, 1150);
+    }, turn);
     return;
   }
   glideFor = puzzle;
   const kind = game.kind, n = game.guesses.length;
-  setCraft(kind, craftRank());
+  glideKind = kind;
+  // The same round always gets the same livery, so it does not change under the player mid-game
+  glideLivery = [...puzzle].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  setCraft(kind, craftRank(), glideLivery);
   if (!glideSmoke.raf && !reduceMotionGame) glideSmoke.raf = requestAnimationFrame(smokeFrame);
   $('#gl-ground').toggleAttribute('hidden', kind !== 'plane');
   $('#gl-water').toggleAttribute('hidden', kind !== 'boat'); $('#gl-waves').toggleAttribute('hidden', kind !== 'boat');

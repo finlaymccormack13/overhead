@@ -26,7 +26,7 @@ if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElem
 @media(min-width:760px){.embed .mapgrid:has(#panel:not(.closed) h3){display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}.embed .mapgrid:has(#panel:not(.closed) h3) #panel{margin-top:0}}.embed #panel:not(:has(h3)),.embed #panel.closed{display:none}
 </style>
 <style>
-:root{color-scheme:dark;--bar:#12301d;--head:60px;--map:#212623;--mono:"Twemoji Country Flags","SquareShortO","SquareDigits","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareShortO","SquareDigits","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
+:root{color-scheme:dark;--bar:#12301d;--head:60px;--map:#212623;--mono:"Twemoji Country Flags","SquareDigits","JetBrains Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace;--display:"Twemoji Country Flags","SquareShortO","SquareDigits","SquareFont","JetBrains Mono",Consolas,monospace;--g:#2f5439;--g2:#24422d;--lime:#dcfce4;--coral:#ff5c72;--gold:#ffd166;--sky:#8fd3ff;--plum:#9a3f72;--bg:light-dark(#daf0e0,#212623);--ink:light-dark(#181a19,#d4e6d8);--mute:light-dark(#4f6b57,#9fb8a6);--line:light-dark(#b9d6c1,#3a463d);--card:light-dark(#dcfce4,#38423b);--ok:#2fb36d;--mid:#e9c84a;--bad:var(--coral)}
 
 /* Fonts: SquareFont (Bou Fonts) for the logo, titles and the daily game; JetBrains Mono (SIL Open
    Font Licence, see fonts/) for reading text. Characters SquareFont lacks (→, ₂) come from JetBrains Mono. */
@@ -77,10 +77,10 @@ html{scroll-padding-top:calc(var(--head) + 12px)}
 header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;padding-block:8px}
 @media(max-width:1180px){header .wrap{flex-wrap:nowrap;gap:12px}header nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline-start:0;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);padding-inline-end:24px}header nav::-webkit-scrollbar{display:none}header nav a{white-space:nowrap;flex:none}}
 @media(max-width:560px){.brand{font-size:0!important;gap:0!important}}
-.brand{font:400 24px var(--display);font-synthesis:none;text-decoration:none;display:flex;align-items:center;gap:10px}
-.brand svg{width:26px;height:26px}
+.brand{font:400 32px var(--display);font-synthesis:none;text-decoration:none;display:flex;align-items:center;gap:10px}
+.brand svg{width:34px;height:34px}
 nav{display:flex;flex-wrap:wrap;gap:4px;margin-inline-start:auto}
-nav a{padding:10px 14px;border-radius:999px;text-decoration:none;font-weight:600}
+nav a{padding:6px 11px;border-radius:999px;text-decoration:none;font-weight:600;font-size:14px}
 nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 </style>
 <!-- Splash on arrival: the line people tell themselves, then the turn. Shown on every page load;
@@ -172,8 +172,8 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
   html:not(.embed) #view-map{padding-top:14px}html:not(.embed) #finding{font-size:clamp(19px,1.9vw,30px);max-width:none;margin-bottom:10px}
 }
 @media(min-width:1000px){
-  html:not(.embed) #mapstage{display:grid;grid-template-columns:262px minmax(0,1fr);gap:12px;align-items:stretch}
-  html:not(.embed) #mapside{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:10px;margin:0;max-height:calc(100svh - var(--head) - 92px);min-height:460px;overflow:auto;scrollbar-width:thin}
+  html:not(.embed) #mapstage{display:block}
+  html:not(.embed) #mapside{gap:10px;margin:0;overflow:auto;scrollbar-width:thin}
   html:not(.embed) #mapside .seg{flex:none}html:not(.embed) #mapside .seg button{flex:1 1 auto;padding:0 5px;font-size:12.5px;white-space:nowrap}
   html:not(.embed) #mapside .mapkey{flex-direction:column;flex-wrap:nowrap;gap:10px}html:not(.embed) #mapside .keygroup{flex:none;padding:10px 12px 12px;gap:6px}
   html:not(.embed) #mapside .chip{min-height:38px;width:100%;font-size:15px}html:not(.embed) #mapside .chipgroup{font-size:22px}
@@ -183,6 +183,17 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 .full #map-layers{display:inline-flex}.full #mapside{position:absolute!important;top:60px;left:12px;z-index:4;width:262px;margin:0;max-height:calc(100% - 72px)!important;min-height:0!important;overflow:auto;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:10px}
 .full #mapside .keygroup{background:#262d2af0;flex:none}.full #mapside .mapkey{flex-direction:column;flex-wrap:nowrap}.full #mapside .seg{background:#1c2421e6;flex:none}.full #mapside .seg button{flex:1 1 auto;padding:0 5px;font-size:12.5px;white-space:nowrap}
 .full.nolayers #mapside{display:none!important}
+/* The layers live in a small panel under the map that folds away; in full screen it floats over it */
+.layerdrop{margin:10px 0 0;background:#1f2623;border:1px solid #3a4a41}
+.layerdrop>summary{cursor:pointer;padding:9px 14px;font-weight:600;font-size:14px;list-style:none;display:flex;align-items:center;gap:8px}
+.layerdrop>summary::-webkit-details-marker{display:none}
+.layerdrop>summary::before{content:"";width:0;height:0;border:5px solid transparent;border-left-color:currentColor;transition:transform .15s}
+.layerdrop[open]>summary::before{transform:rotate(90deg) translateX(2px)}
+.layerdrop #mapside{max-height:190px;overflow:auto;overscroll-behavior:contain;margin:0;padding:0 12px 12px}
+.embed .layerdrop{display:none}
+.full .layerdrop{position:absolute;top:60px;left:12px;z-index:4;width:262px;margin:0;background:#262d2af0}
+.full .layerdrop #mapside{max-height:calc(100vh - 150px)}
+.full.nolayers .layerdrop{display:none}
 .full #panel{position:absolute!important;top:68px;right:12px;left:auto;width:min(340px,calc(100% - 24px));max-height:calc(100% - 80px);overflow:auto;z-index:6;background:#262d2afa}
 html.mapfull{overflow:hidden}
 @media(max-width:820px){.full #panel{top:auto;bottom:12px;max-height:46%}}
@@ -486,39 +497,6 @@ html.mapfull{overflow:hidden}
   <div class="wrap">
     <h1 id="finding">Loading flights…</h1>
     <div id="mapstage">
-    <div class="bar mapside" id="mapside">
-      <div class="seg" role="group" aria-label="Map projection" hidden>
-        <button id="p-ee" aria-pressed="false">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="true">3D globe</button>
-      </div>
-      <div class="seg" id="freight-seg" role="group" aria-label="How the goods travel" hidden><button data-way="air" aria-pressed="true">By air</button><button data-way="road" aria-pressed="false">By land</button><button data-way="home" aria-pressed="false">Within the UK</button></div><span class="small" id="freight-note" style="color:#b4c4ba" hidden></span>
-      <div class="mapkey" role="group" aria-label="What the map shows">
-        <div class="keygroup" role="group" aria-labelledby="kg-planes">
-          <span class="chipgroup" id="kg-planes">Planes:</span>
-          <button class="chip" data-cat="airline" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Passenger</button>
-          <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
-          <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private</button>
-        </div>
-        <div class="keygroup" role="group" aria-labelledby="kg-road">
-          <span class="chipgroup" id="kg-road">Roads:</span>
-          <button class="chip" data-cat="road" aria-pressed="true" title="Example lorries on main roads: nobody publishes where real lorries are"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#ffb27a"></span>Lorries (examples)</button>
-        </div>
-        <div class="keygroup" role="group" aria-labelledby="kg-trains" id="kg-trains-box">
-          <span class="chipgroup" id="kg-trains">Trains:</span>
-          <button class="chip" data-cat="trains" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#c4a7ff"></span>Passenger</button>
-        </div>
-        <div class="keygroup" role="group" aria-labelledby="kg-ships">
-          <span class="chipgroup" id="kg-ships">Ships:</span>
-          <button class="chip" data-cat="cruise" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise</button>
-          <button class="chip" data-cat="ships" aria-pressed="false" id="ships-chip" hidden><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fd3c4"></span>Cargo</button>
-        </div>
-        <div class="keygroup" role="group" aria-labelledby="kg-land">
-          <span class="chipgroup" id="kg-land">Map detail:</span>
-          <button class="chip" data-cat="contours" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#c9be74"></span>Contours</button>
-          <button class="chip" data-cat="tones" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fae6c"></span>Border shading</button>
-          <button class="chip" data-cat="water" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#4b93c4"></span>Water</button>
-        </div>
-      </div>
-    </div>
     <div class="mapgrid">
       <div>
         <svg id="map" viewBox="0 0 960 500" role="img" aria-label="World map of the aircraft in the air now"></svg>
@@ -529,6 +507,43 @@ html.mapfull{overflow:hidden}
       <aside class="panel" id="panel" aria-live="polite"></aside>
     </div>
     </div>
+    <!-- The layers sit under the map, in a panel that folds away -->
+    <details class="layerdrop" id="layerdrop" open>
+      <summary>Layers and map detail</summary>
+      <div class="bar mapside" id="mapside">
+        <div class="seg" role="group" aria-label="Map projection" hidden>
+          <button id="p-ee" aria-pressed="false">Equal Earth</button><button id="p-merc" aria-pressed="false">Mercator</button><button id="p-globe" aria-pressed="true">3D globe</button>
+        </div>
+        <div class="seg" id="freight-seg" role="group" aria-label="How the goods travel" hidden><button data-way="air" aria-pressed="true">By air</button><button data-way="road" aria-pressed="false">By land</button><button data-way="home" aria-pressed="false">Within the UK</button></div><span class="small" id="freight-note" style="color:#b4c4ba" hidden></span>
+        <div class="mapkey" role="group" aria-label="What the map shows">
+          <div class="keygroup" role="group" aria-labelledby="kg-planes">
+            <span class="chipgroup" id="kg-planes">Planes:</span>
+            <button class="chip" data-cat="airline" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--lime)"></span>Passenger</button>
+            <button class="chip" data-cat="cargo" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--sky)"></span>Cargo</button>
+            <button class="chip" data-cat="private" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--coral)"></span>Private</button>
+          </div>
+          <div class="keygroup" role="group" aria-labelledby="kg-road">
+            <span class="chipgroup" id="kg-road">Roads:</span>
+            <button class="chip" data-cat="road" aria-pressed="true" title="Example lorries on main roads: nobody publishes where real lorries are"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#ffb27a"></span>Lorries (examples)</button>
+          </div>
+          <div class="keygroup" role="group" aria-labelledby="kg-trains" id="kg-trains-box">
+            <span class="chipgroup" id="kg-trains">Trains:</span>
+            <button class="chip" data-cat="trains" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#c4a7ff"></span>Passenger</button>
+          </div>
+          <div class="keygroup" role="group" aria-labelledby="kg-ships">
+            <span class="chipgroup" id="kg-ships">Ships:</span>
+            <button class="chip" data-cat="cruise" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="dot" style="background:var(--gold)"></span>Cruise</button>
+            <button class="chip" data-cat="ships" aria-pressed="false" id="ships-chip" hidden><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fd3c4"></span>Cargo</button>
+          </div>
+          <div class="keygroup" role="group" aria-labelledby="kg-land">
+            <span class="chipgroup" id="kg-land">Map detail:</span>
+            <button class="chip" data-cat="contours" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#c9be74"></span>Contours</button>
+            <button class="chip" data-cat="tones" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#5fae6c"></span>Border shading</button>
+            <button class="chip" data-cat="water" aria-pressed="true"><span class="box" aria-hidden="true"></span><span class="dot" style="background:#4b93c4"></span>Water</button>
+          </div>
+        </div>
+      </div>
+    </details>
     <div class="mapnotes">
         <p class="small" style="color:#b7d3be;margin:8px 0 0">The map starts with private jets and cargo planes: tick anything else to add it. Planes move at their real speed. Drag to turn the globe or scroll the map round, scroll or pinch to zoom, and tap a plane, ship or train for its emissions. <span id="mercnote" hidden>Mercator stretches land near the poles: compare Greenland with Africa in Equal Earth.</span></p>
         <p class="small" id="trainsnote" style="color:#b7d3be;margin:6px 0 0" hidden></p>
@@ -545,7 +560,7 @@ html.mapfull{overflow:hidden}
 #view-play{padding-block:28px;background:var(--g);color:var(--lime)}
 #view-play h2{color:#fff}#view-play :focus-visible{outline-color:var(--plum)}#view-play .ghost{background:transparent;color:var(--lime);border-color:#6f9a7b}#view-play .small{color:#b7d3be}
 #view-play button.primary{background:var(--plum);border-color:var(--plum);color:#fff}
-.glide{margin:0 0 12px;width:100vw;position:relative;left:50%;transform:translateX(-50%)}.glide svg{display:block;width:100%;height:auto}
+.glide{margin:16px 0 0;width:100vw;position:relative;left:50%;transform:translateX(-50%)}.glide svg{display:block;width:100%;height:auto}
 @keyframes glsway{from{transform:skewX(-6deg)}to{transform:skewX(6deg)}}
 .gl-weed{animation:glsway 2.6s ease-in-out infinite alternate}
 #gl-craft{transition:transform 1.6s cubic-bezier(.45,0,.3,1)}
@@ -639,22 +654,6 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
   <div class="wrap">
     <h2 id="game-title">Where did this flight go, and what flew it?</h2>
     <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="daily-puzzle" class="ghost">Today's game</button><button id="new-puzzle" class="ghost">New practice game</button></span></div>
-    <div class="glide" aria-hidden="true"><svg id="glide" viewBox="0 0 600 76">
-      <defs><clipPath id="gl-clip"><rect width="600" height="76" rx="10"/></clipPath><linearGradient id="gl-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c3524"/><stop offset="1" stop-color="#2a4a33"/></linearGradient></defs>
-      <rect width="600" height="76" rx="10" fill="url(#gl-sky)"/>
-      <g id="gl-ground"><rect y="62" width="600" height="14" fill="#3d6b48"/><rect x="440" y="60" width="150" height="6" rx="1" fill="#2b302d"/>
-        <g fill="#2a5a37"><g transform="translate(262,62) scale(0.9)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(279,62) scale(1.1)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(296,62) scale(0.85)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(318,62) scale(1.2)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(336,62) scale(1.0)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(352,62) scale(0.8)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(371,62) scale(1.05)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(388,62) scale(0.9)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(404,62) scale(0.75)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(418,62) scale(0.85)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g></g>
-        <g fill="#e8efe9"><rect x="444" y="61.6" width="6" height="0.9"/><rect x="444" y="63.2" width="6" height="0.9"/><rect x="580" y="61.6" width="6" height="0.9"/><rect x="580" y="63.2" width="6" height="0.9"/>
-        <rect x="460" y="62.6" width="8" height="0.8"/><rect x="478" y="62.6" width="8" height="0.8"/><rect x="496" y="62.6" width="8" height="0.8"/><rect x="514" y="62.6" width="8" height="0.8"/><rect x="532" y="62.6" width="8" height="0.8"/><rect x="550" y="62.6" width="8" height="0.8"/></g></g>
-      <g id="gl-water" clip-path="url(#gl-clip)" hidden><path class="gl-w1" d="M0,57.5 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 V80 H0Z" fill="#256074"/><path class="gl-w2" d="M0,60 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 V80 H0Z" fill="#1f5467"/><rect x="560" y="44" width="40" height="18" fill="#3d6b48"/><rect x="548" y="54" width="14" height="4" fill="#8a7a5a"/></g>
-      <g id="gl-rails" hidden><path d="M0,62.5 H600M0,65.5 H600" stroke="#8a7a5a" stroke-width="1.2"/><path d="M0,64 H600" stroke="#8a7a5a" stroke-width="2" stroke-dasharray="1.5 5"/></g>
-      <path id="gl-path" d="M30,21 L444,60" stroke="rgba(220,252,228,.28)" stroke-width="1" stroke-dasharray="3 5" fill="none"/>
-      <g id="gl-craft"><g id="gl-smoke" fill="#c9d6cc"></g><g id="gl-bob"></g></g>
-      <g id="gl-reef" hidden><g class="gl-weed" style="transform-origin:300px 76px"><path d="M108,76 q-4,-8 0,-14 t0,-14" stroke="#2f8f5b" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M114,76 q5,-7 0,-13" stroke="#3fae73" stroke-width="2" fill="none" stroke-linecap="round"/></g><g class="gl-weed" style="transform-origin:330px 76px;animation-delay:-1.4s"><path d="M330,76 q5,-9 0,-16 t0,-12" stroke="#2f8f5b" stroke-width="2.4" fill="none" stroke-linecap="round"/></g><g class="gl-weed" style="transform-origin:520px 76px;animation-delay:-2.2s"><path d="M520,76 q-5,-10 0,-18" stroke="#3fae73" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M526,76 q4,-7 0,-12" stroke="#2f8f5b" stroke-width="2" fill="none" stroke-linecap="round"/></g><g fill="#ff7a5c"><rect x="176" y="66" width="2" height="10"/><rect x="172" y="68" width="5" height="2"/><rect x="173" y="62" width="2" height="5"/><rect x="180" y="63" width="2" height="6"/></g><g fill="#ffa07a"><rect x="400" y="68" width="2" height="8"/><rect x="396" y="66" width="5" height="2"/><rect x="398" y="62" width="2" height="5"/><rect x="404" y="64" width="2" height="5"/></g><g fill="#e8745a"><rect x="60" y="67" width="2" height="9"/><rect x="56" y="70" width="5" height="2"/><rect x="62" y="64" width="2" height="5"/></g></g>
-      <g id="gl-waves" clip-path="url(#gl-clip)" hidden><path class="gl-w3" d="M0,63 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 V80 H0Z" fill="#1a4a5a"/></g>
-      <g id="gl-tunnels" hidden><path d="M-2,76 V46 Q-2,40 4,40 H24 Q30,40 30,46 V76Z" fill="#1d2320" stroke="#8a7a5a" stroke-width="1.5"/><path d="M576,76 V46 Q576,40 582,40 H602 Q602,40 602,46 V76Z" fill="#1d2320" stroke="#8a7a5a" stroke-width="1.5"/></g>
-      <text id="gl-note" x="300" y="13" text-anchor="middle"></text>
-    </svg></div>
     <ol class="facts" id="game-facts" aria-live="polite"></ol>
     <div class="rounds" id="rounds" role="group" aria-label="The three rounds of today’s game"></div>
     <div class="game">
@@ -684,6 +683,23 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
         <p class="small">Green is right, and stays locked in. Yellow means within 1,000 km, or one size away. The arrows on the map point from each guess towards the answer, and a longer arrow means further away. Scroll or pinch the map to zoom, and drag to move it. Six guesses.</p>
       </div>
     </div>
+    <!-- The approach strip sits under the clue and the board while a round is being played -->
+    <div class="glide" aria-hidden="true"><svg id="glide" viewBox="0 0 600 76">
+      <defs><clipPath id="gl-clip"><rect width="600" height="76" rx="10"/></clipPath><linearGradient id="gl-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c3524"/><stop offset="1" stop-color="#2a4a33"/></linearGradient></defs>
+      <rect width="600" height="76" rx="10" fill="url(#gl-sky)"/>
+      <g id="gl-ground"><rect y="62" width="600" height="14" fill="#3d6b48"/><rect x="440" y="60" width="150" height="6" rx="1" fill="#2b302d"/>
+        <g fill="#2a5a37"><g transform="translate(262,62) scale(0.9)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(279,62) scale(1.1)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(296,62) scale(0.85)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(318,62) scale(1.2)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(336,62) scale(1.0)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(352,62) scale(0.8)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(371,62) scale(1.05)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(388,62) scale(0.9)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(404,62) scale(0.75)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g><g transform="translate(418,62) scale(0.85)"><rect x="-0.6" y="-3" width="1.2" height="3" fill="#4a3a28"/><circle cy="-5" r="3.2"/><circle cx="-1.8" cy="-3.6" r="2.2"/><circle cx="1.9" cy="-3.8" r="2.3"/></g></g>
+        <g fill="#e8efe9"><rect x="444" y="61.6" width="6" height="0.9"/><rect x="444" y="63.2" width="6" height="0.9"/><rect x="580" y="61.6" width="6" height="0.9"/><rect x="580" y="63.2" width="6" height="0.9"/>
+        <rect x="460" y="62.6" width="8" height="0.8"/><rect x="478" y="62.6" width="8" height="0.8"/><rect x="496" y="62.6" width="8" height="0.8"/><rect x="514" y="62.6" width="8" height="0.8"/><rect x="532" y="62.6" width="8" height="0.8"/><rect x="550" y="62.6" width="8" height="0.8"/></g></g>
+      <g id="gl-water" clip-path="url(#gl-clip)" hidden><path class="gl-w1" d="M0,57.5 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 q15.0,-4 30.0,0 t30.0,0 V80 H0Z" fill="#256074"/><path class="gl-w2" d="M0,60 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 q11.0,-4 22.0,0 t22.0,0 V80 H0Z" fill="#1f5467"/><rect x="560" y="44" width="40" height="18" fill="#3d6b48"/><rect x="548" y="54" width="14" height="4" fill="#8a7a5a"/></g>
+      <g id="gl-rails" hidden><path d="M0,62.5 H600M0,65.5 H600" stroke="#8a7a5a" stroke-width="1.2"/><path d="M0,64 H600" stroke="#8a7a5a" stroke-width="2" stroke-dasharray="1.5 5"/></g>
+      <path id="gl-path" d="M30,21 L444,60" stroke="rgba(220,252,228,.28)" stroke-width="1" stroke-dasharray="3 5" fill="none"/>
+      <g id="gl-craft"><g id="gl-smoke" fill="#c9d6cc"></g><g id="gl-bob"></g></g>
+      <g id="gl-reef" hidden><g class="gl-weed" style="transform-origin:300px 76px"><path d="M108,76 q-4,-8 0,-14 t0,-14" stroke="#2f8f5b" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M114,76 q5,-7 0,-13" stroke="#3fae73" stroke-width="2" fill="none" stroke-linecap="round"/></g><g class="gl-weed" style="transform-origin:330px 76px;animation-delay:-1.4s"><path d="M330,76 q5,-9 0,-16 t0,-12" stroke="#2f8f5b" stroke-width="2.4" fill="none" stroke-linecap="round"/></g><g class="gl-weed" style="transform-origin:520px 76px;animation-delay:-2.2s"><path d="M520,76 q-5,-10 0,-18" stroke="#3fae73" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M526,76 q4,-7 0,-12" stroke="#2f8f5b" stroke-width="2" fill="none" stroke-linecap="round"/></g><g fill="#ff7a5c"><rect x="176" y="66" width="2" height="10"/><rect x="172" y="68" width="5" height="2"/><rect x="173" y="62" width="2" height="5"/><rect x="180" y="63" width="2" height="6"/></g><g fill="#ffa07a"><rect x="400" y="68" width="2" height="8"/><rect x="396" y="66" width="5" height="2"/><rect x="398" y="62" width="2" height="5"/><rect x="404" y="64" width="2" height="5"/></g><g fill="#e8745a"><rect x="60" y="67" width="2" height="9"/><rect x="56" y="70" width="5" height="2"/><rect x="62" y="64" width="2" height="5"/></g></g>
+      <g id="gl-waves" clip-path="url(#gl-clip)" hidden><path class="gl-w3" d="M0,63 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 q13.0,-3.4 26.0,0 t26.0,0 V80 H0Z" fill="#1a4a5a"/></g>
+      <g id="gl-tunnels" hidden><path d="M-2,76 V46 Q-2,40 4,40 H24 Q30,40 30,46 V76Z" fill="#1d2320" stroke="#8a7a5a" stroke-width="1.5"/><path d="M576,76 V46 Q576,40 582,40 H602 Q602,40 602,46 V76Z" fill="#1d2320" stroke="#8a7a5a" stroke-width="1.5"/></g>
+      <text id="gl-note" x="300" y="13" text-anchor="middle"></text>
+    </svg></div>
   </div>
 </section>
 
