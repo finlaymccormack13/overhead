@@ -1715,7 +1715,7 @@ function renderPanelInner() {
       <dt>Per ${esc(c.unit)}, whole journey</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
       <dt>Per ${esc(c.unit)}, per hour</dt><dd>${tonnes(c.share / f.km * (pj ? M.specOf(f.type, f.icao).cruiseKmh : t.kmh), 2, c.atLeast)}</dd>
     </dl>${pj ? likeForLike(c.share / airline.share) : ''}${treesBlock(c.total, c.atLeast)}
-    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. ${TREE_NOTE}</p>
+    <details class="howworked"><summary>How this was worked out</summary><p class="small" style="color:#a9cbbf">${esc(c.basis)}. ${TREE_NOTE}</p></details>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
@@ -1741,7 +1741,7 @@ function renderOpenPanel(el, f, c, t) {
       <dt>Speed</dt><dd>${fmt(f.kmh, 0)} km/h</dd>
       <dt>Per ${esc(c.unit)}, per hour</dt><dd>${tonnes(c.share, 2, c.atLeast)}</dd>
     </dl>${f.cat === 'private' ? likeForLike(c.share / air.share) : ''}${treesBlock(c.total, c.atLeast).replace('would take a year to absorb this', 'would take a year to absorb one hour of its flying')}
-    <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>`;
+    <details class="howworked"><summary>How this was worked out</summary><p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p></details>`;
 }
 // A CO2 amount whose number and unit never break apart ("0.08 tonnes" stays together)
 const tonnes = (v, d, atLeast) => `${atLeast ? 'at least ' : ''}<span style="white-space:nowrap">${(atLeast ? atLeastFmt : fmt)(v, d)} tonnes of CO₂</span>`;
@@ -2091,7 +2091,7 @@ function renderShipPanel(el, f, c) {
 
     </dl>${treesBlock(c.total, true)}
     <p>Per passenger, that is at least <b style="color:var(--gold)">${atLeastFmt(c.share / fly.share, 1)}×</b> the emissions of flying the same trip, and that is a generous comparison: the flight figure includes the extra warming planes cause high up (from the vapour trails they leave, called contrails, and other gases), which adds about 70% to their impact. Count only CO₂ for both and the cruise is about ${fmt(M.GOV.rf * c.share / fly.share, 1)}×.</p>
-    <p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p>
+    <details class="howworked"><summary>How this was worked out</summary><p class="small" style="color:#a9cbbf">${esc(c.basis)}.</p></details>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
@@ -2115,7 +2115,7 @@ function renderRealShipPanel(el, f, c) {
       <dt>Flying the same leg</dt><dd>${tonnes(fly.share, 2)}</dd>
     </dl>${treesBlock(crCO2 ? crCO2.total : c.total, true)}
     <p>On this leg, each passenger emits at least <b style="color:var(--gold)">${atLeastFmt(c.share / fly.share, 1)}×</b> as much as flying it, even though the flight figure includes the extra warming from planes' vapour trails (contrails), which ships don't make.</p>
-    <p class="small" style="color:#a9cbbf">${esc(c.basis)}. Position estimated from the ship's published itinerary (cruisetimetables.com), not tracked live; times are converted from local port time approximately. <a href="${esc(v.paxSource)}" target="_blank" rel="noopener" style="color:inherit">Passenger capacity source</a>.</p>
+    <details class="howworked"><summary>How this was worked out</summary><p class="small" style="color:#a9cbbf">${esc(c.basis)}. Position estimated from the ship's published itinerary (cruisetimetables.com), not tracked live; times are converted from local port time approximately. <a href="${esc(v.paxSource)}" target="_blank" rel="noopener" style="color:inherit">Passenger capacity source</a>.</p></details>
     <button id="deselect" style="background:transparent;color:var(--lime);border-color:#2f6b5e">Close</button>`;
   $('#deselect').onclick = () => { selected = null; drawRoute(); drawPlanes(); renderPanel(); };
 }
@@ -3549,7 +3549,7 @@ function renderReveal(won) {
   el.innerHTML = `<h3>${won ? 'Got it.' : 'Not this time.'} ${esc(a.city)} → ${esc(b.city)}</h3>
     <div class="plane-reveal">${boxes}</div>
     <p>${fmt(km, 0)} km. ${co2.atLeast ? 'At least ' : ''}${(co2.atLeast ? atLeastFmt : fmt)(co2.total, 1)} tonnes of CO₂ emitted in total, ${co2.atLeast ? 'at least' : 'about'} ${(co2.atLeast ? atLeastFmt : fmt)(co2.share, 2)} tonnes of CO₂ per ${esc(co2.unit)}.</p>
-    <p class="small">${esc(co2.basis)}.</p>
+    <details class="howworked"><summary>How this was worked out</summary><p class="small">${esc(co2.basis)}.</p></details>
     <p><b>${esc(lessonText())}</b></p>${p.train ? `<p class="small">UK government figures, per passenger: flight ${fmt(km, 0)} km × ${M.GOV.pax.domestic} kg of CO₂ per km = ${fmt(co2.share * 1000, 0)} kg of CO₂; train (${esc(p.train.route)}) ${fmt(p.train.km, 0)} km × ${M.GOV.rail} kg of CO₂ per km = ${fmt(trainKg(), 0)} kg of CO₂.</p>` : ''}
     ${allDone ? `${table}${record}` : ''}
     <div class="bar">${allDone ? '' : next >= 0 ? `<button class="primary" id="next-round">Next round: ${KIND_NAME[day.rounds[next].kind]} →</button>` : ''}<button ${allDone ? 'class="primary"' : ''} id="share">${allDone && day.daily ? 'Copy today’s result' : 'Copy this round'}</button>${day.daily ? '' : '<button id="again">New practice game</button>'}<a href="#act">Do something about it →</a><span class="small" id="share-msg" role="status"></span></div>`;
