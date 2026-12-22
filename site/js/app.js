@@ -15,7 +15,7 @@ const store = {
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Routing ---------- */
-const VIEWS = ['start', 'map', 'play', 'act', 'climate', 'cars', 'about', 'contact', 'privacy'];
+const VIEWS = ['map', 'start', 'play', 'act', 'climate', 'cars', 'about', 'contact', 'privacy'];
 const ALIAS = { why: 'about', sources: 'about' };   // #sources opens the About page at its list of sources; #why is its old address
 // ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
 const EMBED = new URLSearchParams(location.search).get('embed');
@@ -24,7 +24,7 @@ let lastView = null;
 function route(e) {
   const hash = location.hash.slice(1), to = ALIAS[hash] || hash, at = hash === 'sources' ? hash : to;
   const from = lastView; lastView = to;
-  const v = EMBED ? 'map' : VIEWS.includes(to) ? to : 'start';
+  const v = EMBED ? 'map' : VIEWS.includes(to) ? to : 'map';   // the map is what the site opens on
   document.querySelectorAll('[data-view]').forEach(s => { s.hidden = s.dataset.view !== v; });
   document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + (VIEWS.includes(to) ? at : v) ? 'page' : 'false'));
   if (v === 'map' && onShowMap) onShowMap();
@@ -101,13 +101,13 @@ document.addEventListener('click', e => {
   tabWipe(() => { location.hash = href; });
 });
 // Arriving at the site (typing the address, a link from elsewhere, a bookmark) always opens the
-// Start page, whatever tab the address points to; reloading or moving between tabs does not.
+// live map, whatever tab the address points to; reloading or moving between tabs does not.
 // Worked out from how the page was opened, so nothing needs storing on the device.
 try {
   const nav = performance.getEntriesByType('navigation')[0];
   const fromHere = document.referrer && new URL(document.referrer).origin === location.origin;
-  if (!EMBED && (!nav || nav.type === 'navigate') && !fromHere && location.hash && location.hash !== '#start')
-    history.replaceState(null, '', location.pathname + location.search + '#start');
+  if (!EMBED && (!nav || nav.type === 'navigate') && !fromHere && location.hash && location.hash !== '#map')
+    history.replaceState(null, '', location.pathname + location.search + '#map');
 } catch (e) {}
 route();
 
@@ -3612,6 +3612,20 @@ $('#guess-form').addEventListener('submit', e => {
 });
 
 onShowMap = () => requestAnimationFrame(() => { fitFrame(); drawCanvas(); drawAirports(); drawPlanes(); });
+
+/* --head is how tall the sticky header actually is. It is set here rather than guessed in the
+   stylesheet because the header's height changes with the font, the logo and how many tabs wrap:
+   the banner underneath it, the map's height and every scroll-to-anchor are measured from it. */
+{
+  const head = document.querySelector('header');
+  if (head) {
+    const setHead = () => document.documentElement.style.setProperty('--head', Math.round(head.getBoundingClientRect().height) + 'px');
+    setHead();
+    addEventListener('resize', setHead);
+    if (window.ResizeObserver) new ResizeObserver(setHead).observe(head);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(setHead);
+  }
+}
 
 /* ---------- When an electric car pays off ----------
    The ICCT's 2025 European life-cycle study: a new battery electric car emits about 63 g CO2e/km

@@ -20,7 +20,7 @@ if (/[?&]embed=(cruise|shipping)\b/.test(location.search)) document.documentElem
 <style>
 .embed body{background:var(--map)}
 .embed header,.embed footer,.embed #splash,.embed [data-view]:not(#view-map),.embed #finding,.embed #figs,.embed .mapkey{display:none!important}
-.embed #view-map{padding:10px 0 4px}.embed #view-map .wrap{padding:0 10px;max-width:none}
+.embed #view-map{padding:10px 0 4px}.embed #view-map>.wrap{padding-top:0}.embed #view-map .wrap{padding:0 10px;max-width:none}
 .embed .mapgrid{display:block;position:relative}.embed .mapnotes,.embed .mapbtn{display:none!important}
 .embed #panel{position:static;width:auto;margin-top:10px;font-size:14px}
 @media(min-width:760px){.embed .mapgrid:has(#panel:not(.closed) h3){display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}.embed .mapgrid:has(#panel:not(.closed) h3) #panel{margin-top:0}}.embed #panel:not(:has(h3)),.embed #panel.closed{display:none}
@@ -127,15 +127,16 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 </script>
 <header>
   <div class="wrap">
-    <a class="brand" href="#start"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0,-10L6,7L0,3.5L-6,7Z" fill="#ff5c72"/></svg>Overhead</a>
+    <a class="brand" href="#map"><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0,-10L6,7L0,3.5L-6,7Z" fill="#ff5c72"/></svg>Overhead</a>
     <nav aria-label="Sections">
-      <a href="#start">Start here</a><a href="#map">Live map</a><a href="#play">Daily game</a><a href="#climate">The science</a><a href="#cars">Cars</a><a href="#act">Write to your MP</a><a href="#about">About this project</a><a href="#sources">Sources</a><a href="#contact">Contact</a>
+      <a href="#map">Live map</a><a href="#climate">The science</a><a href="#start">What you can do</a><a href="#cars">Cars</a><a href="#play">Daily game</a><a href="#act">Write to your MP</a><a href="#about">About</a>
     </nav>
   </div>
 </header>
 
 <style>
-#view-map{background:var(--map);color:var(--lime);padding-block:24px 28px}
+#view-map{background:var(--map);color:var(--lime);padding-block:0 28px}
+#view-map>.wrap{padding-top:24px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
 .seg{display:inline-flex;border:1px solid #4a7a57;border-radius:10px;overflow:hidden}
 .seg button{border:0;border-radius:0;background:transparent;color:var(--lime)}
@@ -169,7 +170,7 @@ nav a[aria-current=page]{background:var(--lime);color:var(--g)}
 @media(min-width:821px){
   html:not(.embed) #map{height:100%}html:not(.embed) .mapwrap{height:calc(100vh - var(--head) - 92px);height:calc(100svh - var(--head) - 92px);min-height:460px}
   html:not(.embed) #panel{position:absolute;top:68px;right:12px;width:340px;max-height:calc(100% - 80px);overflow:auto;z-index:4;background:#262d2afa;border:1px solid #4a564e;box-shadow:0 10px 30px #0007}
-  html:not(.embed) #view-map{padding-top:14px}html:not(.embed) #finding{font-size:clamp(19px,1.9vw,30px);max-width:none;margin-bottom:10px}
+  html:not(.embed) #view-map>.wrap{padding-top:14px}html:not(.embed) #finding{font-size:clamp(19px,1.9vw,30px);max-width:none;margin-bottom:10px}
 }
 @media(min-width:1000px){
   html:not(.embed) #mapstage{display:block}
@@ -245,10 +246,6 @@ html.mapfull{overflow:hidden}
      content-visibility there would pin a fixed element to the section instead of the window. -->
 <nav class="contents" id="contents" aria-label="Contents" hidden></nav>
 <section id="view-start" data-view="start" hidden>
-  <div class="playbanner" id="playbanner" hidden>
-    <a href="#play">✈ Try out the daily puzzle: <b>guess where today’s flight is going</b> →</a>
-    <button type="button" id="playbanner-x" aria-label="Hide this banner">×</button>
-  </div>
   <div class="hero"><div class="wrap">
     <p class="kicker">Overhead</p>
     <h1>There’s nothing anyone can do, but someone should do something.</h1>
@@ -526,8 +523,14 @@ html.mapfull{overflow:hidden}
 </style>
 
 <section id="view-map" data-view="map">
+  <!-- The banner lives on the map because that is where people arrive -->
+  <div class="playbanner" id="playbanner" hidden>
+    <a href="#play">✈ Try out the daily puzzle: <b>guess where today’s flight is going</b> →</a>
+    <button type="button" id="playbanner-x" aria-label="Hide this banner">×</button>
+  </div>
   <div class="wrap">
     <h1 id="finding">Loading flights…</h1>
+    <p class="maplede">Every aircraft and ship here is really out there now, from public tracking data, with an estimate of what it is putting into the air. Tap one to see its carbon. <a href="#climate">Why this matters</a> &middot; <a href="#start">What you can do about it</a></p>
     <div id="mapstage">
     <div class="mapgrid">
       <div>
@@ -654,6 +657,13 @@ html.mapfull{overflow:hidden}
 }
 /* The maths behind a figure: shown on request rather than always, so the panel reads as a
    statement with its working available, not as a wall of method. */
+/* Footer navigation: the pages people look up rather than read through */
+.maplede{max-width:70ch;margin:0 0 12px;color:#b7d3be;font-size:15px}
+.maplede a{color:var(--lime)}
+.footnav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;padding:0 0 12px;border-bottom:1px solid #3f6b4b}
+.footnav a{color:var(--lime);text-decoration:none;font-weight:600;font-size:14px}
+.footnav a:hover,.footnav a:focus-visible{text-decoration:underline}
+.footnav a[aria-current=page]{background:transparent;color:var(--gold);text-decoration:underline}
 .howworked{margin:8px 0 0}
 .howworked>summary{cursor:pointer;font-size:12.5px;color:#a9cbbf;list-style:none;display:inline-flex;align-items:center;gap:6px;text-decoration:underline;text-underline-offset:3px}
 .howworked>summary::-webkit-details-marker{display:none}
@@ -1326,7 +1336,7 @@ ol li{margin-bottom:6px}
   </div>
   <p class="small" style="margin:10px 0 0">Anonymous. Your answers are sent to the Overhead visitor survey when you finish or close this panel. <a href="#privacy" style="color:inherit">Privacy</a>.</p>
 </div>
-<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap small" style="color:#b7d3be"><a href="#contact" style="color:inherit">Contact us or leave a review</a> · <a href="#privacy" style="color:inherit">Privacy</a>. Visits are counted anonymously. Your game progress and a few settings are kept in your browser; <a href="#privacy" style="color:inherit">see what is stored, or delete it</a>. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></footer>
+<footer style="background:var(--g);color:#b7d3be;padding:20px 0;border-top:1px solid #4a7a57"><div class="wrap"><nav class="footnav" aria-label="More"><a href="#sources">Sources</a><a href="#contact">Contact us or leave a review</a><a href="#about">About this project</a><a href="#privacy">Privacy</a></nav><div class="small" style="color:#b7d3be"> Visits are counted anonymously. Your game progress and a few settings are kept in your browser; <a href="#privacy" style="color:inherit">see what is stored, or delete it</a>. Flag images: Twemoji, CC-BY 4.0. Airport data: OurAirports (public domain); route counts: OpenFlights (ODbL).</div></div></footer>
 
 <!-- ?v=__V__ is replaced with the commit on each deploy (update.yml), so browsers never keep an old script under a new page -->
 <script>window.SITE_V = "__V__";</script>
