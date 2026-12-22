@@ -20,15 +20,26 @@ const ALIAS = { why: 'about', sources: 'about' };   // #sources opens the About 
 // ?embed=cruise: just the live map, cruise ships only (shown in a frame on the Start page)
 const EMBED = new URLSearchParams(location.search).get('embed');
 let onShowMap = null;   // set once the map exists; redraws labels that could not be measured while hidden
+let lastView = null;
 function route(e) {
   const hash = location.hash.slice(1), to = ALIAS[hash] || hash, at = hash === 'sources' ? hash : to;
+  const from = lastView; lastView = to;
   const v = EMBED ? 'map' : VIEWS.includes(to) ? to : 'start';
   document.querySelectorAll('[data-view]').forEach(s => { s.hidden = s.dataset.view !== v; });
   document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + (VIEWS.includes(to) ? at : v) ? 'page' : 'false'));
   if (v === 'map' && onShowMap) onShowMap();
   if (!EMBED) track('/' + (hash === 'sources' ? hash : v), true);
   // Each tab opens at its top, and Sources at its heading
-  if (e) hash === 'sources' ? $('#sources').scrollIntoView() : scrollTo(0, 0);
+  /* About and Sources are one page, so moving between them is a scroll rather than a tab change.
+     Sliding there, and lighting the heading up for a moment, shows that it moved rather than jumped. */
+  if (e) {
+    const soft = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (hash === 'sources') {
+      const h = $('#sources');
+      h.scrollIntoView({ behavior: soft ? 'smooth' : 'auto', block: 'start' });
+      if (soft) { h.classList.remove('landed'); h.offsetWidth; h.classList.add('landed'); }
+    } else scrollTo({ top: 0, behavior: from === 'about' && soft ? 'smooth' : 'auto' });
+  }
 }
 
 /* ---------- Infometrics ----------
@@ -2564,6 +2575,16 @@ const KIND_NAME = { plane: 'Plane', boat: 'Boat', train: 'Train' };
 let PUZZLES = { plane: [], boat: [], train: [] }, TRAIN_PLACE = new Map(), TRAIN_GUESS = [], TRAIN_SEARCH = [];
 let day = null, dayStart = null;
 const DAY_KEY = () => 'overhead-game3-' + todayStr();
+/* Hard mode hides the names on the guess map. It is remembered between visits, and it is off to
+   begin with so a first-time player is not asked to know the world's airports by heart. */
+const hardMode = () => !!store.get('overhead-hard', false);
+function setHard(on) {
+  store.set('overhead-hard', !!on);
+  const b = $('#hard-toggle');
+  if (b) { b.setAttribute('aria-pressed', String(!!on)); b.textContent = on ? 'Hard mode' : 'Easy mode'; }
+  if (game) renderGuesses();
+  track('game/' + (on ? 'hard' : 'easy'));
+}
 // Round n of a day, and a day's round outcomes
 const roundWon = (r, guesses) => guesses.some(([d]) => d === r.p.to) && guesses.some(([, z]) => z === answerIdOf(r));
 const answerIdOf = r => r.kind === 'plane' ? M.typeByCode[r.p.type].size : r.p.size;
@@ -2572,11 +2593,22 @@ const dayOver = () => day.rounds.every((r, i) => roundOver(r, day.guesses[i]));
 const dayWon = () => day.rounds.every((r, i) => roundWon(r, day.guesses[i]));
 const modN = (n, m) => ((n % m) + m) % m;
 // Starts a day: the three rounds for today (daily), or three random ones (practice)
+/* Which puzzle a day gets. Walking the list in order meant neighbouring days drew neighbouring
+   puzzles, so the list is instead stepped through by a stride that shares no factor with its
+   length: every puzzle still comes up exactly once before any repeats, but in a scattered order.
+   It is worked out from the day's number, so everyone playing on the same day gets the same one. */
+function dayPick(dayNum, n, salt) {
+  if (n < 3) return modN(dayNum, n);
+  let stride = Math.floor(n * 0.618) + salt;              // near the golden ratio: a wide step
+  while (stride > 1 && gcd(stride, n) !== 1) stride--;    // ...nudged until it covers the whole list
+  return modN(dayNum * Math.max(1, stride) + salt * 7, n);
+}
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
 function startDay(daily) {
   const dayNum = daily ? Math.floor((new Date(todayStr()) - new Date(dayStart)) / 864e5) : 0;
-  const rounds = KINDS.map(kind => {
+  const rounds = KINDS.map((kind, k) => {
     const n = PUZZLES[kind].length;
-    const idx = daily ? modN(dayNum, n) : Math.floor(Math.random() * n);
+    const idx = daily ? dayPick(dayNum, n, k + 1) : Math.floor(Math.random() * n);
     return { kind, idx, p: PUZZLES[kind][idx] };
   });
   const guesses = daily ? (store.get(DAY_KEY(), null) || [[], [], []]) : [[], [], []];
@@ -2635,6 +2667,8 @@ function recordDay() {
 }
 function practice() { startDay(false); }
 $('#new-puzzle').onclick = practice;
+$('#hard-toggle').onclick = () => setHard(!hardMode());
+setHard(hardMode());   // show the button in the state it was left in
 $('#daily-puzzle').onclick = () => startDay(true);
 $('#rounds').onclick = e => { const b = e.target.closest('button[data-r]'); if (b) startRound(+b.dataset.r); };
 // The lists: flights and cruises from puzzles.json, trains from train_puzzles.json and places.json
@@ -3353,6 +3387,17 @@ const gameProjection = () => d3.geoEqualEarth().scale(gameBase.s0 * gameT.k)
   .translate([GAME_W / 2, gameEquatorY(gameT)]).rotate([gameTurn - gameBase.lon, 0]);
 d3.select('#game-map').call(gameZoom).on('dblclick.zoom', null);
 function resetGameZoom() { gameT = d3.zoomIdentity; gameTurn = 0; gamePtr = null; d3.select('#game-map').call(gameZoom.transform, d3.zoomIdentity); }
+/* When a round is won the guess map closes in on the answer, so the place stops being a dot on a
+   world map and becomes somewhere with a coastline. The world is turned so the answer is in the
+   middle (the projection's centre line never moves), then the zoom is run as a transition. */
+function zoomGameTo(pt, k) {
+  if (!gameBase || reduceMotionGame) return;
+  const s = gameBase.s0 * k;
+  const dy = d3.geoEqualEarth().scale(s).translate([0, 0]).rotate([0, 0])([0, pt.lat])[1];
+  gameTurn = modN(gameBase.lon - pt.lon + 180, 360) - 180;
+  const t = d3.zoomIdentity.translate(0, GAME_H / 2 - dy - gameBase.ty * k).scale(k);
+  d3.select('#game-map').transition().duration(1100).call(gameZoom.transform, t);
+}
 
 function drawGameMap(land, over) {
   gameMapArgs = [land, over];
@@ -3377,8 +3422,28 @@ function drawGameMap(land, over) {
   const gp = d3.geoPath(proj);
   const P = a => proj([a.lon, a.lat]);
   if (gameT.k > 2) loadDetail(() => {});
+  /* Easy mode names every place that could be the answer, so the game is about reading a map
+     rather than knowing one. Hard mode leaves the map blank and you type a name to find it. */
+  let easyBits = '';
+  if (!hardMode()) {
+    // Busiest first, so the space on the map goes to the places most people have heard of
+    const cands = guessList(game.kind).slice().sort((x, y) => (y.routes || 0) - (x.routes || 0) || (y.rank || 0) - (x.rank || 0));
+    const taken = [game.a, ...guesses, ...(over ? [game.b] : [])].map(P).filter(Boolean);
+    const seen = [];
+    for (const a of cands) {
+      const q = proj([a.lon, a.lat]);
+      if (!q || q[0] < 24 || q[0] > GW - 24 || q[1] < 14 || q[1] > GH - 14) continue;
+      if (taken.some(o => Math.hypot(o[0] - q[0], o[1] - q[1]) < 30)) continue;                 // clear of the dots already on the map
+      if (seen.some(o => Math.abs(o[0] - q[0]) < 46 && Math.abs(o[1] - q[1]) < 11)) continue;   // no overlapping names
+      seen.push(q);
+      if (seen.length > 42) break;
+      easyBits += `<circle class="gcand" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="1.8"/>` +
+        `<text class="gcandlabel" x="${q[0].toFixed(1)}" y="${(q[1] - 4).toFixed(1)}" text-anchor="middle">${esc(a.city || a.name || a.iata)}</text>`;
+    }
+  }
   const coast = gameT.k > 2 && detail ? detail.land : land;   // detailed coastline when zoomed in
   const parts = [`<path class="sea" d="${gp({ type: 'Sphere' })}"/><path class="gland" d="${gp(coast)}"/>`];
+  if (easyBits) parts.push(easyBits);
   if (over) parts.push(`<path class="groute" d="${gp({ type: 'LineString', coordinates: game.line || [[game.a.lon, game.a.lat], [game.b.lon, game.b.lat]] })}"/>`);
   game.guesses.forEach(([d], i) => {
     const g = place(d), j = judge(d, game.guesses[i][1]);
@@ -3526,12 +3591,53 @@ $('#guess-form').addEventListener('submit', e => {
     : playApproach(j.dist, false, kindOf(), destRight, rank)).then(() => {
     $('#guess-form button[type=submit]').disabled = false;
     renderGuesses();
+    // A win closes the map in on the answer, once the board has been redrawn with it on
+    if (bothRight) requestAnimationFrame(() => zoomGameTo(game.b, kindOf() === 'boat' ? 9 : 6));
   });
   // Ready for the next guess on a computer; on a phone this would pop the keyboard over the tiles
   if (!destIn.disabled && matchMedia('(pointer: fine)').matches) destIn.focus();
 });
 
 onShowMap = () => requestAnimationFrame(() => { fitFrame(); drawCanvas(); drawAirports(); drawPlanes(); });
+
+/* ---------- Contents rail (Start page) ----------
+   One bar per section down the left edge. It opens out to show the names while the page is
+   scrolling and folds back to bare bars a moment after it stops, so it is there when you are
+   looking for your place and out of the way when you are reading. */
+{
+  const rail = $('#contents');
+  if (rail) {
+    const heads = [...document.querySelectorAll('#view-start .story article.sec h2')];
+    heads.forEach((h, i) => { if (!h.id) h.id = 'sec-' + (i + 1); });
+    rail.innerHTML = heads.map(h => {
+      const name = h.textContent.replace(/^\d+\.\s*/, '').trim();
+      return `<a href="#${h.id}" title="${esc(h.textContent.trim())}"><span>${esc(name.length > 30 ? name.slice(0, 29) + '…' : name)}</span></a>`;
+    }).join('');
+    const links = [...rail.querySelectorAll('a')];
+    let shut = null;
+    const mark = () => {
+      // The section being read is the last one whose heading has passed a third of the way down
+      let cur = 0;
+      heads.forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * 0.34) cur = i; });
+      links.forEach((a, i) => a.setAttribute('aria-current', String(i === cur)));
+    };
+    const onScroll = () => {
+      if ($('#view-start').hidden) { rail.classList.remove('open'); return; }
+      rail.classList.add('open'); mark();
+      clearTimeout(shut); shut = setTimeout(() => rail.classList.remove('open'), 900);
+    };
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('hashchange', () => { rail.hidden = $('#view-start').hidden; });
+    rail.addEventListener('click', e => {
+      const a = e.target.closest('a'); if (!a) return;
+      e.preventDefault();
+      const el = $(a.getAttribute('href'));
+      if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    });
+    rail.hidden = $('#view-start').hidden;
+    mark();
+  }
+}
 
 /* ---------- Start page tools ---------- */
 // 1. Perception gap: guess how many people would give 1% of their income

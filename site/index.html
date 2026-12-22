@@ -235,6 +235,10 @@ html.mapfull{overflow:hidden}
 .figs .hot b{color:var(--coral)}
 </style>
 <main>
+<!-- Contents rail: a thin strip of the Start page's sections down the left, which opens out
+     while you scroll and tucks itself away once you stop. It sits outside the section because
+     content-visibility there would pin a fixed element to the section instead of the window. -->
+<nav class="contents" id="contents" aria-label="Contents" hidden></nav>
 <section id="view-start" data-view="start" hidden>
   <div class="playbanner" id="playbanner" hidden>
     <a href="#play">✈ Try out the daily puzzle: <b>guess where today’s flight is going</b> →</a>
@@ -581,6 +585,30 @@ html.mapfull{overflow:hidden}
 .gl-w1{animation:glroll1 7s linear infinite}.gl-w2{animation:glroll2 4.2s linear infinite reverse}.gl-w3{animation:glroll3 3.6s linear infinite}
 @keyframes glroll1{to{transform:translateX(-60px)}}@keyframes glroll2{to{transform:translateX(-44px)}}@keyframes glroll3{to{transform:translateX(-52px)}}
 #gl-note{fill:#a9cbbf;font:600 9px var(--mono)}
+/* The contents rail on the Start page. Shut it is a column of short bars, one per section, with
+   the one you are reading lit up; it opens to show the names while the page is moving. */
+.contents{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:40;display:none;
+  flex-direction:column;gap:3px;padding:10px 8px;max-height:72vh;overflow:hidden}
+@media(min-width:1100px){#view-start:not([hidden])~.contents,.contents{display:flex}}
+@media(max-width:1099px){.contents{display:none!important}}
+.contents a{display:flex;align-items:center;gap:9px;color:var(--lime);text-decoration:none;
+  font-size:13px;line-height:1.2;padding:3px 0;opacity:.45;transition:opacity .2s}
+.contents a::before{content:"";flex:none;width:14px;height:3px;background:currentColor;
+  transition:width .25s ease,background .2s}
+.contents a span{max-width:0;overflow:hidden;white-space:nowrap;opacity:0;
+  transition:max-width .28s ease,opacity .2s ease}
+.contents.open a span,.contents:hover a span{max-width:210px;opacity:1}
+.contents.open a::before,.contents:hover a::before{width:20px}
+.contents a:hover,.contents a:focus-visible{opacity:1}
+.contents a[aria-current=true]{opacity:1}
+.contents a[aria-current=true]::before{width:28px;background:var(--gold)}
+.contents.open,.contents:hover{background:#1b211ed9;backdrop-filter:blur(3px)}
+@media (prefers-reduced-motion: reduce){.contents a span,.contents a::before{transition:none}}
+#sources.landed{animation:landed 1.1s ease-out}
+@keyframes landed{0%{color:var(--gold)}60%{color:var(--gold)}100%{color:inherit}}
+@media (prefers-reduced-motion: reduce){#sources.landed{animation:none}}
+.gcand{fill:#8fb8a4;opacity:.75}
+.gcandlabel{fill:#bcd9c9;font:600 8px var(--mono);opacity:.8;paint-order:stroke;stroke:#0d1a2b;stroke-width:2.4}
 @media (prefers-reduced-motion: reduce){#gl-craft{transition:none}}
 .facts{list-style:none;padding:0;margin:0 0 14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.facts:empty{display:none}
 .facts li{background:var(--card);border-radius:10px;padding:10px 14px;border-left:4px solid var(--g);font-size:15px;animation:factin .5s ease both}
@@ -653,7 +681,7 @@ canvas.burst{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none
 <section id="view-play" data-view="play" hidden>
   <div class="wrap">
     <h2 id="game-title">Where did this flight go, and what flew it?</h2>
-    <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="daily-puzzle" class="ghost">Today's game</button><button id="new-puzzle" class="ghost">New practice game</button></span></div>
+    <div class="bar" style="justify-content:space-between;margin:0 0 14px"><p class="small" id="puzzle-meta" style="margin:0"></p><span style="display:flex;gap:8px;flex-wrap:wrap"><button id="hard-toggle" class="ghost" aria-pressed="false" title="Easy mode names every airport, port and station on the guess map; hard mode leaves it blank">Easy mode</button><button id="daily-puzzle" class="ghost">Today's game</button><button id="new-puzzle" class="ghost">New practice game</button></span></div>
     <ol class="facts" id="game-facts" aria-live="polite"></ol>
     <div class="rounds" id="rounds" role="group" aria-label="The three rounds of today’s game"></div>
     <div class="game">
