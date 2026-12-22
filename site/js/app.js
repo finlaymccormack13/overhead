@@ -266,6 +266,7 @@ let gesturing = false;   // a drag or zoom is under way
 // The picture is drawn at one pixel per CSS pixel while it is moving, and at full sharpness when it settles
 // Pixel art: every map canvas is drawn at half a CSS pixel per map pixel, so each map pixel is a 2 px square
 const renderDpr = () => 0.5;
+const labelDpr = () => Math.min(2, devicePixelRatio || 1);   // place names are drawn at full resolution
 // Whether the map is on screen at all: nothing is spun or redrawn while it is hidden
 let mapShown = true;
 new IntersectionObserver(es => { mapShown = es[0].isIntersecting; if (mapShown && spinning) requestAnimationFrame(spin); }).observe($('#view-map'));
@@ -690,7 +691,9 @@ function fitFrame() {
    important first, wherever they fit without covering another name, an airport's included. */
 let STATIONS = [], airBoxes = [];
 const placesCanvas = document.createElement('canvas');
-placesCanvas.className = 'mapbase'; placesCanvas.setAttribute('aria-hidden', 'true');
+/* Names stay sharp: the map itself is pixel art at half resolution, but text drawn that way is
+   unreadable, so this layer is full resolution and is not run through the pixel filter. */
+placesCanvas.className = 'mapbase mapvehicles'; placesCanvas.setAttribute('aria-hidden', 'true');
 baseCanvas.after(placesCanvas);
 const PLACE_LOOK = { port: { dot: '#5fd3c4', text: '#b9f2ea' }, station: { dot: '#d9cdfa', text: '#e4dbff' } };
 const planesOn = () => !!(shown.airline || shown.cargo || shown.private);
@@ -721,7 +724,7 @@ function placeIdOf(name) {
 function drawPlaces() {
   const node = svg.node(), w = node.clientWidth, h = node.clientHeight;
   if (EMBED || !w || !h || !projection) return;
-  const dpr = renderDpr(), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+  const dpr = labelDpr(), cw = Math.round(w * dpr), ch = Math.round(h * dpr);
   if (placesCanvas.width !== cw || placesCanvas.height !== ch) { placesCanvas.width = cw; placesCanvas.height = ch; }
   const zl = zoomLevel(), s = cw / W, t = viewT();
   const size = Math.min(13, 10 + Math.log2(Math.max(1, zl)) * 0.5) * dpr, see = viewer();
